@@ -730,13 +730,13 @@ class _ShortsPageState extends ConsumerState<_ShortsPage>
     super.dispose();
   }
 
-  Widget _overlay({required double bottomReserve}) => _ShortsOverlay(
+  Widget _overlay() => _ShortsOverlay(
     video: widget.video,
+    active: widget.active,
     muted: widget.muted,
     onToggleMute: widget.onToggleMute,
     progress: _progress,
     showSwipeHint: widget.showSwipeHint,
-    bottomReserve: bottomReserve,
   );
 
   @override
@@ -762,27 +762,43 @@ class _ShortsPageState extends ConsumerState<_ShortsPage>
           !_offline &&
           !_blocked &&
           _tickets.mayPlay) {
-        // The official player fills everything below the top bar. YouTube
-        // draws its own title bar at the top of the player, so the player
-        // starts below ours instead of under it.
-        final top = insets.top + _topBarHeight;
-        final height = constraints.maxHeight - top - insets.bottom;
-        final aspect = height <= 0 ? 9 / 16 : constraints.maxWidth / height;
+        // Edge to edge, like a hosted stream: the official player (with
+        // YouTube's own control layer off) fills the whole page, under the
+        // status and navigation bars, and fits the video inside it without
+        // cropping or stretching. On phones the web view sits above the page,
+        // so the top bar travels in the player's overlay with the details;
+        // the page's insets go with it to keep every control clear of the
+        // system bars.
+        final aspect = constraints.maxHeight <= 0
+            ? 9 / 16
+            : constraints.maxWidth / constraints.maxHeight;
+        final onSwipe = widget.onSwipe;
+        final overlay = MediaQuery(
+          data: MediaQuery.of(context),
+          // The overlay sits above the embed's own swipe catcher, so a swipe
+          // that starts on the top bar or the details would never page.
+          // This claims vertical drags only where a control or detail was
+          // hit; taps still reach the buttons, and open, scrolling details
+          // (a deeper scrollable) win their own drags first.
+          child: GestureDetector(
+            key: const Key('videos.shorts.overlaySwipe'),
+            onVerticalDragEnd: (details) =>
+                onSwipe(details.primaryVelocity ?? 0),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(bottom: insets.bottom),
+                  child: _overlay(),
+                ),
+                topBar,
+              ],
+            ),
+          ),
+        );
         return ColoredBox(
           color: _ShortsColors.stage,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              Positioned(
-                top: top,
-                left: 0,
-                right: 0,
-                bottom: insets.bottom,
-                child: _youTubePlayer(context, source.videoId, aspect),
-              ),
-              topBar,
-            ],
-          ),
+          child: _youTubePlayer(context, source.videoId, aspect, overlay),
         );
       }
 
@@ -795,7 +811,7 @@ class _ShortsPageState extends ConsumerState<_ShortsPage>
             Positioned.fill(
               child: Padding(
                 padding: EdgeInsets.only(bottom: insets.bottom),
-                child: _overlay(bottomReserve: 0),
+                child: _overlay(),
               ),
             ),
             topBar,
@@ -805,7 +821,12 @@ class _ShortsPageState extends ConsumerState<_ShortsPage>
     },
   );
 
-  Widget _youTubePlayer(BuildContext context, String videoId, double aspect) {
+  Widget _youTubePlayer(
+    BuildContext context,
+    String videoId,
+    double aspect,
+    Widget overlay,
+  ) {
     final embed = ref.watch(youtubeEmbedBuilderProvider);
     return Center(
       child: KeyedSubtree(
@@ -817,7 +838,10 @@ class _ShortsPageState extends ConsumerState<_ShortsPage>
             muted: widget.muted,
             aspectRatio: aspect,
             startAtSeconds: widget.video.resumePositionSeconds,
-            overlay: _overlay(bottomReserve: kYouTubeControlsReserve),
+            // No YouTube CC, settings, play bar or fullscreen button in
+            // Shorts: the feed's own controls are the only ones on screen.
+            showControls: false,
+            overlay: overlay,
             onLeaveRequested: (uri) => askGrownUpThenOpen(context, ref, uri),
             onForeignVideo: () {},
             onError: () {
@@ -1107,10 +1131,6 @@ class _ShortsPageState extends ConsumerState<_ShortsPage>
 /// Height of the Shorts top bar below the status bar.
 const double _topBarHeight = 56;
 
-/// Space left free at the bottom of a YouTube player for YouTube's own
-/// control bar, so our overlay never covers YouTube's controls or logo.
-const double kYouTubeControlsReserve = 48;
-
 /// How a video picture fills the Shorts page.
 ///
 /// A portrait video close to the page's own shape fills it edge to edge
@@ -1305,141 +1325,195 @@ class _ShortsAction extends StatelessWidget {
 /// bottom left, the actions on the right and a thin progress line.
 ///
 /// For YouTube this is handed to the embed, which draws it above the web
-/// view; [bottomReserve] then keeps YouTube's control bar uncovered.
+/// view (with the top bar and a swipe catcher; see [_ShortsPage]).
 class _ShortsOverlay extends ConsumerStatefulWidget {
   const _ShortsOverlay({
     required this.video,
+    required this.active,
     required this.muted,
     required this.onToggleMute,
     required this.progress,
     required this.showSwipeHint,
-    this.bottomReserve = 0,
   });
 
   final PlayableVideo video;
+
+  /// The Short on screen. Its details collapse again once it is not.
+  final bool active;
   final bool muted;
   final VoidCallback? onToggleMute;
   final ValueListenable<double> progress;
   final bool showSwipeHint;
-  final double bottomReserve;
 
   @override
   ConsumerState<_ShortsOverlay> createState() => _ShortsOverlayState();
 }
 
+/// Lines of a Short's description shown before "Show more".
+const int kShortsCollapsedDescriptionLines = 2;
+
 class _ShortsOverlayState extends ConsumerState<_ShortsOverlay> {
+  final _detailsScroll = ScrollController();
+
+  /// This Short's details are shown in full. Per page, never shared.
   bool _expanded = false;
+
+  /// The collapsed details are taller than their box (very large text or a
+  /// short screen), so something is cut off even if no single line is.
+  bool _clipped = false;
+
+  @override
+  void didUpdateWidget(_ShortsOverlay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Swiping away (or a different Short in this slot) starts collapsed.
+    if ((oldWidget.active && !widget.active) ||
+        oldWidget.video.key != widget.video.key) {
+      _collapse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _detailsScroll.dispose();
+    super.dispose();
+  }
+
+  void _collapse() {
+    if (!_expanded) return;
+    _expanded = false;
+    if (_detailsScroll.hasClients) _detailsScroll.jumpTo(0);
+  }
+
+  void _toggle() => setState(() {
+    if (_expanded) {
+      _collapse();
+    } else {
+      _expanded = true;
+    }
+  });
+
+  bool _onDetailsMetrics(ScrollMetricsNotification notification) {
+    // Only the collapsed layout says whether anything is hidden; open,
+    // overflowing is expected and simply scrolls.
+    if (!_expanded) {
+      final clipped = notification.metrics.maxScrollExtent > 0.5;
+      if (clipped != _clipped) setState(() => _clipped = clipped);
+    }
+    return false;
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final video = widget.video;
     final reportId = video.reportVideoId;
-    final bottom = widget.bottomReserve;
     final onToggleMute = widget.onToggleMute;
 
     return LayoutBuilder(
       key: const Key('videos.shorts.overlay'),
-      builder: (context, constraints) => Stack(
-        fit: StackFit.expand,
-        children: [
-          // Legibility only; never catches a tap.
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: bottom,
-            height: constraints.maxHeight * 0.45,
-            child: const IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x00000000), Color(0xB3000000)],
+      builder: (context, constraints) {
+        final room = constraints.maxHeight;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            // Legibility only; never catches a tap. Taller while the details
+            // are open so every line keeps a dark backdrop.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: room * (_expanded ? 0.75 : 0.5),
+              child: const IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x00000000), Color(0xB3000000)],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          Positioned(
-            left: AppSpacing.md,
-            right: 84,
-            bottom: bottom + AppSpacing.md,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: 560,
-                maxHeight: (constraints.maxHeight - bottom) * 0.5,
-              ),
-              child: SingleChildScrollView(
-                reverse: true,
-                child: _details(context, l10n),
-              ),
-            ),
-          ),
-          Positioned(
-            right: AppSpacing.sm,
-            bottom: bottom + AppSpacing.md,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: (constraints.maxHeight - bottom) * 0.6,
-              ),
-              child: SingleChildScrollView(
-                reverse: true,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (onToggleMute != null)
-                      _ShortsAction(
-                        key: const Key('videos.shorts.mute'),
-                        icon: widget.muted
-                            ? Icons.volume_off_rounded
-                            : Icons.volume_up_rounded,
-                        label: l10n.shortsActionSound,
-                        tooltip: widget.muted
-                            ? l10n.videoUnmute
-                            : l10n.videoMute,
-                        onPressed: onToggleMute,
-                      ),
-                    if (video.shareUri != null)
-                      _ShortsAction(
-                        key: const Key('videos.shorts.share'),
-                        icon: Icons.share_rounded,
-                        label: l10n.videoShare,
-                        tooltip: l10n.videoShare,
-                        onPressed: () =>
-                            confirmAndShareVideo(context, ref, video),
-                      ),
-                    if (reportId != null)
-                      _ShortsAction(
-                        key: const Key('videos.shorts.report'),
-                        icon: Icons.flag_outlined,
-                        label: l10n.shortsActionReport,
-                        tooltip: l10n.videoReport,
-                        onPressed: () => reportVideo(context, reportId),
-                      ),
-                  ],
+            Positioned(
+              left: AppSpacing.md,
+              right: 84,
+              bottom: AppSpacing.sm,
+              child: Align(
+                alignment: AlignmentDirectional.bottomStart,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: 560,
+                    // Collapsed or open, the top half of the video stays clear.
+                    maxHeight: room * (_expanded ? 0.5 : 0.42),
+                  ),
+                  child: _details(context, l10n),
                 ),
               ),
             ),
-          ),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: bottom,
-            child: ValueListenableBuilder<double>(
-              valueListenable: widget.progress,
-              builder: (context, value, _) => LinearProgressIndicator(
-                key: const Key('videos.shorts.progress'),
-                value: value,
-                minHeight: 3,
-                color: _ShortsColors.accent,
-                backgroundColor: _ShortsColors.chip,
-                semanticsLabel: l10n.videoProgressLabel,
+            Positioned(
+              right: AppSpacing.sm,
+              bottom: AppSpacing.md,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: room * 0.6),
+                child: SingleChildScrollView(
+                  reverse: true,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (onToggleMute != null)
+                        _ShortsAction(
+                          key: const Key('videos.shorts.mute'),
+                          icon: widget.muted
+                              ? Icons.volume_off_rounded
+                              : Icons.volume_up_rounded,
+                          label: l10n.shortsActionSound,
+                          tooltip: widget.muted
+                              ? l10n.videoUnmute
+                              : l10n.videoMute,
+                          onPressed: onToggleMute,
+                        ),
+                      if (video.shareUri != null)
+                        _ShortsAction(
+                          key: const Key('videos.shorts.share'),
+                          icon: Icons.share_rounded,
+                          label: l10n.videoShare,
+                          tooltip: l10n.videoShare,
+                          onPressed: () =>
+                              confirmAndShareVideo(context, ref, video),
+                        ),
+                      if (reportId != null)
+                        _ShortsAction(
+                          key: const Key('videos.shorts.report'),
+                          icon: Icons.flag_outlined,
+                          label: l10n.shortsActionReport,
+                          tooltip: l10n.videoReport,
+                          onPressed: () => reportVideo(context, reportId),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ValueListenableBuilder<double>(
+                valueListenable: widget.progress,
+                builder: (context, value, _) => LinearProgressIndicator(
+                  key: const Key('videos.shorts.progress'),
+                  value: value,
+                  minHeight: 3,
+                  color: _ShortsColors.accent,
+                  backgroundColor: _ShortsColors.chip,
+                  semanticsLabel: l10n.videoProgressLabel,
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -1448,137 +1522,259 @@ class _ShortsOverlayState extends ConsumerState<_ShortsOverlay> {
     final channel = video.channelName;
     final description = video.descriptionWithoutHashtags;
     final hashtags = video.hashtags;
+    final hashtagLine = hashtags.join(' ');
     final duration = video.duration;
     const onDark = _ShortsColors.onDark;
     final soft = onDark.withValues(alpha: 0.85);
     TextStyle? style(TextStyle? base, Color color) =>
         base?.copyWith(color: color, shadows: _textShadows);
+    final titleStyle = style(context.text.titleMedium, onDark);
+    final descriptionStyle = style(context.text.bodyMedium, soft);
+    final hashtagStyle = style(
+      context.text.labelLarge,
+      AppPalette.primaryFixedDim,
+    );
+    final expanded = _expanded;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (channel != null || duration != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Row(
-              children: [
-                if (channel != null) ...[
-                  CircleAvatar(
-                    radius: 16,
-                    backgroundColor: _ShortsColors.accent,
-                    child: Text(
-                      channel.characters.first.toUpperCase(),
-                      style: context.text.titleSmall?.copyWith(
-                        color: AppPalette.navy,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        // Something the collapsed layout hides: a cut-off line, or the
+        // YouTube notice, which only the open details show.
+        final hidesSomething =
+            video.isYouTube ||
+            _clipped ||
+            _exceeds(context, video.title, titleStyle, 2, width) ||
+            (description != null &&
+                _exceeds(
+                  context,
+                  description,
+                  descriptionStyle,
+                  kShortsCollapsedDescriptionLines,
+                  width,
+                )) ||
+            (hashtags.isNotEmpty &&
+                _exceeds(context, hashtagLine, hashtagStyle, 1, width));
+
+        final content = Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (channel != null || duration != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: Row(
+                  children: [
+                    if (channel != null) ...[
+                      CircleAvatar(
+                        radius: 16,
+                        backgroundColor: _ShortsColors.accent,
+                        child: Text(
+                          channel.characters.first.toUpperCase(),
+                          style: context.text.titleSmall?.copyWith(
+                            color: AppPalette.navy,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Flexible(
-                    child: Text(
-                      channel,
-                      key: const Key('videos.shorts.channel'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: style(context.text.titleSmall, onDark),
-                    ),
-                  ),
-                ],
-                if (duration != null) ...[
-                  const SizedBox(width: AppSpacing.sm),
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: _ShortsColors.chip,
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.sm,
-                        vertical: 2,
+                      const SizedBox(width: AppSpacing.sm),
+                      Flexible(
+                        child: Text(
+                          channel,
+                          key: const Key('videos.shorts.channel'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: style(context.text.titleSmall, onDark),
+                        ),
                       ),
-                      child: Text(
-                        formatPlaybackTime(duration),
-                        key: const Key('videos.shorts.duration'),
-                        style: style(context.text.labelSmall, onDark),
+                    ],
+                    if (duration != null) ...[
+                      const SizedBox(width: AppSpacing.sm),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: _ShortsColors.chip,
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: 2,
+                          ),
+                          child: Text(
+                            formatPlaybackTime(duration),
+                            key: const Key('videos.shorts.duration'),
+                            style: style(context.text.labelSmall, onDark),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ],
-              ],
+                    ],
+                  ],
+                ),
+              ),
+            Text(
+              video.title,
+              key: const Key('videos.shorts.title'),
+              maxLines: expanded ? null : 2,
+              overflow: expanded ? null : TextOverflow.ellipsis,
+              style: titleStyle,
             ),
-          ),
-        Text(
-          video.title,
-          key: const Key('videos.shorts.title'),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: style(context.text.titleMedium, onDark),
-        ),
-        if (description != null || video.isYouTube)
-          GestureDetector(
-            key: const Key('videos.shorts.more'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _expanded = !_expanded),
-            child: Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.xs),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (description != null)
-                    Text(
-                      description,
-                      key: const Key('videos.shorts.description'),
-                      maxLines: _expanded ? 8 : 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: style(context.text.bodyMedium, soft),
-                    ),
-                  if (_expanded && video.isYouTube)
-                    Padding(
-                      padding: const EdgeInsets.only(top: AppSpacing.xs),
+            if (description != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xs),
+                child: Text(
+                  description,
+                  key: const Key('videos.shorts.description'),
+                  maxLines: expanded ? null : kShortsCollapsedDescriptionLines,
+                  overflow: expanded ? null : TextOverflow.ellipsis,
+                  style: descriptionStyle,
+                ),
+              ),
+            if (expanded && video.isYouTube)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xs),
+                child: Text(
+                  l10n.videoFeedAdsNotice,
+                  key: const Key('videos.shorts.adsNotice'),
+                  style: style(context.text.bodySmall, soft),
+                ),
+              ),
+            if (hashtags.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xs),
+                child: Text(
+                  hashtagLine,
+                  key: const Key('videos.shorts.hashtags'),
+                  maxLines: expanded ? null : 1,
+                  overflow: expanded ? null : TextOverflow.ellipsis,
+                  style: hashtagStyle,
+                ),
+              ),
+            if (widget.showSwipeHint && !expanded)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Row(
+                  children: [
+                    Icon(Icons.swipe_up_rounded, size: 18, color: soft),
+                    const SizedBox(width: AppSpacing.xs),
+                    Flexible(
                       child: Text(
-                        l10n.videoFeedAdsNotice,
+                        l10n.shortsSwipeHint,
                         style: style(context.text.bodySmall, soft),
                       ),
                     ),
-                  Text(
-                    _expanded ? l10n.shortsLess : l10n.shortsMore,
-                    style: style(context.text.labelLarge, onDark),
-                  ),
-                ],
+                  ],
+                ),
+              ),
+          ],
+        );
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Collapsed, this never scrolls, so a drag on it pages the feed.
+            // Open, it scrolls on its own (as the deeper scrollable it wins
+            // its drags) while the video above it stays in view.
+            Flexible(
+              child: NotificationListener<ScrollMetricsNotification>(
+                onNotification: _onDetailsMetrics,
+                child: SingleChildScrollView(
+                  key: const Key('videos.shorts.details'),
+                  controller: _detailsScroll,
+                  physics: expanded
+                      ? const ClampingScrollPhysics()
+                      : const NeverScrollableScrollPhysics(),
+                  child: content,
+                ),
+              ),
+            ),
+            if (expanded || hidesSomething)
+              _DetailsToggle(
+                expanded: expanded,
+                label: expanded ? l10n.shortsShowLess : l10n.shortsShowMore,
+                onPressed: _toggle,
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Whether [text] needs more than [maxLines] lines at [width], laid out the
+/// way a [Text] here would be (text scale, direction and locale included).
+bool _exceeds(
+  BuildContext context,
+  String text,
+  TextStyle? style,
+  int maxLines,
+  double width,
+) {
+  if (!width.isFinite || width <= 0) return false;
+  final inherited = DefaultTextStyle.of(context);
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: inherited.style.merge(style)),
+    maxLines: maxLines,
+    textDirection: Directionality.of(context),
+    textScaler: MediaQuery.textScalerOf(context),
+    locale: Localizations.maybeLocaleOf(context),
+    textHeightBehavior: inherited.textHeightBehavior,
+  )..layout(maxWidth: width);
+  final exceeds = painter.didExceedMaxLines;
+  painter.dispose();
+  return exceeds;
+}
+
+/// "Show more" / "Show less": a full-height touch target, readable on video.
+class _DetailsToggle extends StatelessWidget {
+  const _DetailsToggle({
+    required this.expanded,
+    required this.label,
+    required this.onPressed,
+  });
+
+  final bool expanded;
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    expanded: expanded,
+    child: TextButton(
+      key: const Key('videos.shorts.more'),
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: _ShortsColors.onDark,
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
+        alignment: AlignmentDirectional.centerStart,
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.labelLarge?.copyWith(
+                color: _ShortsColors.onDark,
+                fontWeight: FontWeight.w700,
+                shadows: _textShadows,
               ),
             ),
           ),
-        if (hashtags.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.xs),
-            child: Text(
-              hashtags.join(' '),
-              key: const Key('videos.shorts.hashtags'),
-              maxLines: _expanded ? 4 : 1,
-              overflow: TextOverflow.ellipsis,
-              style: style(context.text.labelLarge, AppPalette.primaryFixedDim),
-            ),
+          Icon(
+            expanded
+                ? Icons.keyboard_arrow_up_rounded
+                : Icons.keyboard_arrow_down_rounded,
+            size: 20,
+            color: _ShortsColors.onDark,
           ),
-        if (widget.showSwipeHint)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.sm),
-            child: Row(
-              children: [
-                Icon(Icons.swipe_up_rounded, size: 18, color: soft),
-                const SizedBox(width: AppSpacing.xs),
-                Flexible(
-                  child: Text(
-                    l10n.shortsSwipeHint,
-                    style: style(context.text.bodySmall, soft),
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
+        ],
+      ),
+    ),
+  );
 }
 
 /// A still frame shown safely: blurred and darkened to fill the page, with

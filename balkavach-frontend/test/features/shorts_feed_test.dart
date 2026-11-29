@@ -257,10 +257,10 @@ void main() {
       expect(find.text('Short 18'), findsOneWidget);
       final requests = rig.h.backend.requestsTo('GET', _shortsPath);
       expect(requests.first.queryParameters['limit'], 20);
-      expect(
-        requests.map((r) => r.queryParameters['offset']).toList(),
-        [0, 20],
-      );
+      expect(requests.map((r) => r.queryParameters['offset']).toList(), [
+        0,
+        20,
+      ]);
 
       for (var i = 0; i < 3; i++) {
         await _swipeUp(tester);
@@ -715,7 +715,8 @@ void main() {
           PlayableVideo(
             key: 'a',
             title: 'Stream a',
-            description: 'All about a.',
+            // Long enough to be cut off, so the toggle is offered.
+            description: 'All about a. ' * 20,
             source: DirectStreamSource(Uri.parse(a)),
           ),
         ],
@@ -880,21 +881,16 @@ void main() {
   });
 
   group('Immersive Shorts layout', () {
-    testWidgets('the YouTube player fills the screen below the top bar', (
-      tester,
-    ) async {
+    testWidgets('the YouTube player fills the whole screen', (tester) async {
       final rig = await _pumpFeed(tester, shorts: _page(0, 2));
 
       final config = rig.embeds.only();
       // Not the 16:9 landscape player any more: the box is the page's shape.
-      expect(config.aspectRatio, isNotNull);
-      expect(config.aspectRatio!, lessThan(1));
+      expect(config.aspectRatio, closeTo(393 / 852, 0.001));
       final player = tester.getRect(
         find.byKey(Key('test.youtubeEmbed.${_ytId(0)}')),
       );
-      expect(player.width, 393);
-      expect(player.height, greaterThan(852 * 0.85));
-      expect(player.bottom, closeTo(852, 1));
+      expect(player, const Rect.fromLTWH(0, 0, 393, 852));
     });
 
     testWidgets('details and actions sit on the video, not in a panel', (
@@ -943,14 +939,12 @@ void main() {
       expect(share.dx, greaterThan(393 * 0.8));
       expect(title.left, lessThan(393 * 0.2));
       expect(title.bottom, greaterThan(player.top + player.height * 0.6));
-      // YouTube's own control bar keeps its strip at the bottom.
+      // YouTube's control layer is off in Shorts, so no strip is kept for
+      // it: the progress line runs along the very bottom of the picture.
       final progress = tester.getRect(
         find.byKey(const Key('videos.shorts.progress')),
       );
-      expect(
-        player.bottom - progress.bottom,
-        closeTo(kYouTubeControlsReserve, 0.5),
-      );
+      expect(progress.bottom, closeTo(player.bottom, 0.5));
     });
 
     testWidgets('hashtags show separately; the description expands', (
@@ -970,10 +964,12 @@ void main() {
 
       expect(find.text('#science #weather'), findsOneWidget);
       expect(find.text('Light bends in raindrops.'), findsOneWidget);
-      expect(find.text('more'), findsOneWidget);
+      // The description fits, but YouTube's notice is only in the open
+      // details, so the toggle is still offered for a YouTube Short.
+      expect(find.text('Show more'), findsOneWidget);
       await tester.tap(find.byKey(const Key('videos.shorts.more')));
       await tester.pumpAndSettle();
-      expect(find.text('less'), findsOneWidget);
+      expect(find.text('Show less'), findsOneWidget);
       expect(
         find.text(
           "Videos from YouTube play in YouTube's own player and may show ads.",
@@ -1005,12 +1001,17 @@ void main() {
     testWidgets('the back button leaves the feed', (tester) async {
       final rig = await _pumpFeed(tester, shorts: _page(0, 1));
       expect(find.byKey(const Key('videos.shorts.back')), findsOneWidget);
-      // The top bar is outside the player so YouTube's title bar stays clear.
-      final back = tester.getRect(find.byKey(const Key('videos.shorts.back')));
-      final player = tester.getRect(
-        find.byKey(Key('test.youtubeEmbed.${_ytId(0)}')),
+      // Full screen: YouTube's own control layer (and its top row) is off,
+      // so the top bar floats on the picture, drawn in the player's overlay.
+      expect(
+        find.descendant(
+          of: find.byKey(Key('test.youtubeEmbed.${_ytId(0)}')),
+          matching: find.byKey(const Key('videos.shorts.back')),
+        ),
+        findsOneWidget,
       );
-      expect(back.bottom, lessThanOrEqualTo(player.top));
+      await tester.tap(find.byKey(const Key('videos.shorts.back')));
+      await tester.pumpAndSettle();
       expect(rig.embeds.mounted, hasLength(1));
     });
   });

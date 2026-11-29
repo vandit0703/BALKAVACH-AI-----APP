@@ -2439,6 +2439,12 @@ class AppLocalizationsHi extends AppLocalizations {
   String get shortsLess => 'कम देखें';
 
   @override
+  String get shortsShowMore => 'और देखें';
+
+  @override
+  String get shortsShowLess => 'कम देखें';
+
+  @override
   String get shortsActionSound => 'आवाज़';
 
   @override

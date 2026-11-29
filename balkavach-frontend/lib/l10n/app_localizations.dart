@@ -4138,6 +4138,18 @@ abstract class AppLocalizations {
   /// **'less'**
   String get shortsLess;
 
+  /// Button under a Short's details that shows the full title, description and hashtags.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get shortsShowMore;
+
+  /// Button under a Short's expanded details that shortens them again.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get shortsShowLess;
+
   /// Short label under the mute button in Shorts.
   ///
   /// In en, this message translates to:
