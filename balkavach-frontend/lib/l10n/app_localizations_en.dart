@@ -2441,6 +2441,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shortsLess => 'less';
 
   @override
+  String get shortsShowMore => 'Show more';
+
+  @override
+  String get shortsShowLess => 'Show less';
+
+  @override
   String get shortsActionSound => 'Sound';
 
   @override

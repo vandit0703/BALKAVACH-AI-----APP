@@ -2429,6 +2429,12 @@ class AppLocalizationsGu extends AppLocalizations {
   String get shortsLess => 'ઓછું જુઓ';
 
   @override
+  String get shortsShowMore => 'વધુ જુઓ';
+
+  @override
+  String get shortsShowLess => 'ઓછું જુઓ';
+
+  @override
   String get shortsActionSound => 'અવાજ';
 
   @override

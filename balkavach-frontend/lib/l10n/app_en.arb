@@ -1468,6 +1468,14 @@
   "@shortsLess": {
     "description": "Collapses a Short's description."
   },
+  "shortsShowMore": "Show more",
+  "@shortsShowMore": {
+    "description": "Button under a Short's details that shows the full title, description and hashtags."
+  },
+  "shortsShowLess": "Show less",
+  "@shortsShowLess": {
+    "description": "Button under a Short's expanded details that shortens them again."
+  },
   "shortsActionSound": "Sound",
   "@shortsActionSound": {
     "description": "Short label under the mute button in Shorts."

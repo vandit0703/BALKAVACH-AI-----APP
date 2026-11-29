@@ -43,6 +43,7 @@ class YouTubeEmbedConfig {
     this.overlay,
     this.startAtSeconds = 0,
     this.autoFullScreen = false,
+    this.showControls = true,
   });
 
   /// The approved video; nothing else may play in this embed.
@@ -96,6 +97,13 @@ class YouTubeEmbedConfig {
   /// rotating back leaves it). Regular videos use it; Shorts never do, they
   /// stay portrait.
   final bool autoFullScreen;
+
+  /// YouTube's own control layer: play bar, captions (CC), settings gear and
+  /// fullscreen button. The IFrame API can only hide these together. Shorts
+  /// turn it off for a full-screen picture with only the feed's own controls;
+  /// every other screen keeps it, captions included. Read once, when the
+  /// player is created.
+  final bool showControls;
 }
 
 typedef YouTubeEmbedBuilder = Widget Function(YouTubeEmbedConfig config);
@@ -107,7 +115,9 @@ final youtubeEmbedBuilderProvider = Provider<YouTubeEmbedBuilder>(
 );
 
 /// The official YouTube IFrame player, unmodified: YouTube's controls,
-/// branding, links and ads are all left in place.
+/// branding, links and ads are all left in place (Shorts hide the control
+/// layer through the official `controls=0` parameter; see
+/// [YouTubeEmbedConfig.showControls]).
 ///
 /// Two things are added around it. Navigation leaving the player is routed to
 /// [YouTubeEmbedConfig.onLeaveRequested] instead of the package default, which
@@ -126,8 +136,9 @@ class OfficialYouTubeEmbed extends StatefulWidget {
 
 class _OfficialYouTubeEmbedState extends State<OfficialYouTubeEmbed>
     with WidgetsBindingObserver {
-  static const _params = YoutubePlayerParams(
-    showFullscreenButton: true,
+  late final YoutubePlayerParams _params = YoutubePlayerParams(
+    showControls: widget.config.showControls,
+    showFullscreenButton: widget.config.showControls,
     strictRelatedVideos: true,
     playsInline: true,
   );
