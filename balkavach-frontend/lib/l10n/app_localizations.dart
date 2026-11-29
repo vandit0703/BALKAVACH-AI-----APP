@@ -4924,6 +4924,30 @@ abstract class AppLocalizations {
   /// **'My stars'**
   String get pandaSuggestStars;
 
+  /// No description provided for @pandaSuggestRiddle.
+  ///
+  /// In en, this message translates to:
+  /// **'Riddle'**
+  String get pandaSuggestRiddle;
+
+  /// No description provided for @pandaSuggestStory.
+  ///
+  /// In en, this message translates to:
+  /// **'Story'**
+  String get pandaSuggestStory;
+
+  /// No description provided for @pandaSuggestGame.
+  ///
+  /// In en, this message translates to:
+  /// **'Game'**
+  String get pandaSuggestGame;
+
+  /// No description provided for @pandaSuggestQuiz.
+  ///
+  /// In en, this message translates to:
+  /// **'Quiz'**
+  String get pandaSuggestQuiz;
+
   /// No description provided for @videoLockStepsTitle.
   ///
   /// In en, this message translates to:

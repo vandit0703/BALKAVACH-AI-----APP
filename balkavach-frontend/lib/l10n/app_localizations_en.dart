@@ -2943,6 +2943,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pandaSuggestStars => 'My stars';
 
   @override
+  String get pandaSuggestRiddle => 'Riddle';
+
+  @override
+  String get pandaSuggestStory => 'Story';
+
+  @override
+  String get pandaSuggestGame => 'Game';
+
+  @override
+  String get pandaSuggestQuiz => 'Quiz';
+
+  @override
   String get videoLockStepsTitle => 'How to get more video time';
 
   @override

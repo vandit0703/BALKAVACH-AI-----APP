@@ -19,6 +19,9 @@ class CompanionChatRequest(BaseModel):
 	turn_id: UUID
 	# The `follow_up` of Panda's previous reply, so "yes" can be understood.
 	context_intent: str | None = Field(default=None, pattern=r"^[a-z_]{1,40}$")
+	# Last item IDs shown during this open chat panel, for offline no-repeat selection.
+	# Older app builds can omit this field; it is never stored by the backend.
+	recent_content_ids: list[str] = Field(default_factory=list, max_length=50)
 	# How the child entered this turn. "voice" turns (speech recognition) need
 	# parental consent; older apps send nothing and are treated as typed text.
 	# Client-declared: the real control is that the app never opens the mic.
@@ -43,7 +46,8 @@ class CompanionChatReply(BaseModel):
 	intent: str
 	follow_up: str | None = None
 	safety: Literal["ok", "redirected"]
-	suggestions: list[Literal["mission", "video", "joke", "fact", "draw", "stars"]]
+	suggestions: list[Literal["mission", "video", "joke", "fact", "draw", "stars", "riddle", "story", "game", "quiz"]]
+	content_id: str | None = Field(default=None, max_length=80)
 
 
 class CompanionVoiceConsentPublic(BaseModel):

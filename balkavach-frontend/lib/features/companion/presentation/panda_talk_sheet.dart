@@ -604,6 +604,10 @@ String _suggestion(AppLocalizations l10n, PandaSuggestion s) => switch (s) {
   PandaSuggestion.fact => l10n.pandaSuggestFact,
   PandaSuggestion.draw => l10n.pandaSuggestDraw,
   PandaSuggestion.stars => l10n.pandaSuggestStars,
+  PandaSuggestion.riddle => l10n.pandaSuggestRiddle,
+  PandaSuggestion.story => l10n.pandaSuggestStory,
+  PandaSuggestion.game => l10n.pandaSuggestGame,
+  PandaSuggestion.quiz => l10n.pandaSuggestQuiz,
 };
 
 class _ChatAccessPrompt extends StatelessWidget {

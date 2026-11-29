@@ -122,3 +122,40 @@ Do not point a local backend's `DATABASE_URL` at the live database.
 7. Device check of the consent gate: grant on the parent phone, mic opens on the child device; withdraw while the child is
    talking, the next voice turn is refused and the panel falls back to typing.
 6. Production-quality layered art (the current rig is a flat vector stand-in), and a device check that the engine sends word callbacks (otherwise the mouth runs in `estimated` mode).
+
+## Upgrade Audit (2026-11-29)
+
+The requested `panda_conversation.py` does not exist in this checkout. The owning backend engine is `app/services/companion_chat_service.py`, called by `app/api/v1/companion.py`.
+
+### Existing behavior
+
+* The backend uses authored, deterministic keyword matching in English, Hindi, Gujarati script, and a small set of romanized words. There is no LLM/provider integration or provider configuration in the backend.
+* Chat is child-authenticated, parent-approved, rate-limited, idempotent by child and turn ID, and read-only. Request text is neither persisted nor logged. The in-memory duplicate cache and limiter are process-local.
+* Safety intent matching precedes ordinary topics; output lines are validated for length, URLs, email, private-information requests, unresolved placeholders, and unsupported numbers. It avoids echoing child input.
+* Existing context includes the parent-set child display name, preferred language, today's video allowance, current daily mission/status, and streak. The 2026-11-29 upgrade also reads the existing star ledger, XP ledger, and profile age. These are reporting-only; Panda cannot grant rewards or change settings.
+* Flutter uses an auto-disposed talk controller, one-turn-at-a-time state machine, input/output epochs, watchdogs, interrupt/stop, app-background cancellation, a text fallback, platform speech recognition, platform TTS, and word-callback lip sync. Parent microphone consent and per-child chat approval already exist.
+* `panda-still`, the layered character rig, lip-sync director, access/consent screens, English/Hindi/Gujarati ARB strings, and dedicated tests are reusable. Device-level speech/animation and native-speaker/legal review remain outstanding as recorded above.
+
+### Gaps confirmed
+
+* Conversation context was only the previous `follow_up` intent. There is no server conversation history, topic store, or long-term child memory; closing the talk sheet resets the client context. The upgrade adds a story continuation tag only for the open panel, and it does not store raw turns.
+* Language previously followed the selected/app locale even when the child used another script. The backend now chooses the response locale from Gujarati/Devanagari script, selected locale for English, and a small romanized-language heuristic; this is not robust natural-language detection or full mixed-language understanding.
+* Star questions were generic and XP was not a chat topic. The backend now answers exact star balance and XP totals from existing ledger services, with an explicit unavailable response if a lookup fails. It does not yet expose reward catalogue or detailed learning progress.
+* Age existed on the child profile but was not used in chat. Story openings now use four age ranges (4-5, 6-8, 9-12, 13-15); the rest of the response catalogue is not comprehensively age-adapted.
+* Voice is tap-to-talk, not continuous conversation. Recognition and TTS depend on the platform engine and installed locales; device support, speaking speed, audio focus, and regional voice quality are not guaranteed by automated fakes.
+
+### Privacy, safety, and compatibility notes
+
+* No migration or new table was added. Persistent memory and parent view/edit/delete controls are intentionally not implemented: they need an explicit consent, retention, review, and deletion policy before storing child preferences.
+* No AI provider or credential was added. A model change needs a separate provider/data-processing decision, backend-only secrets, output moderation, timeouts, retries, and cost/rate controls; the authored engine remains the fallback.
+* The speech request's `input`/`speech` fields are client-declared. Consent is enforced by the app before microphone use and rechecked by the API for declared voice turns; a modified client can mislabel input. Do not treat this as an audio-provider enforcement boundary.
+* Hindi and Gujarati output, romanized intent detection, keyword safety coverage, and the newly added age-tier wording still require native-speaker and child-safety review.
+
+### 2026-11-29 changes and verification
+
+* Modified `app/services/companion_chat_service.py`, `app/api/v1/companion.py`, `tests/test_companion_chat.py`, `lib/features/companion/domain/panda_interaction.dart`, and `test/features/panda_talk_test.dart`.
+* Added localized read-only star/XP answers; script-aware response locale; authored story start/continuation; and age-tiered story openings using the existing child profile. Flutter TTS follows the locale returned for the response. No API fields, tables, or migrations were added.
+* Focused backend tests: `tests/test_companion_chat.py` passed (93 tests). Focused Flutter test: `test/features/panda_talk_test.dart` passed (77 tests).
+* Full backend suite: 1,202 passed, 395 skipped, 13 failed. The failures were in unrelated mission catalogue/video entitlement, notification preference category, migration-head, and video-time tests; the Panda chat test module passed.
+* Full Flutter suite: 2,928 passed, 2 skipped, no failures. The rerun included the corrected Home widget fixture, which now explicitly grants the chat approval its test scenario requires.
+* The 13 full-backend-suite failures were in unrelated CLI/catalogue behavior, reflected-schema readiness, mission selection/video-entitlement timing, notification preference categorization, and an older migration-head assertion; the Panda chat test module passed. Real Android speech behavior, production API deployment, load testing, persistent memory, parental memory controls, and legal/native-language reviews are not verified by these code tests.

@@ -2926,6 +2926,18 @@ class AppLocalizationsGu extends AppLocalizations {
   String get pandaSuggestStars => 'મારા સ્ટાર';
 
   @override
+  String get pandaSuggestRiddle => 'કોયડો';
+
+  @override
+  String get pandaSuggestStory => 'વાર્તા';
+
+  @override
+  String get pandaSuggestGame => 'રમત';
+
+  @override
+  String get pandaSuggestQuiz => 'ક્વિઝ';
+
+  @override
   String get videoLockStepsTitle => 'વધુ વીડિયો સમય કેવી રીતે મળે';
 
   @override

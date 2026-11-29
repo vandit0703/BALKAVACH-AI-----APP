@@ -168,6 +168,7 @@ class FakeChat extends CompanionChatRepository {
     String? contextIntent,
     bool voice = false,
     bool onDevice = false,
+    List<String> recentContentIds = const [],
   }) async {
     calls.add((
       text: text,
@@ -503,6 +504,12 @@ void main() {
       ) async {
         w.output.instant = true;
         w.controller.setLanguage(code);
+        w.chat.reply = PandaChatReply(
+          text: 'Hello there!',
+          locale: code,
+          mood: PandaReplyMood.talking,
+          intent: 'greeting',
+        );
         await w.controller.startListening();
         expect(w.input.lastLocale, '${code}_IN');
         w.input.done!('hello');
@@ -512,12 +519,35 @@ void main() {
       });
     }
 
+    pandaTest('spoken reply follows the detected response language', (
+      tester,
+      w,
+    ) async {
+      w.output.instant = true;
+      w.controller.setLanguage('en');
+      w.chat.reply = const PandaChatReply(
+        text: 'नमस्ते!',
+        locale: 'hi',
+        mood: PandaReplyMood.happy,
+        intent: 'greeting',
+      );
+      await w.controller.send('नमस्ते');
+      expect(w.chat.calls.single.locale, 'en');
+      expect(w.output.spoken.single.$2, 'hi');
+    });
+
     pandaTest('no voice for the language: the line is still shown', (
       tester,
       w,
     ) async {
       w.output.supported.remove('gu');
       w.controller.setLanguage('gu');
+      w.chat.reply = const PandaChatReply(
+        text: 'A fun fact!',
+        locale: 'gu',
+        mood: PandaReplyMood.happy,
+        intent: 'fact',
+      );
       unawaited(w.controller.send('joke'));
       await flush(tester);
       expect(w.state.voiceMissing, isTrue);

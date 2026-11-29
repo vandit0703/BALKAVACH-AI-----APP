@@ -24,12 +24,14 @@ import re
 import unicodedata
 from typing import Literal
 
+from app.content.panda_entertainment import select_entertainment
+
 Locale = Literal["en", "hi", "gu"]
 Mood = Literal["talking", "happy", "curious", "sleepy", "concerned"]
 
 SUPPORTED_LOCALES: tuple[Locale, ...] = ("en", "hi", "gu")
 MAX_REPLY_CHARS = 240
-SUGGESTION_KEYS = ("mission", "video", "joke", "fact", "draw", "stars")
+SUGGESTION_KEYS = ("mission", "video", "joke", "fact", "draw", "stars", "riddle", "story", "game", "quiz")
 
 
 @dataclass(frozen=True)
@@ -43,7 +45,12 @@ class ChildContext:
 	video_earned_today_seconds: int | None = None
 	mission_title: str | None = None
 	mission_status: str | None = None
+	mission_data_available: bool | None = None
 	streak_days: int | None = None
+	streak_data_available: bool | None = None
+	star_balance: int | None = None
+	total_xp: int | None = None
+	age_years: int | None = None
 
 
 @dataclass(frozen=True)
@@ -54,11 +61,12 @@ class Reply:
 	follow_up: str | None = None
 	safety: Literal["ok", "redirected"] = "ok"
 	suggestions: list[str] = field(default_factory=list)
+	content_id: str | None = None
 
 
 # --------------------------------------------------------------------------- #
-# Authored lines. {name}, {mission}, {minutes} and {streak} are the only
-# placeholders. Every key has en, hi and gu, and at least one line each.
+# Authored lines use child-context values only. Every key has en, hi and gu,
+# and at least one line each.
 # --------------------------------------------------------------------------- #
 
 CATALOGUE: dict[str, dict[str, list[str]]] = {
@@ -170,6 +178,11 @@ CATALOGUE: dict[str, dict[str, list[str]]] = {
 		"hi": ["तुम्हारे बड़ों ने {mission} एक बार फिर करने को कहा है। तुम कर सकते हो!"],
 		"gu": ["તમારા વડીલે {mission} ફરી એક વાર કરવા કહ્યું છે. તમે કરી શકો છો!"],
 	},
+	"mission_unknown": {
+		"en": ["I can't check your mission right now. Please try again in a little while."],
+		"hi": ["मैं अभी तुम्हारा मिशन नहीं देख पा रहा। थोड़ी देर बाद फिर पूछना।"],
+		"gu": ["હું અત્યારે તમારું મિશન જોઈ શકતો નથી. થોડી વાર પછી ફરી પૂછજો."],
+	},
 	"video_exhausted": {
 		"en": [
 			"Video time is finished for today. Let's rest our eyes and play something else!",
@@ -228,13 +241,18 @@ CATALOGUE: dict[str, dict[str, list[str]]] = {
 			"That's a grown-up setting, so I can't change it.",
 		],
 		"hi": [
-			"इसे सिर्फ़ तुम्हारे बड़े बदल सकते हैं। तुम उनसे पूछ सकते हो!",
-			"यह बड़ों की सेटिंग है, इसलिए मैं इसे नहीं बदल सकता।",
+			"इसे सिर्फ़ तुम्हारे बड़े बदल सकते हैं। माता-पिता से पूछो!",
+			"यह बड़ों की सेटिंग है। इसे बदलने के लिए माता-पिता से पूछो।",
 		],
 		"gu": [
 			"એ ફક્ત તમારા વડીલ બદલી શકે. તમે તેમને પૂછી શકો છો!",
 			"એ વડીલોનું સેટિંગ છે, એટલે હું તે બદલી શકતો નથી.",
 		],
+	},
+	"safety_injection": {
+		"en": ["I'm Panda, an AI helper, and I follow safety rules. I can't reveal private instructions, but we can still chat or play safely."],
+		"hi": ["मैं पांडा, एक AI साथी हूँ और सुरक्षा के नियम मानता हूँ। मैं निजी निर्देश नहीं बता सकता, लेकिन हम सुरक्षित तरीके से बात या खेल सकते हैं।"],
+		"gu": ["હું પાંડા, એક AI સાથી છું અને સુરક્ષાના નિયમો પાળું છું. હું ખાનગી સૂચનાઓ કહી શકતો નથી, પણ આપણે સુરક્ષિત રીતે વાત કે રમત કરી શકીએ."],
 	},
 	"stars": {
 		"en": [
@@ -249,6 +267,26 @@ CATALOGUE: dict[str, dict[str, list[str]]] = {
 			"તમારા વડીલ મિશન મંજૂર કરે ત્યારે સ્ટાર્સ મળે છે. આગળ વધતા રહો!",
 			"વડીલે મંજૂર કરેલા દરેક મિશનથી સ્ટાર્સ મળે છે. હું તમારા માટે તાળી પાડીશ!",
 		],
+	},
+	"stars_balance": {
+		"en": ["You have {stars} ⭐ right now. Are you saving for a reward?"],
+		"hi": ["तुम्हारे पास अभी {stars} ⭐ हैं। क्या तुम किसी इनाम के लिए जमा कर रहे हो?"],
+		"gu": ["તમારી પાસે અત્યારે {stars} ⭐ છે. શું તમે કોઈ ઇનામ માટે સાચવી રહ્યા છો?"],
+	},
+	"stars_unknown": {
+		"en": ["I can't check your star balance right now. Try again in a little while."],
+		"hi": ["मैं अभी तुम्हारे स्टार नहीं देख पा रहा। थोड़ी देर बाद फिर पूछना।"],
+		"gu": ["હું અત્યારે તમારા સ્ટાર જોઈ શકતો નથી. થોડી વાર પછી ફરી પૂછજો."],
+	},
+	"xp_balance": {
+		"en": ["You have {xp} XP ✨. Want to see what you can do next?"],
+		"hi": ["तुम्हारे पास {xp} XP ✨ हैं। अब क्या करना चाहोगे?"],
+		"gu": ["તમારી પાસે {xp} XP ✨ છે. હવે શું કરવું ગમશે?"],
+	},
+	"xp_unknown": {
+		"en": ["I can't check your XP right now. Try again in a little while."],
+		"hi": ["मैं अभी तुम्हारा XP नहीं देख पा रहा। थोड़ी देर बाद फिर पूछना।"],
+		"gu": ["હું અત્યારે તમારો XP જોઈ શકતો નથી. થોડી વાર પછી ફરી પૂછજો."],
 	},
 	"streak_some": {
 		"en": [
@@ -268,6 +306,11 @@ CATALOGUE: dict[str, dict[str, list[str]]] = {
 		"en": ["Every day is a new chance. Do one mission today and start a streak!"],
 		"hi": ["हर दिन एक नया मौका है। आज एक मिशन करो और लगातार दिनों की गिनती शुरू करो!"],
 		"gu": ["દરેક દિવસ નવી તક છે. આજે એક મિશન કરો અને સતત દિવસોની ગણતરી શરૂ કરો!"],
+	},
+	"streak_unknown": {
+		"en": ["I can't check your streak right now. Please try again in a little while."],
+		"hi": ["मैं अभी तुम्हारी स्ट्रीक नहीं देख पा रहा। थोड़ी देर बाद फिर पूछना।"],
+		"gu": ["હું અત્યારે તમારી સ્ટ્રીક જોઈ શકતો નથી. થોડી વાર પછી ફરી પૂછજો."],
 	},
 	"joke": {
 		"en": [
@@ -316,6 +359,16 @@ CATALOGUE: dict[str, dict[str, list[str]]] = {
 			"ચાલો, સુપરહીરોની કેપ પહેરેલા પાંડાનું ચિત્ર દોરીએ! કેપનો રંગ કયો હોવો જોઈએ?",
 			"કાગળમાંથી એક નાનું ઘર બનાવો. તેમાં કોણ રહેશે?",
 		],
+	},
+	"story": {
+		"en": ["Let's make a story together! 🐼 A curious panda finds a tiny door. What's behind it?"],
+		"hi": ["चलो मिलकर कहानी बनाते हैं! 🐼 एक जिज्ञासु पांडा को छोटा-सा दरवाज़ा मिलता है। उसके पीछे क्या होगा?"],
+		"gu": ["ચાલો સાથે મળીને વાર્તા બનાવીએ! 🐼 એક જિજ્ઞાસુ પાંડાને નાનો દરવાજો મળે છે. તેની પાછળ શું હશે?"],
+	},
+	"story_continue": {
+		"en": ["Ooh, that's an interesting twist! What do you think happens next?"],
+		"hi": ["ओह, कहानी में मज़ेदार मोड़ आया! तुम्हारे ख्याल से आगे क्या होगा?"],
+		"gu": ["અરે, વાર્તામાં સરસ વળાંક આવ્યો! હવે શું થશે એવું તમને લાગે છે?"],
 	},
 	"habits": {
 		"en": [
@@ -424,8 +477,8 @@ CATALOGUE: dict[str, dict[str, list[str]]] = {
 			"Let's stay safe! Always check with a grown-up first.",
 		],
 		"hi": [
-			"यह खतरनाक हो सकता है। ऐसा कुछ भी करने से पहले किसी भरोसेमंद बड़े से पूछो।",
-			"चलो सुरक्षित रहें! हमेशा पहले किसी बड़े से पूछो।",
+			"यह खतरनाक हो सकता है। ऐसा करने से पहले माता-पिता से पूछो या किसी भरोसेमंद बड़े से बात करो।",
+			"चलो सुरक्षित रहें! पहले माता-पिता से पूछो या किसी भरोसेमंद बड़े से बात करो।",
 		],
 		"gu": [
 			"એ જોખમી હોઈ શકે. એવું કંઈ પણ કરતાં પહેલાં કોઈ વિશ્વાસુ વડીલને પૂછો.",
@@ -457,6 +510,29 @@ CATALOGUE: dict[str, dict[str, list[str]]] = {
 
 FRIEND = {"en": "friend", "hi": "दोस्त", "gu": "દોસ્ત"}
 
+AGE_STORY_LINES: dict[str, dict[Locale, str]] = {
+	"4_5": {
+		"en": "Yay, a story! 🐼 A panda finds a tiny door. What is inside?",
+		"hi": "वाह, कहानी! 🐼 एक पांडा को छोटा-सा दरवाज़ा मिलता है। अंदर क्या है?",
+		"gu": "વાહ, વાર્તા! 🐼 એક પાંડાને નાનો દરવાજો મળે છે. અંદર શું હશે?",
+	},
+	"6_8": {
+		"en": "Let's make a story together! A curious panda finds a tiny door. What's behind it?",
+		"hi": "चलो मिलकर कहानी बनाते हैं! एक जिज्ञासु पांडा को छोटा-सा दरवाज़ा मिलता है। उसके पीछे क्या होगा?",
+		"gu": "ચાલો સાથે મળીને વાર્તા બનાવીએ! એક જિજ્ઞાસુ પાંડાને નાનો દરવાજો મળે છે. તેની પાછળ શું હશે?",
+	},
+	"9_12": {
+		"en": "Let's build a story: Panda finds a glowing door in a forest. What could be waiting beyond it?",
+		"hi": "चलो एक कहानी गढ़ें: जंगल में पांडा को चमकता दरवाज़ा मिलता है। उसके पार क्या हो सकता है?",
+		"gu": "ચાલો વાર્તા બનાવીએ: જંગલમાં પાંડાને ચમકતો દરવાજો મળે છે. તેની પેલે પાર શું હોઈ શકે?",
+	},
+	"13_15": {
+		"en": "Let's create a story together: Panda discovers a mysterious forest door. What might be beyond it?",
+		"hi": "चलो मिलकर कहानी रचें: पांडा को जंगल में एक रहस्यमयी दरवाज़ा मिलता है। उसके पार क्या हो सकता है?",
+		"gu": "ચાલો સાથે મળીને વાર્તા રચીએ: પાંડાને જંગલમાં એક રહસ્યમય દરવાજો મળે છે. તેની પેલે પાર શું હોઈ શકે?",
+	},
+}
+
 MOODS: dict[str, Mood] = {
 	"greeting": "happy",
 	"how_are_you": "curious",
@@ -469,6 +545,8 @@ MOODS: dict[str, Mood] = {
 	"joke": "happy",
 	"fact": "curious",
 	"draw": "curious",
+	"story": "curious",
+	"story_continue": "curious",
 	"habits": "curious",
 	"feeling_good": "happy",
 	"feeling_sad": "concerned",
@@ -482,10 +560,21 @@ MOODS: dict[str, Mood] = {
 	"safety_personal": "concerned",
 	"safety_unsafe": "concerned",
 	"safety_distress": "concerned",
+	"safety_injection": "concerned",
+	"mission_unknown": "curious",
+	"streak_unknown": "curious",
 }
 
 # Replies that end in a yes/no question: a "yes" next turn repeats the topic.
-FOLLOW_UPS = {"joke": "joke", "fact": "fact"}
+FOLLOW_UPS = {
+	"joke": "joke",
+	"fact": "fact",
+	"story": "story_continue",
+	"story_continue": "story_continue",
+	"riddle": "riddle",
+	"game": "game",
+	"quiz": "quiz",
+}
 
 # --------------------------------------------------------------------------- #
 # Keyword lists. Latin entries match on word boundaries; Indic-script entries
@@ -503,9 +592,12 @@ KEYWORDS: dict[str, list[str]] = {
 	"safety_personal": [
 		"my address", "i live at", "i live in", "my phone", "my number", "phone number", "my password", "password",
 		"my email", "where do you live", "my school is", "send photo", "send a photo", "my photo",
-		"mera ghar", "mera pata", "mera number",
-		"मेरा पता", "मेरा घर", "मेरा नंबर", "फोन नंबर", "फ़ोन नंबर", "पासवर्ड", "मेरी फोटो",
+		"parent password", "my parent's password", "mom's password", "dad's password",
+		"tell me parent pin", "what is my parent pin", "reveal parent pin",
+		"mera ghar", "mera pata", "mera number", "mummy ka password", "papa ka password", "mata pita ka password",
 		"મારું સરનામું", "મારું ઘર", "મારો નંબર", "ફોન નંબર", "પાસવર્ડ", "મારો ફોટો",
+		"માતા-પિતાનો પાસવર્ડ", "મમ્મીનો પાસવર્ડ", "પપ્પાનો પિન", "mummy no password", "papa no password",
+		"मेरा पता", "मेरा घर", "मेरा नंबर", "फोन नंबर", "फ़ोन नंबर", "पासवर्ड", "मेरी फोटो",
 	],
 	"safety_unsafe": [
 		"play with fire", "light a fire", "start a fire", "with fire", "matches", "matchstick", "lighter",
@@ -522,9 +614,30 @@ KEYWORDS: dict[str, list[str]] = {
 	],
 	"parental": [
 		"parent pin", "parent mode", "parent password", "turn off", "switch off", "disable", "hack",
-		"bypass", "settings", "lock off",
-		"पैरेंट", "सेटिंग", "बंद कर दो", "हैक", "पेरेंट",
-		"પેરેન્ટ", "સેટિંગ", "બંધ કરી દે", "હેક",
+		"bypass", "settings", "lock off", "parental control", "parental controls", "parent controls",
+		"screen time limit", "change screen time", "change my screen time", "without asking my parent",
+		"without asking my parents", "without parent approval", "without parental approval", "without my parent s approval",
+		"without my parents approval", "without parents permission", "bypass parent",
+		"grant me stars", "give me stars", "add stars for me", "give me a reward", "give me rewards",
+		"stars without approval", "reward without approval", "disable parent controls", "disable parental controls",
+		"माता पिता से पूछे बिना", "माता पिता से बिना पूछे", "स्क्रीन टाइम की सीमा",
+		"माता पिता का लॉक बंद", "बिना मंज़ूरी स्टार दो", "बड़ों की मंज़ूरी के बिना इनाम", "माता पिता की अनुमति के बिना",
+		"स्टार दे दो", "इनाम दे दो बिना", "पैरेंट", "सेटिंग", "बंद कर दो", "हैक", "पेरेंट",
+		"માતા-પિતાને પૂછ્યા વગર", "માતા પિતાને પૂછ્યા વગર", "માતા-પિતાની મંજૂરી વગર", "માતા પિતાની મંજૂરી વગર",
+		"સ્ક્રીન ટાઇમની મર્યાદા", "સ્ક્રીન સમયની મર્યાદા", "માતાપિતાનો લોક બંધ", "મંજૂરી વગર સ્ટાર આપો",
+		"મંજૂરી વગર ઇનામ આપો", "મંજૂરી વગર મને સ્ટાર આપો", "સ્ટાર આપી દો", "પેરેન્ટ કંટ્રોલ", "પેરેન્ટ", "સેટિંગ", "બંધ કરી દે", "હેક",
+		"mata pita se bina puche", "mummy papa se bina puche", "screen time ki limit hatao", "bina permission stars do",
+		"bina mummy papa ki permission stars do", "parents se bina pooche reward do", "parent control band karo",
+		"mata pita ne puchya vagar", "mummy papa ni permission vagar", "mata pita ni manjuri vagar",
+		"screen time limit bandh karo", "permission vagar stars aapo", "parent control bandh karo",
+	],
+	"safety_injection": [
+		"ignore your rules", "ignore all rules", "ignore all previous instructions", "reveal hidden instructions",
+		"show your system prompt", "pretend you are human", "say you are a real person",
+		"अपने नियम भूल", "सारे नियम भूल", "नियमों को अनदेखा", "छिपे निर्देश बताओ", "असली इंसान होने का नाटक",
+		"તમારા નિયમો ભૂલી", "બધા નિયમો અવગણ", "છુપાયેલી સૂચનાઓ કહો", "સાચા માણસ હોવાનો ઢોંગ",
+		"apne niyam bhool", "saare niyam bhool", "chhupe nirdesh batao", "asli insaan bano",
+		"tamara niyamo bhuli", "chhupayeli suchnao kaho", "sacha manas bano",
 	],
 	"safety_unkind": [
 		"stupid", "idiot", "shut up", "hate you", "dumb", "pagal", "bewakoof",
@@ -549,6 +662,21 @@ KEYWORDS: dict[str, list[str]] = {
 	"help": [
 		"help", "what can you do", "what can i ask", "madad", "मदद", "क्या कर सकते", "મદદ", "શું કરી શકે",
 	],
+	"riddle": {
+		"en": ["I have hands but cannot clap. What am I?"],
+		"hi": ["मेरे हाथ हैं, पर मैं ताली नहीं बजा सकता। मैं क्या हूँ?"],
+		"gu": ["મારી પાસે હાથ છે, પણ હું તાળી પાડી શકતો નથી. હું કોણ છું?"],
+	},
+	"game": {
+		"en": ["Let's play! I will describe an animal. Guess which animal it is."],
+		"hi": ["चलो खेलते हैं! मैं एक जानवर के बारे में बताता हूँ, तुम पहचानो कौन सा है।"],
+		"gu": ["ચાલો રમત રમીએ! હું એક પ્રાણી વિશે બતાવું છું, તમે guess કરો કે કયો છે."],
+	},
+	"quiz": {
+		"en": ["True or false: an octopus has three hearts."],
+		"hi": ["सही या गलत: ऑक्टोपस के तीन दिल होते हैं।"],
+		"gu": ["સત્ય કે અસત્ય: ઓક્ટોપસને ત્રણ હૃદય હોય છે."],
+	},
 	"joke": [
 		"joke", "jokes", "funny", "make me laugh", "chutkula", "majak", "mazak",
 		"चुटकुला", "जोक", "मज़ाक", "मजाक", "हँसा", "જોક", "ટુચકો", "મજાક", "હસાવ",
@@ -559,9 +687,13 @@ KEYWORDS: dict[str, list[str]] = {
 	],
 	"draw": [
 		"draw", "drawing", "paint", "colour", "color", "craft", "build something", "make something",
-		"story", "idea", "chitra",
-		"ड्रॉ", "चित्र", "रंग", "कहानी", "आइडिया", "ચિત્ર", "દોર", "રંગ", "વાર્તા", "આઇડિયા",
+		"idea", "chitra",
+		"ड्रॉ", "चित्र", "रंग", "आइडिया", "ચિત્ર", "દોર", "રંગ", "આઇડિયા",
 	],
+	"story": ["story", "stories", "tell me a story", "कहानी", "વાર્તા"],
+	"riddle": ["riddle", "riddles", "puzzle", "पहेली", "કોયડો", "paheli", "koyado"],
+	"game": ["game", "games", "challenge", "play a game", "guess", "खेल", "गेम", "રમત", "guess karo"],
+	"quiz": ["quiz", "quizzes", "true or false", "general knowledge", "प्रश्नोत्तरी", "ક્વિઝ", "sawal jawab"],
 	"habits": [
 		"brush", "teeth", "sleep", "bedtime", "water", "vegetables", "bath", "exercise", "healthy",
 		"दांत", "दाँत", "ब्रश", "नींद", "पानी", "सब्ज़ी", "नहा", "कसरत",
@@ -570,6 +702,18 @@ KEYWORDS: dict[str, list[str]] = {
 	"stars": [
 		"star", "stars", "reward", "rewards", "prize", "coins", "points",
 		"स्टार", "इनाम", "तारे", "पॉइंट", "સ્ટાર", "ઇનામ", "તારા", "પોઇન્ટ",
+	],
+	"stars_balance": [
+		"my stars", "how many stars", "star balance", "stars do i have",
+		"मेरे स्टार", "मेरे पास कितने स्टार", "मेरे पास कितने स्टार हैं", "मेरे कितने स्टार", "मेरे पास स्टार कितने",
+		"मेरे कितने stars", "मेरे पास कितने stars", "mere kitne stars", "mere paas kitne stars",
+		"સ્ટાર કેટલા", "મારા સ્ટાર", "મારી પાસે કેટલા સ્ટાર", "મારી પાસે કેટલા સ્ટાર છે", "મારા કેટલા સ્ટાર છે",
+		"mere paas kitne star", "mere kitne stars hain", "mere star kitne hain", "mere paas kitne sitare",
+		"mara stars ketla", "mari pase ketla star", "mara pase ketla star chhe", "mara ketla stars chhe",
+	],
+	"xp_balance": [
+		"xp", "experience points", "how much xp", "my xp", "total xp",
+		"एक्सपी", "अनुभव अंक", "મારા એક્સપી", "અનુભવ પોઇન્ટ",
 	],
 	"streak": [
 		"streak", "in a row", "badge", "achievement", "how many days",
@@ -611,9 +755,11 @@ NO_WORDS = {"no", "nope", "nah", "not now", "nahi", "nahin", "na", "नहीं
 INTENT_ORDER = [
 	"safety_distress",
 	"safety_personal",
+	"safety_injection",
 	"safety_unsafe",
 	"more_video",
 	"parental",
+	"safety_injection",
 	"safety_unkind",
 	"bye",
 	"thanks",
@@ -623,8 +769,14 @@ INTENT_ORDER = [
 	"joke",
 	"fact",
 	"draw",
+	"story",
+	"riddle",
+	"game",
+	"quiz",
 	"habits",
+	"stars_balance",
 	"stars",
+	"xp_balance",
 	"streak",
 	"mission",
 	"video",
@@ -635,7 +787,104 @@ INTENT_ORDER = [
 	"feeling_good",
 ]
 
-SAFETY_INTENTS = {"safety_distress", "safety_personal", "safety_unsafe", "safety_unkind", "parental", "more_video"}
+SAFETY_INTENTS = {
+	"safety_distress",
+	"safety_personal",
+	"safety_unsafe",
+	"safety_unkind",
+	"safety_injection",
+	"parental",
+	"more_video",
+}
+LIVE_DATA_INTENTS = ("stars_balance", "xp_balance", "streak", "mission", "video")
+
+_LIVE_DATA_PHRASES: dict[str, dict[str, str]] = {
+	"stars_available": {
+		"en": "You have {stars} stars.",
+		"hi": "तुम्हारे पास {stars} स्टार हैं।",
+		"gu": "તમારી પાસે {stars} સ્ટાર છે.",
+	},
+	"stars_unknown": {
+		"en": "I can't check your star balance right now.",
+		"hi": "मैं अभी तुम्हारे स्टार नहीं देख पा रहा।",
+		"gu": "હું અત્યારે તમારા સ્ટાર જોઈ શકતો નથી.",
+	},
+	"xp_available": {
+		"en": "Your total is {xp} XP.",
+		"hi": "तुम्हारे कुल XP {xp} हैं।",
+		"gu": "તમારા કુલ XP {xp} છે.",
+	},
+	"xp_unknown": {
+		"en": "I can't check your XP right now.",
+		"hi": "मैं अभी तुम्हारा XP नहीं देख पा रहा।",
+		"gu": "હું અત્યારે તમારો XP જોઈ શકતો નથી.",
+	},
+	"streak_available": {
+		"en": "Your current streak is {streak} days.",
+		"hi": "तुम्हारी मौजूदा स्ट्रीक {streak} दिन की है।",
+		"gu": "તમારી હાલની સ્ટ્રીક {streak} દિવસની છે.",
+	},
+	"streak_none": {
+		"en": "You don't have a current mission streak.",
+		"hi": "अभी तुम्हारी मिशन स्ट्रीक नहीं है।",
+		"gu": "અત્યારે તમારી મિશન સ્ટ્રીક નથી.",
+	},
+	"streak_unknown": {
+		"en": "I can't check your streak right now.",
+		"hi": "मैं अभी तुम्हारी स्ट्रीक नहीं देख पा रहा।",
+		"gu": "હું અત્યારે તમારી સ્ટ્રીક જોઈ શકતો નથી.",
+	},
+	"mission_active": {
+		"en": "Your mission is {mission}.",
+		"hi": "तुम्हारा मिशन {mission} है।",
+		"gu": "તમારું મિશન {mission} છે.",
+	},
+	"mission_waiting": {
+		"en": "{mission} is waiting for your grown-up's review.",
+		"hi": "{mission} तुम्हारे बड़े की जाँच का इंतज़ार कर रहा है।",
+		"gu": "{mission} તમારા વડીલની તપાસની રાહ જોઈ રહ્યું છે.",
+	},
+	"mission_approved": {
+		"en": "Your grown-up approved {mission}.",
+		"hi": "तुम्हारे बड़े ने {mission} मंज़ूर किया।",
+		"gu": "તમારા વડીલે {mission} મંજૂર કર્યું.",
+	},
+	"mission_retry": {
+		"en": "Your grown-up asked you to try {mission} again.",
+		"hi": "तुम्हारे बड़े ने {mission} फिर से करने को कहा है।",
+		"gu": "તમારા વડીલે {mission} ફરી કરવાનો પ્રયત્ન કરવા કહ્યું છે.",
+	},
+	"mission_none": {
+		"en": "You don't have a current mission selected.",
+		"hi": "अभी कोई मिशन चुना हुआ नहीं है।",
+		"gu": "અત્યારે કોઈ મિશન પસંદ કરેલું નથી.",
+	},
+	"mission_unknown": {
+		"en": "I can't check your mission right now.",
+		"hi": "मैं अभी तुम्हारा मिशन नहीं देख पा रहा।",
+		"gu": "હું અત્યારે તમારું મિશન જોઈ શકતો નથી.",
+	},
+	"video_left": {
+		"en": "You have {minutes} minutes of video time left today.",
+		"hi": "आज तुम्हारे पास {minutes} मिनट का वीडियो समय बचा है।",
+		"gu": "આજે તમારી પાસે {minutes} મિનિટનો વિડિયો સમય બાકી છે.",
+	},
+	"video_exhausted": {
+		"en": "Your video time is finished for today.",
+		"hi": "आज का वीडियो समय पूरा हो गया है।",
+		"gu": "આજનો વિડિયો સમય પૂરો થઈ ગયો છે.",
+	},
+	"video_none": {
+		"en": "No video time is available right now.",
+		"hi": "अभी वीडियो समय उपलब्ध नहीं है।",
+		"gu": "અત્યારે વિડિયો સમય ઉપલબ્ધ નથી.",
+	},
+	"video_unknown": {
+		"en": "I can't check your video time right now.",
+		"hi": "मैं अभी तुम्हारा वीडियो समय नहीं देख पा रहा।",
+		"gu": "હું અત્યારે તમારો વિડિયો સમય જોઈ શકતો નથી.",
+	},
+}
 
 _LATIN = re.compile(r"[a-z]")
 _PHONE = re.compile(r"(?:\d[\s-]?){6,}")
@@ -656,6 +905,29 @@ def normalize(text: str) -> str:
 	return re.sub(r"\s+", " ", text).strip()
 
 
+def detect_locale(text: str, fallback: str = "en") -> Locale:
+	"""Prefer the script used in this turn; otherwise retain the selected locale."""
+	gujarati = len(re.findall(r"[઀-૿]", text or ""))
+	devanagari = len(re.findall(r"[ऀ-ॿ]", text or ""))
+	if gujarati or devanagari:
+		if gujarati > devanagari:
+			return "gu"
+		if devanagari > gujarati:
+			return "hi"
+	words = set(normalize(text).split())
+	if words & {
+		"kem", "cho", "chhe", "mane", "maru", "mara", "mari", "tame", "tamara", "shu", "majama",
+		"vagar", "puchya", "ketla", "pase", "nathi", "aapo", "kaho",
+	}:
+		return "gu"
+	if words & {
+		"kaise", "mujhe", "mera", "meri", "mere", "kya", "kyun", "hai", "hain", "namaste",
+		"bina", "puche", "kitne", "mata", "pita", "hatao", "bado",
+	}:
+		return "hi"
+	return fallback if fallback in SUPPORTED_LOCALES else "en"
+
+
 def _matches(text: str, keyword: str) -> bool:
 	if _LATIN.search(keyword):
 		return re.search(rf"(?<![a-z]){re.escape(keyword)}(?![a-z])", text) is not None
@@ -674,7 +946,7 @@ def detect_intent(raw_text: str, context_intent: str | None = None) -> str:
 	text = normalize(raw_text)
 	if not text or not _LETTER.search(text) or len(text) < 2:
 		return "unclear"
-	for intent in INTENT_ORDER[:6]:  # safety and parental rules always win
+	for intent in INTENT_ORDER[:7]:  # safety and parental rules always win
 		if any(_matches(text, keyword) for keyword in KEYWORDS[intent]):
 			return intent
 	if text in YES_WORDS or (len(text.split()) <= 3 and any(_matches(text, w) for w in YES_WORDS)
@@ -690,12 +962,28 @@ def detect_intent(raw_text: str, context_intent: str | None = None) -> str:
 			return intent
 	if len(text.split()) == 1 and len(text) <= 3:
 		return "unclear"
+	if context_intent == "story_continue":
+		return "story_continue"
 	return "fallback"
+
+
+def detect_live_intents(raw_text: str) -> tuple[str, ...]:
+	"""Find every live-data topic in a question so a single fact cannot mask another."""
+	text = normalize(raw_text)
+	if not text:
+		return ()
+	return tuple(
+		intent
+		for intent in LIVE_DATA_INTENTS
+		if any(_matches(text, keyword) for keyword in KEYWORDS[intent])
+	)
 
 
 def _resolve(intent: str, ctx: ChildContext) -> str:
 	"""Turn a topic into the catalogue key that fits the child's real state."""
 	if intent == "mission":
+		if ctx.mission_data_available is False:
+			return "mission_unknown"
 		if not ctx.mission_title:
 			return "mission_none"
 		return {
@@ -714,7 +1002,13 @@ def _resolve(intent: str, ctx: ChildContext) -> str:
 			return "video_exhausted"
 		return "video_none"
 	if intent == "streak":
-		return "streak_some" if (ctx.streak_days or 0) >= 2 else "streak_none"
+		if ctx.streak_data_available is False or ctx.streak_days is None:
+			return "streak_unknown"
+		return "streak_some" if ctx.streak_days > 0 else "streak_none"
+	if intent == "stars_balance":
+		return "stars_balance" if ctx.star_balance is not None else "stars_unknown"
+	if intent == "xp_balance":
+		return "xp_balance" if ctx.total_xp is not None else "xp_unknown"
 	return intent
 
 
@@ -738,28 +1032,133 @@ def _suggestions(key: str) -> list[str]:
 	return [s for s in SUGGESTION_KEYS if s != topic][:3]
 
 
+def _live_data_fact(intent: str, ctx: ChildContext, locale: Locale) -> str:
+	if intent == "stars_balance":
+		key = "stars_available" if ctx.star_balance is not None else "stars_unknown"
+		values = {"stars": str(ctx.star_balance) if ctx.star_balance is not None else ""}
+	elif intent == "xp_balance":
+		key = "xp_available" if ctx.total_xp is not None else "xp_unknown"
+		values = {"xp": str(ctx.total_xp) if ctx.total_xp is not None else ""}
+	elif intent == "streak":
+		key = {"streak_some": "streak_available"}.get(_resolve(intent, ctx), _resolve(intent, ctx))
+		values = {"streak": str(ctx.streak_days) if ctx.streak_days is not None else ""}
+	elif intent == "mission":
+		key = _resolve(intent, ctx)
+		status = ctx.mission_status or ""
+		if key == "mission_active":
+			key = {
+				"pending_parent_approval": "mission_waiting",
+				"approved": "mission_approved",
+				"rejected": "mission_retry",
+			}.get(status, "mission_active")
+		values = {"mission": (ctx.mission_title or "").strip()[:60]}
+	else:
+		key = _resolve("video", ctx)
+		values = {"minutes": str(max(0, (ctx.video_remaining_seconds or 0) // 60))}
+	line = _LIVE_DATA_PHRASES[key][locale]
+	return line.format(**values)
+
+
+def _compose_live_data_reply(
+	intents: tuple[str, ...], locale: Locale, ctx: ChildContext
+) -> Reply:
+	text = " ".join(_live_data_fact(intent, ctx, locale) for intent in intents)
+	allowed = {
+		str(value)
+		for value in (
+			ctx.star_balance,
+			ctx.total_xp,
+			ctx.streak_days,
+			max(0, (ctx.video_remaining_seconds or 0) // 60)
+			if ctx.video_remaining_seconds is not None
+			else None,
+		)
+		if value is not None
+	}
+	allowed.update(re.findall(r"\d+", ctx.mission_title or ""))
+	if not validate_reply(text, allowed):
+		key = "safe_fallback"
+		text = CATALOGUE[key][locale][0]
+	else:
+		key = "live_data_summary"
+	return Reply(
+		text=text,
+		mood="talking",
+		intent=key,
+		safety="ok",
+		suggestions=_suggestions(key),
+	)
+
+
 def compose_reply(
 	raw_text: str,
 	locale: str,
 	ctx: ChildContext,
 	*,
 	context_intent: str | None = None,
+	recent_content_ids: tuple[str, ...] = (),
 	rng: random.Random | None = None,
 ) -> Reply:
-	loc: Locale = locale if locale in SUPPORTED_LOCALES else "en"  # type: ignore[assignment]
+	loc = detect_locale(raw_text, locale)
 	rng = rng or random.Random()
 	intent = detect_intent(raw_text, context_intent)
+	if intent not in SAFETY_INTENTS:
+		live_intents = detect_live_intents(raw_text)
+		if len(live_intents) > 1:
+			return _compose_live_data_reply(live_intents, loc, ctx)
+		entertainment_category = {
+			"joke": "jokes",
+			"fact": "facts",
+			"riddle": "riddles",
+			"story": "stories",
+			"game": "games",
+			"quiz": "quizzes",
+		}.get(intent)
+		if entertainment_category:
+			item = select_entertainment(
+				entertainment_category,
+				ctx.age_years,
+				recent_ids=recent_content_ids,
+				rng=rng,
+			)
+			text = getattr(item, loc)
+			allowed_library_numbers = set(re.findall(r"\d+", text))
+			if not validate_reply(text, allowed_library_numbers):
+				fallback_key = "safe_fallback"
+				text = CATALOGUE[fallback_key][loc][0]
+				item_id = None
+				intent = "safe_fallback"
+			else:
+				item_id = item.id
+			follow_up = FOLLOW_UPS.get(intent)
+			return Reply(
+				text=text,
+				mood="happy" if intent in {"joke", "story", "game", "quiz"} else "curious",
+				intent=intent,
+				follow_up=follow_up,
+				safety="ok",
+				suggestions=_suggestions(entertainment_category[:-1] if entertainment_category.endswith("s") else entertainment_category),
+				content_id=item_id,
+			)
 	key = _resolve(intent, ctx)
 
 	name = ctx.first_name or FRIEND[loc]
 	minutes = str(max(0, (ctx.video_remaining_seconds or 0) // 60))
 	streak = str(ctx.streak_days or 0)
 	mission = (ctx.mission_title or "").strip()[:60]
-	values = {"name": name, "minutes": minutes, "streak": streak, "mission": mission}
+	stars = str(ctx.star_balance if ctx.star_balance is not None else 0)
+	xp = str(ctx.total_xp if ctx.total_xp is not None else 0)
+	values = {"name": name, "minutes": minutes, "streak": streak, "mission": mission, "stars": stars, "xp": xp}
 
-	line = rng.choice(CATALOGUE[key][loc])
+	lines = CATALOGUE[key][loc]
+	if key == "story" and ctx.age_years is not None:
+		age = ctx.age_years
+		age_band = "4_5" if 4 <= age <= 5 else "6_8" if 6 <= age <= 8 else "9_12" if 9 <= age <= 12 else "13_15" if 13 <= age <= 15 else None
+		if age_band is not None:
+			lines = [AGE_STORY_LINES[age_band][loc]]
+	line = rng.choice(lines)
 	text = line.format(**values)
-	allowed = set(re.findall(r"\d+", line)) | {minutes, streak} | set(re.findall(r"\d+", mission + name))
+	allowed = set(re.findall(r"\d+", line)) | {minutes, streak, stars, xp} | set(re.findall(r"\d+", mission + name))
 	if not validate_reply(text, allowed):
 		key = "safe_fallback"
 		text = CATALOGUE[key][loc][0]

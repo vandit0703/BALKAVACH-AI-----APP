@@ -1,0 +1,21 @@
+{
+  "as_of": "2026-11-29",
+  "models": [
+    {
+      "provider": "openai",
+      "model": "gpt-6.2-sol",
+      "input_usd_per_million": 2.0,
+      "output_usd_per_million": 10.0,
+      "source": "https://developers.openai.com/api/docs/models/gpt-6.2-sol",
+      "status": "active"
+    },
+    {
+      "provider": "anthropic",
+      "model": "claude-sonnet-5-5",
+      "input_usd_per_million": 2.0,
+      "output_usd_per_million": 10.0,
+      "source": "https://platform.claude.com/docs/en/models/sonnet-5-5/overview",
+      "status": "active"
+    }
+  ]
+}

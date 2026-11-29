@@ -2941,6 +2941,18 @@ class AppLocalizationsHi extends AppLocalizations {
   String get pandaSuggestStars => 'मेरे स्टार';
 
   @override
+  String get pandaSuggestRiddle => 'पहेली';
+
+  @override
+  String get pandaSuggestStory => 'कहानी';
+
+  @override
+  String get pandaSuggestGame => 'खेल';
+
+  @override
+  String get pandaSuggestQuiz => 'क्विज़';
+
+  @override
   String get videoLockStepsTitle => 'और वीडियो समय कैसे मिलेगा';
 
   @override
