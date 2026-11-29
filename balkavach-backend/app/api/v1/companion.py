@@ -21,7 +21,7 @@ from app.schemas.companion import (
 )
 from app.services import panda_chat_access_service as panda_chat_access
 from app.services import panda_voice_consent_service as panda_voice
-from app.services.companion_chat_service import ChildContext, compose_reply, safe_first_name
+from app.services.companion_chat_service import ChildContext, compose_reply, detect_locale, safe_first_name
 
 logger = logging.getLogger(__name__)
 
@@ -82,6 +82,7 @@ def load_child_context(session: Session, child) -> tuple[ChildContext, str]:
 		session.rollback()
 
 	mission_title = mission_status = None
+	mission_data_available = None
 	try:
 		Assignment = get_model("DailyMissionAssignment")
 		row = (
@@ -94,21 +95,45 @@ def load_child_context(session: Session, child) -> tuple[ChildContext, str]:
 			.order_by(Assignment.local_date.desc())
 			.first()
 		)
+		mission_data_available = True
 		if row is not None:
 			mission_title = (row.snapshot or {}).get("title")
 			mission_status = row.status
 	except Exception:  # noqa: BLE001
 		logger.warning("Companion: active mission unavailable")
+		mission_data_available = False
 		session.rollback()
 
 	streak_days = None
+	streak_data_available = None
 	try:
 		from app.services.streak_service import compute_streak_state
 
 		streak_days = int(compute_streak_state(session, child.id, child.family_id).get("current_streak") or 0)
+		streak_data_available = True
 	except Exception:  # noqa: BLE001
 		logger.warning("Companion: streak unavailable")
+		streak_data_available = False
 		session.rollback()
+
+	stars = total_xp = None
+	try:
+		from app.services.ledger_service import star_balance, xp_total
+
+		stars = star_balance(session, child.id)
+		total_xp = xp_total(session, child.id)
+	except Exception:  # noqa: BLE001
+		logger.warning("Companion: reward balance unavailable")
+		session.rollback()
+
+	age_years = None
+	if getattr(child, "date_of_birth", None) is not None:
+		try:
+			from app.services.video_service import child_age
+
+			age_years = child_age(child)
+		except Exception:  # noqa: BLE001
+			logger.warning("Companion: child age unavailable")
 
 	ctx = ChildContext(
 		first_name=first_name,
@@ -117,7 +142,12 @@ def load_child_context(session: Session, child) -> tuple[ChildContext, str]:
 		video_earned_today_seconds=video.get("total_earned_today_seconds"),
 		mission_title=mission_title if isinstance(mission_title, str) else None,
 		mission_status=mission_status,
+		mission_data_available=mission_data_available,
 		streak_days=streak_days,
+		streak_data_available=streak_data_available,
+		star_balance=stars,
+		total_xp=total_xp,
+		age_years=age_years,
 	)
 	return ctx, language
 
@@ -149,8 +179,22 @@ def companion_chat(
 	enforce(chat_limiter, f"companion:{child.id}", limit=CHAT_RATE_LIMIT, window_seconds=CHAT_RATE_WINDOW_SECONDS)
 
 	ctx, preferred = load_child_context(session, child)
-	locale = request.locale or (preferred if preferred in {"en", "hi", "gu"} else "en")
-	reply = compose_reply(request.text, locale, ctx, context_intent=request.context_intent)
+	locale = detect_locale(request.text, request.locale or (preferred if preferred in {"en", "hi", "gu"} else "en"))
+	if request.recent_content_ids:
+		reply = compose_reply(
+			request.text,
+			locale,
+			ctx,
+			context_intent=request.context_intent,
+			recent_content_ids=tuple(request.recent_content_ids),
+		)
+	else:
+		reply = compose_reply(
+			request.text,
+			locale,
+			ctx,
+			context_intent=request.context_intent,
+		)
 	# Intent and safety category only: the child's words are never logged.
 	logger.info("Companion turn intent=%s safety=%s", reply.intent, reply.safety)
 
@@ -162,6 +206,7 @@ def companion_chat(
 		follow_up=reply.follow_up,
 		safety=reply.safety,
 		suggestions=reply.suggestions,
+		content_id=getattr(reply, "content_id", None),
 	)
 	turn_cache.put(key, public)
 	return public

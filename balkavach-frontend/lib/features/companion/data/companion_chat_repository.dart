@@ -11,7 +11,7 @@ import '../../../core/network/api_client.dart';
 enum PandaReplyMood { talking, happy, curious, sleepy, concerned }
 
 /// Topic chips the server suggests after a reply.
-enum PandaSuggestion { mission, video, joke, fact, draw, stars }
+enum PandaSuggestion { mission, video, joke, fact, draw, stars, riddle, story, game, quiz }
 
 /// One reply from `POST /api/v1/companion/chat`
 /// (`balkavach-backend/app/schemas/companion.py`).
@@ -24,6 +24,7 @@ class PandaChatReply {
     this.followUp,
     this.redirected = false,
     this.suggestions = const [],
+    this.contentId,
   });
 
   factory PandaChatReply.fromJson(Map<String, dynamic> json) => PandaChatReply(
@@ -40,6 +41,7 @@ class PandaChatReply {
       for (final key in (json['suggestions'] as List<dynamic>? ?? const []))
         ...PandaSuggestion.values.where((s) => s.name == key),
     ],
+    contentId: json['content_id'] as String?,
   );
 
   final String text;
@@ -51,6 +53,7 @@ class PandaChatReply {
   /// The server steered away from an unsafe or private topic.
   final bool redirected;
   final List<PandaSuggestion> suggestions;
+  final String? contentId;
 }
 
 /// Sends what the child said to Panda's server-side conversation engine.
@@ -69,6 +72,7 @@ class CompanionChatRepository {
     String? contextIntent,
     bool voice = false,
     bool onDevice = false,
+    List<String> recentContentIds = const [],
   }) => guardApi(() async {
     final response = await _dio.post<Map<String, dynamic>>(
       '/api/v1/companion/chat',
@@ -77,6 +81,7 @@ class CompanionChatRepository {
         'locale': locale,
         'turn_id': turnId,
         'context_intent': ?contextIntent,
+        'recent_content_ids': recentContentIds,
         // Voice turns need a parent's consent; the server refuses them
         // otherwise (403 `panda_voice_consent_required`).
         'input': voice ? 'voice' : 'text',

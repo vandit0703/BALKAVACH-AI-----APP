@@ -97,6 +97,13 @@ Future<Harness> _child({String language = 'en'}) async {
     ..reply('GET', '/api/v1/daily-missions/unfinished', <Object?>[])
     ..reply('GET', '/api/v1/tasks/submissions/mine', <Object?>[])
     ..reply('GET', '/api/v1/companion/voice-consent', {'allowed': false});
+  h.backend.reply('GET', '/api/v1/companion/chat-access', {
+    'child_id': Fx.childId,
+    'status': 'approved',
+    'requested_at': null,
+    'decided_at': null,
+    'decided_by': null,
+  });
   return h;
 }
 

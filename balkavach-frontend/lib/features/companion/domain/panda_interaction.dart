@@ -245,6 +245,7 @@ class PandaTalkController extends Notifier<PandaTalkState> {
   Timer? _rest;
   String _language = 'en';
   String? _followUp;
+  final Set<String> _recentContentIds = <String>{};
   bool _speechPrepared = false;
   bool _permanentlyDenied = false;
 
@@ -512,17 +513,24 @@ class PandaTalkController extends Notifier<PandaTalkState> {
         contextIntent: _followUp,
         voice: voice,
         onDevice: onDevice,
+        recentContentIds: _recentContentIds.toList(growable: false),
       );
       if (epoch != _epoch || state.phase != PandaPhase.thinking) return;
       _watchdog?.cancel();
       _followUp = reply.followUp;
+      if (reply.contentId != null) {
+        _recentContentIds.add(reply.contentId!);
+        if (_recentContentIds.length > 50) {
+          _recentContentIds.remove(_recentContentIds.first);
+        }
+      }
       state = state.copyWith(
         pandaText: reply.text,
         mood: reply.mood,
         suggestions: reply.suggestions,
       );
       _go(PandaPhase.speaking);
-      await _say(reply.text, reply.mood, epoch);
+      await _say(reply.text, reply.mood, epoch, languageCode: reply.locale);
     } on ApiException catch (error) {
       if (epoch != _epoch) return;
       if (error.code == kPandaVoiceConsentRequired) {
@@ -542,7 +550,12 @@ class PandaTalkController extends Notifier<PandaTalkState> {
     }
   }
 
-  Future<void> _say(String text, PandaReplyMood mood, int epoch) async {
+  Future<void> _say(
+    String text,
+    PandaReplyMood mood,
+    int epoch, {
+    String? languageCode,
+  }) async {
     state = state.copyWith(spokenWords: 0);
     // Longest a line may take before Panda is considered stuck.
     final limit = Duration(
@@ -555,7 +568,7 @@ class PandaTalkController extends Notifier<PandaTalkState> {
     lipSync.begin(text);
     final outcome = await _output.speak(
       text,
-      languageCode: _language,
+      languageCode: languageCode ?? _language,
       onStart: () {
         if (epoch == _epoch && state.talking) lipSync.audioStarted();
       },
