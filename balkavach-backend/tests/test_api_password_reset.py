@@ -73,6 +73,8 @@ def test_the_emailed_link_resets_the_password_end_to_end(api, smtp_outbox):
 	assert api.post("/auth/password/forgot", json={"email": parent["email"]}).status_code == 202
 	assert len(smtp_outbox) == 1 and smtp_outbox[0]["To"] == parent["email"]
 	token = _link_token(smtp_outbox[0])
+	page = api.client.get("/reset-password", params={"token": token})
+	assert page.status_code == 200 and token not in page.text
 
 	assert api.post("/auth/password/reset", json={"token": token, "password": NEW_PASSWORD}).status_code == 204
 	assert api.post("/auth/login", json={"email": parent["email"], "password": PASSWORD}).status_code == 401

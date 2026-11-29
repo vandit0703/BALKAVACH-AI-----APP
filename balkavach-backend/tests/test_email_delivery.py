@@ -122,7 +122,6 @@ def test_reset_email_links_are_well_formed_in_html_and_text(configured, smtp):
 	[
 		("https://api.test.invalid/reset-password/", "https://api.test.invalid/reset-password?"),
 		("https://api.test.invalid/reset-password?lang=hi", "https://api.test.invalid/reset-password?lang=hi&"),
-		("balkavach://app/reset-password", "balkavach://app/reset-password?"),
 	],
 )
 def test_reset_link_respects_the_configured_url(configured, smtp, monkeypatch, configured_url, expected_prefix):
@@ -132,6 +131,22 @@ def test_reset_link_respects_the_configured_url(configured, smtp, monkeypatch, c
 	parser.feed(message.get_body(("html",)).get_content())
 	assert parser.hrefs[0].startswith(expected_prefix)
 	assert _token_of(parser.hrefs[0]) == TOKEN
+
+
+@pytest.mark.parametrize(
+	"invalid_url",
+	[
+		"balkavach://app/reset-password",
+		"/reset-password",
+		"http://api.test.invalid/reset-password",
+	],
+)
+def test_reset_email_requires_an_absolute_https_url(configured, smtp, monkeypatch, invalid_url):
+	monkeypatch.setattr(settings, "password_reset_url", invalid_url)
+	assert mailer.password_reset_configured() is False
+	with pytest.raises(RuntimeError):
+		mailer.send_password_reset("parent@example.com", TOKEN)
+	assert smtp == []
 
 
 def test_tokens_that_need_escaping_survive_the_round_trip(configured, smtp):

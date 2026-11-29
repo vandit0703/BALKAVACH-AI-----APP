@@ -61,7 +61,13 @@ def send_parent_verification(email: str, otp: str) -> None:
 
 def password_reset_configured() -> bool:
 	"""Whether a reset email can be sent at all (server, sender and link target are set)."""
-	return email_configured() and bool(settings.password_reset_url)
+	if not email_configured() or not settings.password_reset_url:
+		return False
+	try:
+		parts = urlsplit(settings.password_reset_url.strip())
+	except ValueError:
+		return False
+	return parts.scheme == "https" and bool(parts.netloc)
 
 
 def send_login_code(email: str, otp: str, *, minutes: int) -> None:
