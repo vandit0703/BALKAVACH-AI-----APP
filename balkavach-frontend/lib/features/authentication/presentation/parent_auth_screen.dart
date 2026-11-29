@@ -13,7 +13,6 @@ import '../../../shared/validation/validators.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/buttons.dart';
-import '../../../shared/widgets/server_status.dart';
 import '../../../shared/widgets/state_views.dart';
 import 'session_controller.dart';
 
@@ -281,8 +280,6 @@ class _ParentAuthScreenState extends ConsumerState<ParentAuthScreen> {
               ),
             ),
           ),
-          InlineNotice(message: l10n.authUnavailableMethods),
-          const ServerStatusBadge(),
         ],
       ),
     );

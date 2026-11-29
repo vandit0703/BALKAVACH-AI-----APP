@@ -1531,7 +1531,7 @@ class _ShortsOverlayState extends ConsumerState<_ShortsOverlay> {
     final titleStyle = style(context.text.titleMedium, onDark);
     final descriptionStyle = style(context.text.bodyMedium, soft);
     final hashtagStyle = style(
-      context.text.labelLarge,
+      context.text.labelMedium,
       AppPalette.primaryFixedDim,
     );
     final expanded = _expanded;

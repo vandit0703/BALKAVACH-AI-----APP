@@ -1,7 +1,6 @@
 import 'package:balkavach_app/features/authentication/presentation/parent_auth_screen.dart';
 import 'package:balkavach_app/features/authentication/presentation/session_controller.dart';
 import 'package:balkavach_app/features/child_profile/presentation/create_child_screen.dart';
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -240,53 +239,5 @@ void main() {
         expect(h.prefs.childAvatarKey(Fx.childId), 'astro');
       },
     );
-  });
-
-  group('ServerStatusBadge on ParentAuthScreen', () {
-    Future<String> statusFor(
-      WidgetTester tester,
-      void Function(FakeBackend) setUp,
-    ) async {
-      final h = await Harness.create(prefs: onboardedPrefs);
-      setUp(h.backend);
-      await pumpScreen(
-        tester,
-        const ParentAuthScreen(),
-        overrides: h.overrides,
-      );
-      return tester.widget<Text>(find.byKey(const Key('server.status'))).data!;
-    }
-
-    testWidgets('server and database up', (tester) async {
-      expect(await statusFor(tester, (_) {}), 'Server online');
-    });
-
-    testWidgets('server up, database down', (tester) async {
-      final status = await statusFor(
-        tester,
-        (b) => b.on(
-          'GET',
-          '/ready',
-          (_) => FakeReply.error(503, 'http_error', 'Database is unavailable'),
-        ),
-      );
-      expect(
-        status,
-        startsWith('Server is up, but its database is unavailable'),
-      );
-    });
-
-    testWidgets('server unreachable offers a retry', (tester) async {
-      final status = await statusFor(
-        tester,
-        (b) => b.on(
-          'GET',
-          '/health',
-          (_) => const FakeReply.fail(DioExceptionType.connectionError),
-        ),
-      );
-      expect(status, startsWith("Can't reach the server"));
-      expect(find.byTooltip('Try again'), findsOneWidget);
-    });
   });
 }
