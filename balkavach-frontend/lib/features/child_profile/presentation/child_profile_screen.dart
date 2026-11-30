@@ -725,51 +725,24 @@ class _RemoveCard extends ConsumerStatefulWidget {
 }
 
 class _RemoveCardState extends ConsumerState<_RemoveCard> {
-  bool _busy = false;
-
   Future<void> _remove() async {
     final l10n = AppLocalizations.of(context);
     final name = widget.child.displayName;
-    final confirmed = await showDialog<bool>(
+    final deleted = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        icon: const Icon(Icons.warning_amber_rounded),
-        title: Text(l10n.removeChildConfirmTitle(name)),
-        content: Text(l10n.removeChildConfirmBody(name)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            key: const Key('profile.remove.confirm'),
-            style: FilledButton.styleFrom(
-              backgroundColor: context.colors.error,
-              foregroundColor: context.colors.onError,
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(l10n.removeChildConfirm),
-          ),
-        ],
+      builder: (_) => _RemoveChildDialog(
+        childName: name,
+        onConfirm: (password) => ref
+            .read(familyRepositoryProvider)
+            .deleteChild(widget.familyId, widget.child.id, password: password),
       ),
     );
-    if (confirmed != true || !mounted) return;
-    setState(() => _busy = true);
-    try {
-      await ref
-          .read(familyRepositoryProvider)
-          .deactivateChild(widget.familyId, widget.child.id);
-      ref.invalidate(familyChildrenProvider(widget.familyId));
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.removeChildDone(name))));
-      context.go(AppRoutes.parentHome);
-    } on ApiException catch (error) {
-      if (mounted) showErrorSnackBar(context, error);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    if (deleted != true || !mounted) return;
+    ref.invalidate(familyChildrenProvider(widget.familyId));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l10n.removeChildDone(name))));
+    context.go(AppRoutes.parentHome);
   }
 
   @override
@@ -824,12 +797,102 @@ class _RemoveCardState extends ConsumerState<_RemoveCard> {
               label: l10n.removeChildButton(name),
               icon: Icons.delete_outline_rounded,
               backgroundColor: colors.error,
-              loading: _busy,
               onPressed: _remove,
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _RemoveChildDialog extends StatefulWidget {
+  const _RemoveChildDialog({
+    required this.childName,
+    required this.onConfirm,
+  });
+
+  final String childName;
+  final Future<void> Function(String password) onConfirm;
+
+  @override
+  State<_RemoveChildDialog> createState() => _RemoveChildDialogState();
+}
+
+class _RemoveChildDialogState extends State<_RemoveChildDialog> {
+  final _controller = TextEditingController();
+  String? _error;
+  var _submitting = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final l10n = AppLocalizations.of(context);
+    final password = _controller.text;
+    if (password.isEmpty) {
+      setState(() => _error = l10n.removeChildPasswordRequired);
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      await widget.onConfirm(password);
+      if (mounted) Navigator.pop(context, true);
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _error = describeError(l10n, e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      icon: const Icon(Icons.warning_amber_rounded),
+      title: Text(l10n.removeChildConfirmTitle(widget.childName)),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.sm,
+        children: [
+          Text(l10n.removeChildConfirmBody(widget.childName)),
+          TextField(
+            key: const Key('profile.remove.password'),
+            controller: _controller,
+            obscureText: true,
+            enabled: !_submitting,
+            decoration: InputDecoration(
+              labelText: l10n.settingsDeletePasswordLabel,
+              errorText: _error,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.pop(context, false),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          key: const Key('profile.remove.confirm'),
+          style: FilledButton.styleFrom(
+            backgroundColor: context.colors.error,
+            foregroundColor: context.colors.onError,
+          ),
+          onPressed: _submitting ? null : _submit,
+          child: Text(l10n.removeChildConfirm),
+        ),
+      ],
     );
   }
 }

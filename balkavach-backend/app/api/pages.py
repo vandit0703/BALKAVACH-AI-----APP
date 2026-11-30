@@ -186,6 +186,117 @@ def reset_password_page() -> HTMLResponse:
 	return HTMLResponse(content=html, headers=_headers(nonce))
 
 
+_DELETE_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Delete BALKAVACH Account</title>
+<style nonce="__NONCE__">
+:root{color-scheme:light dark;--bg:#f6f7fb;--fg:#1c1b1f;--card:#fff;--accent:#b3261e;--ok:#146c2e;--err:#b3261e;--line:#c9c5d0;--muted:#5f5b66}
+@media (prefers-color-scheme:dark){:root{--bg:#121316;--fg:#e6e1e5;--card:#1d1b20;--accent:#f2b8b5;--ok:#8fd9a0;--err:#f2b8b5;--line:#49454f;--muted:#cac4d0}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px}
+main{width:100%;max-width:520px;background:var(--card);border-radius:20px;padding:28px 24px;box-shadow:0 2px 14px rgba(0,0,0,.12)}
+h1{font-size:1.4rem;margin:0 0 8px}h2{font-size:1.05rem;margin:18px 0 6px}p,li{margin:0 0 8px;color:var(--fg)}
+ul{padding-left:20px;margin:0 0 12px}.muted{font-size:.9rem;color:var(--muted)}
+label{display:block;font-weight:600;margin:14px 0 6px}
+input[type=email],input[type=text]{width:100%;font:inherit;padding:12px;border:1px solid var(--line);border-radius:12px;background:transparent;color:inherit}
+.check{display:flex;gap:10px;align-items:flex-start;margin:14px 0;font-weight:400}
+.check input{margin-top:4px;min-width:18px;min-height:18px}
+button{width:100%;font:inherit;border-radius:12px;border:0;padding:12px 16px;cursor:pointer;min-height:48px;font-weight:700;margin-top:12px;background:var(--accent);color:#fff}
+@media (prefers-color-scheme:dark){button{color:#1c1b1f}}
+button.secondary{background:transparent;border:1px solid var(--line);color:inherit}
+button:disabled{opacity:.6;cursor:default}
+#msg{margin-top:16px;font-weight:600}#msg.ok{color:var(--ok)}#msg.err{color:var(--err)}
+footer{margin-top:20px;padding-top:12px;border-top:1px solid var(--line);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<h1>Delete your BALKAVACH parent account</h1>
+<p>Request permanent deletion of your BALKAVACH parent account without signing in to the app.</p>
+<h2>What will be deleted</h2>
+<ul>
+<li>Your parent account, active sign-in sessions, and push notification tokens.</li>
+<li>If you are the only active parent in a family: the family, child profiles, missions, progress, and uploaded task-proof photos.</li>
+</ul>
+<h2>Exceptions and processing notes</h2>
+<ul>
+<li><strong>Shared families:</strong> If another active parent remains in a family, that family and its children are preserved for the remaining parent; your account is removed or irreversibly anonymized where required for record integrity.</li>
+<li><strong>Photo storage cleanup:</strong> Database records are removed when your request is confirmed. If external file storage is temporarily unavailable, remaining photo cleanup is queued for retry rather than reported as complete.</li>
+<li><strong>Retained records:</strong> A minimal deletion receipt (UUIDs and counts only, no names or emails) is retained for auditability. Database backups and server logs expire according to operator retention schedules.</li>
+</ul>
+<form id="req-form">
+<label for="email">Parent email address</label>
+<input id="email" type="email" autocomplete="email" required placeholder="parent@example.com">
+<button id="send-otp" type="submit" class="secondary">Send verification code</button>
+</form>
+<form id="conf-form" hidden>
+<label for="otp">6-digit verification code</label>
+<input id="otp" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required placeholder="123456">
+<label class="check"><input id="confirm" type="checkbox" required><span>I understand this permanently deletes my account and eligible family data, and cannot be undone.</span></label>
+<button id="submit-del" type="submit">Permanently delete account</button>
+</form>
+<p id="msg" role="status" aria-live="polite"></p>
+<footer>
+<a href="https://balkavach.tech/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+&middot; Contact: <a href="mailto:dhatripatel67@gmail.com">dhatripatel67@gmail.com</a>
+</footer>
+</main>
+<script nonce="__NONCE__">
+(function(){
+var $=function(id){return document.getElementById(id)};
+var say=function(text,cls){var m=$('msg');m.textContent=text;m.className=cls||''};
+$('req-form').addEventListener('submit',function(e){
+e.preventDefault();
+var email=$('email').value.trim();
+if(!email)return;
+$('send-otp').disabled=true;
+fetch('/api/v1/auth/account/delete-request',{method:'POST',headers:{'Content-Type':'application/json'},
+credentials:'omit',cache:'no-store',body:JSON.stringify({email:email})})
+.then(function(r){
+$('send-otp').disabled=false;
+if(r.status===202){$('conf-form').hidden=false;say('If an account exists for that email, a verification code has been sent.','ok');return}
+say('Service is temporarily busy. Please try again shortly.','err');
+}).catch(function(){$('send-otp').disabled=false;say('Network error. Please try again.','err')});
+});
+$('conf-form').addEventListener('submit',function(e){
+e.preventDefault();
+var email=$('email').value.trim();
+var otp=$('otp').value.trim();
+var confirm=$('confirm').checked;
+if(!confirm){say('Please check the confirmation box first.','err');return}
+$('submit-del').disabled=true;
+fetch('/api/v1/auth/account/delete-confirm',{method:'POST',headers:{'Content-Type':'application/json'},
+credentials:'omit',cache:'no-store',body:JSON.stringify({email:email,otp:otp,confirm:true})})
+.then(function(r){
+if(r.status===204){$('req-form').hidden=true;$('conf-form').hidden=true;say('Your account deletion request has been completed.','ok');return}
+$('submit-del').disabled=false;
+if(r.status===503){$('req-form').hidden=true;$('conf-form').hidden=true;say('Your account records were removed, but some stored photo cleanup is still pending retry.','err');return}
+if(r.status===400||r.status===422){say('The verification code is invalid or has expired.','err');return}
+say('Too many attempts or service busy. Please try again later.','err');
+}).catch(function(){$('submit-del').disabled=false;say('Network error. Please try again.','err')});
+});
+})();
+</script>
+</body>
+</html>
+"""
+
+
+def render_delete_account_page() -> tuple[str, str]:
+	nonce = secrets.token_urlsafe(16)
+	return _DELETE_PAGE.replace("__NONCE__", nonce), nonce
+
+
+@router.get("/delete-account", response_class=HTMLResponse)
+@router.get("/delete-account/", response_class=HTMLResponse)
+def delete_account_page() -> HTMLResponse:
+	html, nonce = render_delete_account_page()
+	return HTMLResponse(content=html, headers=_headers(nonce))
+
+
 @router.get("/.well-known/assetlinks.json", response_class=JSONResponse)
 def android_asset_links() -> JSONResponse:
 	"""Android App Links verification manifest (populated from ANDROID_ASSETLINKS_SHA256)."""

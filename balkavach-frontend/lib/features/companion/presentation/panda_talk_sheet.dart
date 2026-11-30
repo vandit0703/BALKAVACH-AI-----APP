@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -110,6 +111,10 @@ class PandaTalkSheet extends ConsumerStatefulWidget {
 class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
     with WidgetsBindingObserver {
   final _text = TextEditingController();
+
+  /// Keeps the hold-to-talk button's state (which finger is down) across the
+  /// re-layout that happens when Panda starts listening.
+  final _micHoldKey = GlobalKey(debugLabel: 'panda.talk.micHold');
   bool _greeted = false;
   PandaChatAccessStatus? _chatAccess;
   bool _chatAccessLoading = true;
@@ -135,7 +140,7 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
         if (!mounted) return;
         unawaited(_greet());
         // Greys the mic when no parent has agreed; typing always works.
-        unawaited(_controller.refreshVoiceConsent());
+        unawaited(_refreshVoice());
         unawaited(_refreshChatAccess());
       });
     }
@@ -175,11 +180,29 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Never listen or talk in the background.
     if (state != AppLifecycleState.resumed) {
+      // Android's own microphone prompt makes the app "inactive" while it is
+      // shown; stopping then would throw away the answer to that prompt.
+      if (state == AppLifecycleState.inactive &&
+          ref.read(pandaTalkControllerProvider).phase ==
+              PandaPhase.requestingPermission) {
+        return;
+      }
       unawaited(_controller.stop());
     } else {
       // A parent may have changed the microphone consent meanwhile.
-      unawaited(_controller.refreshVoiceConsent());
+      unawaited(_refreshVoice());
       unawaited(_refreshChatAccess());
+    }
+  }
+
+  /// Re-reads whether voice is allowed (greys the mic when not), then sets
+  /// the recogniser up ahead of the first press. The controller does that
+  /// only when voice is allowed and the microphone permission is already
+  /// granted: no prompt, no listening.
+  Future<void> _refreshVoice() async {
+    await _controller.refreshVoiceConsent();
+    if (mounted && _chatAccess?.approved == true) {
+      unawaited(_controller.warmUp());
     }
   }
 
@@ -194,6 +217,7 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
         _chatAccessFailed = false;
         _chatAccessLoading = false;
       });
+      if (status.approved) unawaited(_controller.warmUp());
     } on ApiException {
       if (!mounted) return;
       setState(() {
@@ -228,39 +252,40 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
     super.dispose();
   }
 
-  Future<void> _mic() async {
+  /// Finger down on the mic button: press and hold to talk.
+  ///
+  /// Voice must be allowed first (on-device recogniser, or a parent's consent
+  /// for the cloud one, and not turned off by a parent): otherwise the child
+  /// is never asked for the permission and the mic never opens. The
+  /// controller checks that, then [_confirmMic], then opens the mic only if
+  /// the button is still held.
+  Future<void> _micDown() async {
     final state = ref.read(pandaTalkControllerProvider);
     debugPrint(
-      'Panda[trace]: micTap phase=${state.phase.name} busy=${state.busy} chatApproved=${_chatAccess?.approved} voiceAllowed=${state.voiceAllowed}',
+      'Panda[trace]: micDown phase=${state.phase.name} busy=${state.busy} chatApproved=${_chatAccess?.approved} voiceAllowed=${state.voiceAllowed}',
     );
     if (_chatAccess?.approved != true) return;
-    if (state.phase == PandaPhase.listening) {
-      await _controller.finishListening();
-      return;
+    await _controller.pressMic(confirmMic: _confirmMic);
+  }
+
+  /// Explains the microphone once per run, before Android's own prompt.
+  Future<bool> _confirmMic() async {
+    if (_micExplainedThisRun) return true;
+    final granted = await ref.read(speechInputProvider).hasPermission();
+    if (!mounted) return false;
+    if (!granted) {
+      final allow = await _explainMic();
+      if (!mounted || allow != true) return false;
     }
-    if (state.busy) return;
-    if (_controller.isMicPermanentlyDenied) {
-      await _controller.startListening();
-      return;
-    }
-    // Voice must be allowed first (on-device recogniser, or a parent's
-    // consent for the cloud one, and not turned off by a parent): otherwise
-    // the child is never asked for the permission and the mic never opens.
-    if (!await _controller.checkVoiceConsent() || !mounted) return;
-    if (!_micExplainedThisRun) {
-      final granted = await ref.read(speechInputProvider).hasPermission();
-      if (!mounted) return;
-      if (!granted) {
-        final allow = await _explainMic();
-        if (!mounted) return;
-        if (allow != true) {
-          _controller.toggleTyping();
-          return;
-        }
-      }
-      _micExplainedThisRun = true;
-    }
-    await _controller.startListening();
+    _micExplainedThisRun = true;
+    return true;
+  }
+
+  /// "Retry" after a refused permission: asks again, without recording.
+  Future<void> _retryMicPermission() async {
+    final press = _micDown();
+    unawaited(_controller.releaseMic());
+    await press;
   }
 
   Future<bool?> _explainMic() {
@@ -307,14 +332,14 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
     final state = ref.watch(pandaTalkControllerProvider);
-    ref.listen(
-      pandaTalkControllerProvider.select((value) => value.problem),
-      (previous, next) {
-        if (next == PandaProblem.chatNeedsParent) {
-          unawaited(_refreshChatAccess());
-        }
-      },
-    );
+    ref.listen(pandaTalkControllerProvider.select((value) => value.problem), (
+      previous,
+      next,
+    ) {
+      if (next == PandaProblem.chatNeedsParent) {
+        unawaited(_refreshChatAccess());
+      }
+    });
     // Keeps the real allowance loaded for the opening line.
     ref.watch(videoAllowanceProvider);
     final media = MediaQuery.of(context);
@@ -328,7 +353,7 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
       PandaPhase.requestingPermission => l10n.pandaStateRequestingPermission,
       PandaPhase.initializing => l10n.pandaStateInitializing,
       PandaPhase.greeting || PandaPhase.speaking => l10n.pandaStateSpeaking,
-      PandaPhase.listening => l10n.pandaStateListening,
+      PandaPhase.listening => l10n.pandaListeningReleaseToSend,
       PandaPhase.thinking => l10n.pandaStateThinking,
       PandaPhase.happy => l10n.pandaStateHappy,
       PandaPhase.curious => l10n.pandaStateCurious,
@@ -337,8 +362,7 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
     final problem = switch (state.problem) {
       null => null,
       PandaProblem.micDenied => l10n.pandaErrorMicDenied,
-      PandaProblem.micPermanentlyDenied =>
-        l10n.pandaErrorMicPermanentlyDenied,
+      PandaProblem.micPermanentlyDenied => l10n.pandaErrorMicPermanentlyDenied,
       PandaProblem.micUnavailable => l10n.pandaErrorMicUnavailable,
       PandaProblem.listenLanguageMissing => l10n.pandaListenLanguageMissing,
       PandaProblem.notHeard => l10n.pandaErrorNotHeard,
@@ -349,6 +373,7 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
       PandaProblem.voiceNeedsParent => l10n.pandaVoiceNeedsParent,
       PandaProblem.voiceTurnedOff => l10n.pandaVoiceTurnedOff,
       PandaProblem.chatNeedsParent => l10n.pandaChatAccessAskChild,
+      PandaProblem.holdToTalk => l10n.pandaHoldToTalkHint,
     };
     final chatAllowed = _chatAccess?.approved == true;
     final childSaid = state.phase == PandaPhase.listening
@@ -395,7 +420,10 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
                   child: PandaCharacter(
                     phase: state.phase,
                     lipSync: _controller.lipSync,
-                    onTap: state.busy ? null : _mic,
+                    // Talking is hold-to-talk on the mic button only.
+                    onTap: state.busy || !chatAllowed
+                        ? null
+                        : _controller.showHoldHint,
                   ),
                 ),
               ),
@@ -455,21 +483,18 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
               _Notice(
                 key: const Key('panda.talk.problem'),
                 text: problem,
-                actionLabel:
-                    state.problem == PandaProblem.micPermanentlyDenied
+                actionLabel: state.problem == PandaProblem.micPermanentlyDenied
                     ? l10n.pandaOpenSettings
                     : _isRetryableSpeechProblem(state.problem)
                     ? l10n.retry
                     : null,
-                actionKey:
-                    state.problem == PandaProblem.micPermanentlyDenied
+                actionKey: state.problem == PandaProblem.micPermanentlyDenied
                     ? const Key('panda.talk.openSettings')
                     : const Key('panda.talk.retry'),
-                onAction:
-                    state.problem == PandaProblem.micPermanentlyDenied
+                onAction: state.problem == PandaProblem.micPermanentlyDenied
                     ? () => unawaited(ref.read(openAppSettingsProvider)())
                     : _isRetryableSpeechProblem(state.problem)
-                    ? () => unawaited(_mic())
+                    ? () => unawaited(_retryMicPermission())
                     : null,
               ),
             ],
@@ -546,50 +571,84 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
               ),
             if (chatAllowed)
               Wrap(
-              alignment: WrapAlignment.center,
-              spacing: AppSpacing.sm,
-              runSpacing: AppSpacing.sm,
-              children: [
-                if (state.talking || state.busy)
-                  OutlinedButton.icon(
-                    key: const Key('panda.talk.stop'),
-                    onPressed: () => unawaited(_controller.stop()),
-                    icon: const Icon(Icons.stop_rounded),
-                    label: Text(l10n.pandaStopButton),
+                alignment: WrapAlignment.center,
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  if (state.talking || state.busy)
+                    OutlinedButton.icon(
+                      key: const Key('panda.talk.stop'),
+                      onPressed: () => unawaited(_controller.stop()),
+                      icon: const Icon(Icons.stop_rounded),
+                      label: Text(l10n.pandaStopButton),
+                    ),
+                  if (state.phase != PandaPhase.thinking)
+                    HoldToTalkButton(
+                      key: _micHoldKey,
+                      // While listening the finger is on it; otherwise only
+                      // when no turn is in flight.
+                      enabled:
+                          state.phase == PandaPhase.listening || !state.busy,
+                      onHoldStart: () => unawaited(_micDown()),
+                      onHoldEnd: () => unawaited(_controller.releaseMic()),
+                      onHoldCancel: () => unawaited(_controller.cancelMic()),
+                      onHoldInterrupted: () =>
+                          unawaited(_controller.cancelMic(interrupted: true)),
+                      // Screen readers: the label says what it does and the
+                      // hint says how (TalkBack's double-tap-and-hold passes a
+                      // real held touch through). A plain double-tap cannot
+                      // record; it shows the how-to-talk hint instead.
+                      child: Semantics(
+                        container: true,
+                        button: true,
+                        enabled:
+                            state.phase == PandaPhase.listening || !state.busy,
+                        label: state.phase == PandaPhase.listening
+                            ? l10n.pandaSlideToCancel
+                            : l10n.pandaHoldToTalk,
+                        hint: l10n.pandaHoldToTalkA11yHint,
+                        onTap: _controller.showHoldHint,
+                        child: ExcludeSemantics(
+                          child: FilledButton.icon(
+                            key: const Key('panda.talk.mic'),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(140, 56),
+                              backgroundColor:
+                                  state.phase == PandaPhase.listening
+                                  ? colors.error
+                                  : null,
+                            ),
+                            // The hold is handled by HoldToTalkButton; a plain tap
+                            // does nothing more than the ripple.
+                            onPressed:
+                                state.phase == PandaPhase.listening ||
+                                    !state.busy
+                                ? () {}
+                                : null,
+                            icon: Icon(
+                              state.phase == PandaPhase.listening
+                                  ? Icons.graphic_eq_rounded
+                                  : state.voiceAllowed == false
+                                  ? Icons.mic_off_rounded
+                                  : Icons.mic_rounded,
+                            ),
+                            label: Text(
+                              state.phase == PandaPhase.listening
+                                  ? l10n.pandaSlideToCancel
+                                  : l10n.pandaHoldToTalk,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  TextButton.icon(
+                    key: const Key('panda.talk.type'),
+                    onPressed: _controller.toggleTyping,
+                    icon: const Icon(Icons.keyboard_rounded),
+                    label: Text(l10n.pandaTypeButton),
                   ),
-                if (state.phase != PandaPhase.thinking)
-                  FilledButton.icon(
-                    key: const Key('panda.talk.mic'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size(140, 56),
-                      backgroundColor: state.phase == PandaPhase.listening
-                          ? colors.error
-                          : null,
-                    ),
-                    onPressed: state.phase == PandaPhase.listening
-                        ? _mic
-                        : (state.busy ? null : _mic),
-                    icon: Icon(
-                      state.phase == PandaPhase.listening
-                          ? Icons.check_rounded
-                          : state.voiceAllowed == false
-                          ? Icons.mic_off_rounded
-                          : Icons.mic_rounded,
-                    ),
-                    label: Text(
-                      state.phase == PandaPhase.listening
-                          ? l10n.pandaStopButton
-                          : l10n.pandaMicButton,
-                    ),
-                  ),
-                TextButton.icon(
-                  key: const Key('panda.talk.type'),
-                  onPressed: _controller.toggleTyping,
-                  icon: const Icon(Icons.keyboard_rounded),
-                  label: Text(l10n.pandaTypeButton),
-                ),
-              ],
-            ),
+                ],
+              ),
           ],
         ),
       ),
@@ -671,7 +730,11 @@ class _ChatAccessPrompt extends StatelessWidget {
                       dimension: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : Icon(failed ? Icons.refresh_rounded : Icons.person_add_alt_1_rounded),
+                  : Icon(
+                      failed
+                          ? Icons.refresh_rounded
+                          : Icons.person_add_alt_1_rounded,
+                    ),
               label: Text(
                 failed
                     ? l10n.pandaChatAccessCheckAgain
@@ -738,14 +801,106 @@ class _Bubble extends StatelessWidget {
   }
 }
 
-bool _isRetryableSpeechProblem(PandaProblem? problem) => switch (problem) {
-  PandaProblem.notHeard ||
-  PandaProblem.listenTimeout ||
-  PandaProblem.speechFailed ||
-  PandaProblem.network ||
-  PandaProblem.micDenied => true,
-  _ => false,
-};
+/// Only a refused permission has a Retry (it asks again). Other speech
+/// problems are retried by holding the mic button again: a Retry that opened
+/// the mic would be tap-to-talk.
+bool _isRetryableSpeechProblem(PandaProblem? problem) =>
+    problem == PandaProblem.micDenied;
+
+/// Press and hold to talk.
+///
+/// Uses raw pointer events (not the gesture arena), so the sheet's scrolling
+/// or dragging cannot steal the hold. Calls [onHoldStart] on finger down,
+/// [onHoldEnd] when it is lifted, [onHoldCancel] when it slides off the
+/// button (beyond a small margin), and [onHoldInterrupted] when the system
+/// takes the touch away. Only the first finger counts; the button's area is
+/// taken at finger down, so a re-layout under the finger is not a slide-off.
+@visibleForTesting
+class HoldToTalkButton extends StatefulWidget {
+  const HoldToTalkButton({
+    required this.enabled,
+    required this.onHoldStart,
+    required this.onHoldEnd,
+    required this.onHoldCancel,
+    required this.onHoldInterrupted,
+    required this.child,
+    super.key,
+  });
+
+  /// How far outside the button the finger may drift before it cancels.
+  static const slop = 24.0;
+
+  final bool enabled;
+  final VoidCallback onHoldStart;
+  final VoidCallback onHoldEnd;
+  final VoidCallback onHoldCancel;
+  final VoidCallback onHoldInterrupted;
+  final Widget child;
+
+  @override
+  State<HoldToTalkButton> createState() => _HoldToTalkButtonState();
+}
+
+class _HoldToTalkButtonState extends State<HoldToTalkButton> {
+  int? _pointer;
+  Rect? _area;
+
+  void _down(PointerDownEvent event) {
+    if (!widget.enabled || _pointer != null) return;
+    if (event.kind == PointerDeviceKind.mouse &&
+        event.buttons != kPrimaryMouseButton) {
+      return;
+    }
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return;
+    _pointer = event.pointer;
+    _area = (box.localToGlobal(Offset.zero) & box.size).inflate(
+      HoldToTalkButton.slop,
+    );
+    widget.onHoldStart();
+  }
+
+  void _move(PointerMoveEvent event) {
+    if (event.pointer != _pointer) return;
+    if (!(_area?.contains(event.position) ?? false)) {
+      _reset();
+      widget.onHoldCancel();
+    }
+  }
+
+  void _up(PointerUpEvent event) {
+    if (event.pointer != _pointer) return;
+    _reset();
+    widget.onHoldEnd();
+  }
+
+  void _cancel(PointerCancelEvent event) {
+    if (event.pointer != _pointer) return;
+    _reset();
+    widget.onHoldInterrupted();
+  }
+
+  void _reset() {
+    _pointer = null;
+    _area = null;
+  }
+
+  @override
+  void dispose() {
+    _reset();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.opaque,
+    onPointerDown: _down,
+    onPointerMove: _move,
+    onPointerUp: _up,
+    onPointerCancel: _cancel,
+    child: widget.child,
+  );
+}
 
 class _Notice extends StatelessWidget {
   const _Notice({

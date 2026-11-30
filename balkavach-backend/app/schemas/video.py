@@ -293,7 +293,7 @@ class YouTubeTrustedChannelPublic(BaseModel):
 
 	id: UUID
 	channel_id: str
-	channel_title: str
+	channel_title: str | None = None
 	thumbnail_url: str | None = None
 	age_min: int | None = Field(default=None, ge=0, le=18)
 	age_max: int | None = Field(default=None, ge=0, le=18)

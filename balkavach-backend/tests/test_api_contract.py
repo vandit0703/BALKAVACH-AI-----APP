@@ -22,6 +22,8 @@ PUBLIC = {
     "POST /api/v1/auth/login-code/verify",
     "POST /api/v1/auth/password/forgot",
     "POST /api/v1/auth/password/reset",
+    "POST /api/v1/auth/account/delete-request",
+    "POST /api/v1/auth/account/delete-confirm",
     "POST /api/v1/auth/child-link/redeem",
     "GET /api/v1/app-config",
     "GET /health",
@@ -70,7 +72,7 @@ def test_every_non_public_operation_requires_authentication(api):
 
 
 def test_only_the_documented_routes_are_public():
-    assert len(PUBLIC) == 14
+    assert len(PUBLIC) == 16
 
 
 # -- tenant isolation: another family can never read or change this family's data ----------

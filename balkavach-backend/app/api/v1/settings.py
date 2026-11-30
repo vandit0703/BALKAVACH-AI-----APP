@@ -235,6 +235,47 @@ def list_consents(
 	return [ConsentPublic.model_validate(item) for item in rows]
 
 
+@router.get("/families/{family_id}/consent-status")
+def get_family_consent_status(
+	family_id: UUID,
+	parent=Depends(require_parent),
+	session: Session = Depends(get_db),
+) -> dict:
+	"""Compare family's active accepted consents against server-configured document versions."""
+	from app.services import app_settings_service
+
+	_require_family(session, family_id, parent.id)
+	values, _ = app_settings_service.read_all(session)
+	required: dict[str, str] = dict(values.get("consent_versions") or {})
+	ConsentRecord = get_model("ConsentRecord")
+	rows = (
+		session.query(ConsentRecord)
+		.filter(
+			ConsentRecord.family_id == family_id,
+			ConsentRecord.accepted.is_(True),
+			ConsentRecord.revoked_at.is_(None),
+		)
+		.order_by(ConsentRecord.created_at.desc())
+		.all()
+	)
+	accepted: dict[str, str] = {}
+	for row in rows:
+		if row.consent_type not in accepted:
+			accepted[row.consent_type] = row.document_version
+	missing = [
+		ctype
+		for ctype, ver in required.items()
+		if accepted.get(ctype) != ver
+	]
+	return {
+		"required_versions": required,
+		"accepted_versions": accepted,
+		"missing_or_outdated": missing,
+		"reconsent_required": bool(missing),
+		"is_draft": any(str(v).endswith("-draft") for v in required.values()),
+	}
+
+
 @router.post("/consents/{consent_id}/revoke", response_model=ConsentPublic)
 def revoke_consent(
 	consent_id: UUID,

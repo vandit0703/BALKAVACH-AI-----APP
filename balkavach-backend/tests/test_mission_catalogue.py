@@ -28,6 +28,7 @@ from app.services.daily_mission_service import (
 	has_complete_localized_variations,
 	select_assignment,
 )
+from app.services.mission_rewards import MISSION_STAR_REWARD, MISSION_XP_REWARD
 from app.services.mission_catalogue_service import (
 	apply_catalogue,
 	catalogue_summary,
@@ -412,11 +413,23 @@ def test_each_child_gets_three_distinct_choices_in_their_age_band_and_language(w
 		DailyMissionAssignmentPublic(**_public(choice))  # the public API model accepts the seeded content
 
 
-def test_the_weekday_theme_is_offered(world_session):
+def test_daily_choices_are_unbiased_distinct_and_theme_varied(world_session):
 	_published_world(world_session)
 	child = make_family(world_session, language="en")
-	_, _, choices = ensure_daily_choices(world_session, child, NOW)  # a Wednesday
-	assert "wednesday_magic_story_maker" in {c.snapshot["theme"] for c in choices}
+	local_date, age_band, choices = ensure_daily_choices(world_session, child, NOW)
+	assert len(choices) == 3
+	assert len({c.template_id for c in choices}) == 3
+	assert len({c.snapshot["theme"] for c in choices}) == 3
+	assert all(c.age_band == age_band for c in choices)
+	assert all(c.snapshot["locale"] == "en" for c in choices)
+	assert all(
+		c.snapshot["star_reward"] == MISSION_STAR_REWARD and c.snapshot["xp_reward"] == MISSION_XP_REWARD
+		for c in choices
+	)
+	# Deterministic for identical child, family-local date, catalogue, and state.
+	local_date_2, _, choices_2 = ensure_daily_choices(world_session, child, NOW)
+	assert local_date_2 == local_date
+	assert [c.template_id for c in choices_2] == [c.template_id for c in choices]
 
 
 def test_an_unsupported_language_falls_back_to_english(world_session):

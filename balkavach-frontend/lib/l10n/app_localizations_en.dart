@@ -1237,11 +1237,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String removeChildConfirmBody(String name) {
-    return '$name will no longer be able to use child mode, and the profile disappears from your family. BALKAVACH keeps the mission and star records on the server.';
+    return '$name\'s profile, activity, and proof photos will be permanently deleted, and $name will no longer be able to use child mode.';
   }
 
   @override
   String get removeChildConfirm => 'Remove';
+
+  @override
+  String get removeChildPasswordRequired => 'Please enter your password.';
 
   @override
   String removeChildDone(String name) {
@@ -2869,6 +2872,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pandaMicButton => 'Talk';
 
   @override
+  String get pandaHoldToTalk => 'Hold to talk';
+
+  @override
+  String get pandaListeningReleaseToSend => 'I’m listening… let go to send';
+
+  @override
+  String get pandaSlideToCancel => 'Slide off to cancel';
+
+  @override
+  String get pandaHoldToTalkHint =>
+      'Press and hold the mic button while you talk, then let go.';
+
+  @override
+  String get pandaHoldToTalkA11yHint =>
+      'Double-tap and hold, then speak. Lift your finger to send.';
+
+  @override
   String get pandaStopButton => 'Stop';
 
   @override
@@ -3967,4 +3987,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pandaOpenSettings => 'Open Settings';
+
+  @override
+  String get settingsPrivacyPolicy => 'Privacy Policy';
+
+  @override
+  String get settingsTermsOfService => 'Terms of Service';
 }

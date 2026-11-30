@@ -1231,11 +1231,15 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String removeChildConfirmBody(String name) {
-    return '$name હવે ચાઇલ્ડ મોડ વાપરી શકશે નહીં અને પ્રોફાઇલ પરિવારમાંથી દૂર થશે. મિશન અને સ્ટારના રેકોર્ડ સર્વર પર રહેશે.';
+    return '$nameની પ્રોફાઇલ, પ્રવૃત્તિ અને પુરાવાના ફોટા કાયમ માટે કાઢી નાખવામાં આવશે, અને $name હવે ચાઇલ્ડ મોડ વાપરી શકશે નહીં.';
   }
 
   @override
   String get removeChildConfirm => 'દૂર કરો';
+
+  @override
+  String get removeChildPasswordRequired =>
+      'કૃપા કરીને તમારો પાસવર્ડ દાખલ કરો.';
 
   @override
   String removeChildDone(String name) {
@@ -2852,6 +2856,24 @@ class AppLocalizationsGu extends AppLocalizations {
   String get pandaMicButton => 'બોલો';
 
   @override
+  String get pandaHoldToTalk => 'બોલવા માટે દબાવી રાખો';
+
+  @override
+  String get pandaListeningReleaseToSend =>
+      'હું સાંભળું છું… મોકલવા માટે છોડી દો';
+
+  @override
+  String get pandaSlideToCancel => 'રદ કરવા આંગળી બહાર ખસેડો';
+
+  @override
+  String get pandaHoldToTalkHint =>
+      'બોલતી વખતે માઇક બટન દબાવી રાખો, પછી છોડી દો.';
+
+  @override
+  String get pandaHoldToTalkA11yHint =>
+      'બે વાર ટૅપ કરીને દબાવી રાખો, પછી બોલો. મોકલવા માટે આંગળી ઉપાડો.';
+
+  @override
   String get pandaStopButton => 'રોકો';
 
   @override
@@ -3951,4 +3973,10 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get pandaOpenSettings => 'સેટિંગ્સ ખોલો';
+
+  @override
+  String get settingsPrivacyPolicy => 'ગોપનીયતા નીતિ';
+
+  @override
+  String get settingsTermsOfService => 'સેવાની શરતો';
 }

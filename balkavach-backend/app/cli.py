@@ -734,6 +734,22 @@ def _seed_quizzes(session_factory, *, apply: bool, publish: bool) -> int:
 	return 1 if report["invalid"] > 0 else 0
 
 
+def _deletion_retry(session_factory, limit: int) -> int:
+	from app.services.account_deletion_service import process_pending_deletion_jobs
+
+	try:
+		with session_factory() as session:
+			result = process_pending_deletion_jobs(session, limit=limit)
+	except SQLAlchemyError as error:
+		print(f"Database operation failed: {error}", file=sys.stderr)
+		return 2
+	print(
+		f"deletion-retry processed={result['processed']} "
+		f"completed={result['completed']} failed={result['failed']}"
+	)
+	return 0 if result["failed"] == 0 else 1
+
+
 def main(argv: list[str] | None = None) -> int:
 	parser = argparse.ArgumentParser(prog="python -m app.cli")
 	commands = parser.add_subparsers(dest="command", required=True)
@@ -823,6 +839,11 @@ def main(argv: list[str] | None = None) -> int:
 	quizzes.add_argument("--dry-run", action="store_true", help="Validate without writing (default)")
 	quizzes.add_argument("--apply", action="store_true", help="Write to the configured database")
 	quizzes.add_argument("--publish", action="store_true", help="Publish seeded quizzes (requires --apply)")
+	del_retry = commands.add_parser(
+		"deletion-retry",
+		help="Retry pending account/child deletion storage-cleanup jobs (idempotent)",
+	)
+	del_retry.add_argument("--limit", type=int, default=50, choices=range(1, 501), metavar="1-500")
 	args = parser.parse_args(argv)
 
 	if args.command == "seed-quizzes":
@@ -888,6 +909,8 @@ def main(argv: list[str] | None = None) -> int:
 
 	if args.command == "streak-check":
 		return _streak_check(SessionLocal)
+	if args.command == "deletion-retry":
+		return _deletion_retry(SessionLocal, args.limit)
 	if args.command == "youtube-recheck":
 		return _youtube_recheck(SessionLocal, args.limit)
 	if args.command == "youtube-auto-review":

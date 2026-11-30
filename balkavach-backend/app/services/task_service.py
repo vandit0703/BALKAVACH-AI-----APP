@@ -4,7 +4,7 @@ import traceback
 from datetime import date, datetime, timezone
 from uuid import UUID
 
-from sqlalchemy import case, func
+from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -13,7 +13,7 @@ from app.core.exceptions import APIError, database_error_details
 from app.db.base import get_model
 from app.schemas.task import TaskReviewCreate, TaskSubmissionCreate
 from app.services.child_age import ensure_task_age_eligible
-from app.services.ledger_service import lifetime_stars_earned, star_balance, xp_total
+from app.services.ledger_service import lifetime_stars_earned, xp_total
 from app.services.notification_service import create_notification, family_parent_ids
 from app.services.mission_rewards import effective_star_reward, effective_xp_reward
 from app.services.progress_service import badge_qualifies

@@ -9,8 +9,9 @@ from starlette.middleware.cors import CORSMiddleware
 
 from app.api.pages import router as pages_router
 from app.api.router import api_router
-from app.core.config import settings
+from app.core.config import settings, validate_production_config
 from app.core.exceptions import register_exception_handlers
+from app.core.security_headers import SecurityHeadersMiddleware
 from app.db.session import get_db
 
 logging.config.dictConfig(
@@ -26,10 +27,21 @@ logging.config.dictConfig(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+	validate_production_config(settings)
 	yield
 
 
-app = FastAPI(title=settings.app_name, debug=settings.debug, lifespan=lifespan)
+_is_prod = settings.environment.lower() in {"production", "prod"}
+_docs_enabled = settings.api_docs_enabled and not _is_prod
+app = FastAPI(
+	title=settings.app_name,
+	debug=False if _is_prod else settings.debug,
+	docs_url="/docs" if _docs_enabled else None,
+	redoc_url="/redoc" if _docs_enabled else None,
+	openapi_url="/openapi.json" if _docs_enabled else None,
+	lifespan=lifespan,
+)
+app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
 	CORSMiddleware,
 	allow_origins=settings.cors_origins,

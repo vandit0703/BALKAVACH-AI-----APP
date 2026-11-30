@@ -31,7 +31,7 @@ from app.db.base import get_model
 from app.services import play_ticket_rules as rules
 from app.services.charging_path import TICKET_MODEL, play_tickets_active
 from app.services.play_ticket_rules import TicketError, TicketSnapshot, TicketState
-from app.services.timezone_service import family_timezone_name, local_day_bounds_utc_naive, local_today, parse_timezone
+from app.services.timezone_service import family_timezone_name, local_day_bounds_utc_naive, parse_timezone
 from app.services.video_entitlement_service import get_child_video_allowance_today
 from app.services.video_watch_history_service import (
 	_eligible_video,

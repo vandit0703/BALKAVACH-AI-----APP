@@ -496,7 +496,7 @@ void main() {
       expect(find.text('Please enter a name.'), findsOneWidget);
     });
 
-    testWidgets('removing asks first, then deactivates and returns home', (
+    testWidgets('removing asks for password, then deletes and returns home', (
       tester,
     ) async {
       final h = await _parent();
@@ -507,11 +507,28 @@ void main() {
       expect(find.text("Remove Aarav's profile?"), findsOneWidget);
       expect(h.backend.requestsTo('DELETE', _childPath), isEmpty);
 
+      await tester.enterText(
+        find.byKey(const Key('profile.remove.password')),
+        'parent-secret',
+      );
       await _tap(tester, find.byKey(const Key('profile.remove.confirm')));
 
-      expect(h.backend.requestsTo('DELETE', _childPath), hasLength(1));
+      final reqs = h.backend.requestsTo('DELETE', _childPath);
+      expect(reqs, hasLength(1));
+      expect(reqs.single.data, {'password': 'parent-secret'});
       expect(find.text("Aarav's profile was removed."), findsOneWidget);
       expect(find.text('Your children'), findsOneWidget);
+    });
+
+    testWidgets('removing requires a non-empty password', (tester) async {
+      final h = await _parent();
+      await openProfile(tester, h);
+
+      await _tap(tester, find.byKey(const Key('profile.remove')));
+      await _tap(tester, find.byKey(const Key('profile.remove.confirm')));
+
+      expect(h.backend.requestsTo('DELETE', _childPath), isEmpty);
+      expect(find.text('Please enter your password.'), findsOneWidget);
     });
 
     testWidgets('a parent can sign the child out on every device', (
@@ -574,6 +591,10 @@ void main() {
       await openProfile(tester, h);
 
       await _tap(tester, find.byKey(const Key('profile.remove')));
+      await tester.enterText(
+        find.byKey(const Key('profile.remove.password')),
+        'wrong-pw',
+      );
       await _tap(tester, find.byKey(const Key('profile.remove.confirm')));
 
       expect(

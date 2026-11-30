@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -16,12 +15,10 @@ from app.schemas.admin import (
 	BadgeCreate,
 	EducationalContentAdminPublic,
 	EducationalContentCreate,
-	EducationalContentPublic,
 	UserStatusUpdate,
 )
 from app.schemas.admin_manage import AdminUserPublic
 from app.services.admin_service import record_audit
-from app.utils import utc_naive
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 

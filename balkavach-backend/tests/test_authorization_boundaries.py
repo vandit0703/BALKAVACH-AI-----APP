@@ -22,6 +22,8 @@ PUBLIC_ROUTES = {
 	("POST", "/api/v1/auth/logout"),
 	("POST", "/api/v1/auth/password/forgot"),
 	("POST", "/api/v1/auth/password/reset"),
+	("POST", "/api/v1/auth/account/delete-request"),
+	("POST", "/api/v1/auth/account/delete-confirm"),
 	# One-time codes: a session is issued only for a correct, consumed code (tests/test_otp_authentication.py).
 	("POST", "/api/v1/auth/verify-email"),
 	("POST", "/api/v1/auth/resend-verification"),

@@ -29,7 +29,6 @@ Grace-deadline calculation
 from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta, timezone
-from typing import Any
 from uuid import UUID
 from zoneinfo import ZoneInfo
 

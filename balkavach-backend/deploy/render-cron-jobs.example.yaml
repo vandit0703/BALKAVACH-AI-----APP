@@ -42,3 +42,16 @@ services:
     schedule: "15 * * * *"
     envVars:
       - fromGroup: balkavach-backend
+
+  # Retries any pending or failed proof-photo storage deletions from account_deletion_jobs.
+  # Requires DATABASE_URL, STORAGE_PROVIDER, and S3_* env vars when STORAGE_PROVIDER=s3.
+  # Exits 1 if any storage deletion fails so Render alerts the operator.
+  - type: cron
+    name: balkavach-deletion-retry
+    runtime: python
+    rootDir: balkavach-backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app.cli deletion-retry --limit 50
+    schedule: "*/15 * * * *"       # every 15 minutes, UTC
+    envVars:
+      - fromGroup: balkavach-backend

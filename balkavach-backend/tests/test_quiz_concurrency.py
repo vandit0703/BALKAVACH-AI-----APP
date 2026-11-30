@@ -75,10 +75,19 @@ def world(isolated_test_engine):
     try:
         yield factory, ids
     finally:
+        Attempt = get_model("QuizAttempt")
+        Grant = get_model("QuizRewardGrant")
+        Star = get_model("StarTransaction")
         with factory() as session:
-            session.query(Quiz).filter(Quiz.id == ids["quiz"]).delete()
-            session.query(Family).filter(Family.id == ids["family"]).delete()
-            session.query(User).filter(User.id == ids["user"]).delete()
+            session.query(Grant).filter(Grant.quiz_id == ids["quiz"]).delete(synchronize_session=False)
+            session.query(Attempt).filter(Attempt.quiz_id == ids["quiz"]).delete(synchronize_session=False)
+            session.query(Option).filter(Option.question_id == ids["question"]).delete(synchronize_session=False)
+            session.query(Question).filter(Question.quiz_id == ids["quiz"]).delete(synchronize_session=False)
+            session.query(Quiz).filter(Quiz.id == ids["quiz"]).delete(synchronize_session=False)
+            session.query(Star).filter(Star.child_id == ids["child"]).delete(synchronize_session=False)
+            session.query(Child).filter(Child.id == ids["child"]).delete(synchronize_session=False)
+            session.query(Family).filter(Family.id == ids["family"]).delete(synchronize_session=False)
+            session.query(User).filter(User.id == ids["user"]).delete(synchronize_session=False)
             session.commit()
 
 

@@ -77,6 +77,7 @@ MODEL_TABLES = {
 	"QuizAttemptAnswer": "quiz_attempt_answers",
 	"QuizRewardGrant": "quiz_reward_grants",
 	"ChildLinkCode": "child_link_codes",
+	"AccountDeletionJob": "account_deletion_jobs",
 	# Deferred (D6): not created yet. Use has_model() before get_model().
 	"VideoPlayTicket": "video_play_tickets",
 }

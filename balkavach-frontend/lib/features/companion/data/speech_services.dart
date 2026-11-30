@@ -25,7 +25,7 @@ enum SpeechInputError {
   failed,
 }
 
-/// Tap-to-talk speech recognition. One listen at a time, never in the
+/// Hold-to-talk speech recognition. One listen at a time, never in the
 /// background, and no audio is kept by the app: only the recognised words
 /// come back.
 abstract class SpeechInput {
@@ -98,6 +98,40 @@ class PlatformSpeechInput implements SpeechInput {
 
   final SpeechToText _stt;
   bool _ready = false;
+
+  /// How long the first lookup of the recogniser's languages may take before
+  /// the regional default is used (some Android 13+ phones never answer).
+  static const localeLookupTimeout = Duration(seconds: 2);
+
+  /// After one lookup has already had to fall back, later presses wait only
+  /// this long for the same (still running) lookup.
+  static const localeRetryTimeout = Duration(milliseconds: 300);
+
+  /// The recogniser's languages, once a lookup really answered (never an
+  /// empty or failed answer). Cleared whenever the recogniser is set up
+  /// again or reports a language problem.
+  List<LocaleName>? _knownLocales;
+
+  /// The one lookup in flight. Presses share it instead of starting more.
+  Future<List<LocaleName>>? _localesQuery;
+
+  /// Which recogniser set-up [_knownLocales] belongs to.
+  int _recognizerGeneration = 0;
+
+  /// A press already had to use the regional default because the lookup did
+  /// not answer in time.
+  bool _localeFellBack = false;
+
+  /// The one set-up in flight (warm-up and a press share it).
+  Future<SpeechAvailability>? _preparing;
+
+  /// Forgets what the previous recogniser said about its languages.
+  void _invalidateRecognizer() {
+    _recognizerGeneration++;
+    _knownLocales = null;
+    _localesQuery = null;
+    _localeFellBack = false;
+  }
   void Function(String)? _onFinal;
   void Function(SpeechInputError)? _onError;
   String _lastWords = '';
@@ -116,11 +150,19 @@ class PlatformSpeechInput implements SpeechInput {
     }
   }
 
+  /// Bumped by every listen, so a late permission check never ends a newer
+  /// listen.
+  int _listenToken = 0;
+
+  /// A permission error is being checked against the real permission state;
+  /// the plugin's "done" must not end the listen first as "not heard".
+  bool _classifying = false;
+
   void _status(String status) {
     debugPrint(
       'Panda[trace]: stt.status=$status hasWords=${_lastWords.trim().isNotEmpty} lastError=$_lastError',
     );
-    if (status == SpeechToText.doneStatus) {
+    if (status == SpeechToText.doneStatus && !_classifying) {
       // Ended without a final result: use what was heard, or the last error
       // reported by the engine (never mask an engine/network error as notHeard).
       _finish(words: _lastWords, error: _lastError);
@@ -130,13 +172,15 @@ class PlatformSpeechInput implements SpeechInput {
   void _error(SpeechRecognitionError error) {
     final msg = error.errorMsg;
     debugPrint('Panda: speech error $msg (permanent=${error.permanent})');
+    if (msg == 'error_permission' || msg == 'error_insufficient_permissions') {
+      // speech_to_text 7.5 marks every Android error "permanent", so that
+      // flag says nothing here. Ask Android instead what is really refused.
+      unawaited(_reportPermissionError(_listenToken));
+      return;
+    }
     final kind = switch (msg) {
       'error_no_match' => SpeechInputError.notHeard,
       'error_speech_timeout' => SpeechInputError.timeout,
-      'error_permission' || 'error_insufficient_permissions' =>
-        error.permanent
-            ? SpeechInputError.permanentlyDenied
-            : SpeechInputError.denied,
       'error_language_not_supported' ||
       'error_language_unavailable' => SpeechInputError.unsupportedLanguage,
       'error_network' ||
@@ -151,13 +195,56 @@ class PlatformSpeechInput implements SpeechInput {
         kind == SpeechInputError.permanentlyDenied ||
         kind == SpeechInputError.engineUnavailable) {
       _ready = false;
+      _invalidateRecognizer();
+    } else if (kind == SpeechInputError.unsupportedLanguage) {
+      _invalidateRecognizer(); // the language list was wrong: ask again
     }
     _lastError = kind;
     _finish(error: kind);
   }
 
+  /// ERROR_INSUFFICIENT_PERMISSIONS while listening. It can mean this app's
+  /// microphone permission was taken away, or that the phone's speech service
+  /// itself (for example the Google app) has no microphone permission; the
+  /// app's own settings page only helps in the first case.
+  ///
+  /// * App still has the permission: the speech service is the problem, so
+  ///   the recogniser is reported unavailable (no "open settings").
+  /// * App lost it and Android would no longer ask: permanently denied.
+  /// * Otherwise (or unknown): denied, and Android may ask again.
+  Future<void> _reportPermissionError(int token) async {
+    _classifying = true;
+    _lastError = SpeechInputError.denied;
+    var kind = SpeechInputError.denied;
+    try {
+      final permitted = await hasPermission();
+      if (permitted) {
+        kind = SpeechInputError.engineUnavailable;
+      } else if (await _micRationale() == false) {
+        kind = SpeechInputError.permanentlyDenied;
+      }
+    } catch (_) {
+      kind = SpeechInputError.denied; // unknown: never guess "permanent"
+    } finally {
+      _classifying = false;
+    }
+    debugPrint('Panda[trace]: stt.permissionError -> ${kind.name}');
+    if (token != _listenToken) return; // a newer listen owns the callbacks
+    _ready = false;
+    _invalidateRecognizer();
+    _lastError = kind;
+    _finish(error: kind);
+  }
+
+  /// Sets the recogniser up. Concurrent callers (the warm-up when the panel
+  /// opens and a press) share one set-up, so the plugin is never initialised
+  /// twice at once. Never opens the microphone.
   @override
-  Future<SpeechAvailability> prepare() async {
+  Future<SpeechAvailability> prepare() =>
+      _preparing ??= _prepare().whenComplete(() => _preparing = null);
+
+  Future<SpeechAvailability> _prepare() async {
+    if (!_ready) _invalidateRecognizer(); // a new set-up: old answers expire
     try {
       _ready = await _stt.initialize(onStatus: _status, onError: _error);
     } catch (error) {
@@ -170,8 +257,29 @@ class PlatformSpeechInput implements SpeechInput {
     }
     final permitted = await _stt.hasPermission.catchError((_) => false);
     debugPrint('Panda[trace]: stt.prepare ready=false permitted=$permitted');
-    if (!permitted) return SpeechAvailability.denied;
+    if (!permitted) {
+      // initialize() has just asked and been refused. If Android would no
+      // longer show its prompt ("Don't ask again", or refused twice on
+      // Android 11+), only the phone's settings can grant it now.
+      final rationale = await _micRationale();
+      debugPrint('Panda[trace]: stt.prepare rationale=$rationale');
+      return rationale == false
+          ? SpeechAvailability.permanentlyDenied
+          : SpeechAvailability.denied;
+    }
     return SpeechAvailability.unavailable;
+  }
+
+  /// Android's "should show permission rationale" for the microphone, right
+  /// after a refusal: false means the system prompt will not appear again.
+  /// Null when unknown (not Android, or the channel failed).
+  static Future<bool?> _micRationale() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+    try {
+      return await _channel.invokeMethod<bool>('micPermissionRationale');
+    } on Object {
+      return null;
+    }
   }
 
   @override
@@ -204,13 +312,44 @@ class PlatformSpeechInput implements SpeechInput {
     }
   }
 
+  /// Starts (or joins) the lookup of the recogniser's languages. A real,
+  /// non-empty answer is kept for this recogniser set-up; an empty answer,
+  /// an error or no answer is never kept.
+  Future<List<LocaleName>> _queryLocales() {
+    final pending = _localesQuery;
+    if (pending != null) return pending;
+    final generation = _recognizerGeneration;
+    late final Future<List<LocaleName>> query;
+    query = Future<List<LocaleName>>(() => _stt.locales())
+        .then((list) {
+          if (list.isNotEmpty && generation == _recognizerGeneration) {
+            _knownLocales = list;
+          }
+          return list;
+        })
+        .catchError((_) => <LocaleName>[])
+        .whenComplete(() {
+          if (identical(_localesQuery, query)) _localesQuery = null;
+        });
+    return _localesQuery = query;
+  }
+
   @override
   Future<String?> localeFor(String languageCode) async {
-    final locales = await _stt
-        .locales()
-        .timeout(const Duration(seconds: 2), onTimeout: () => <LocaleName>[])
-        .catchError((_) => <LocaleName>[]);
+    var locales = _knownLocales;
+    final cached = locales != null;
+    if (locales == null) {
+      final wait = _localeFellBack ? localeRetryTimeout : localeLookupTimeout;
+      locales = await _queryLocales().timeout(
+        wait,
+        onTimeout: () => <LocaleName>[],
+      );
+    }
+    debugPrint(
+      'Panda[trace]: stt.localeFor($languageCode) cached=$cached',
+    );
     if (locales.isEmpty) {
+      _localeFellBack = true;
       // Some Android devices return an empty locale list until the service
       // warms up; pass the primary regional locale and let the engine confirm.
       final fallback = _ttsLocales[languageCode]?.firstOrNull?.replaceAll(
@@ -258,6 +397,8 @@ class PlatformSpeechInput implements SpeechInput {
     if (_stt.isListening) {
       await _stt.cancel().catchError((_) {});
     }
+    _listenToken++;
+    _classifying = false;
     _onFinal = onFinal;
     _onError = onError;
     _lastWords = '';
@@ -301,6 +442,8 @@ class PlatformSpeechInput implements SpeechInput {
 
   @override
   Future<void> cancel() async {
+    _listenToken++;
+    _classifying = false;
     _onFinal = null;
     _onError = null;
     _lastError = null;
