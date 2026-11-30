@@ -77,7 +77,7 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get welcomeFooter =>
-      'ખાનગી • જાહેરાત-મુક્ત • 100% માતા-પિતા નિયંત્રિત';
+      'ખાનગી • BALKAVACH ની પોતાની જાહેરાતો નહીં • 100% માતા-પિતા નિયંત્રિત';
 
   @override
   String get consentEyebrow => 'BALKAVACH ઇકોસિસ્ટમ';
@@ -97,11 +97,11 @@ class AppLocalizationsGu extends AppLocalizations {
       'બાળકના દરેક મિશન સબમિશન અને સ્ટાર ઇનામ માટે તમારી સ્પષ્ટ મંજૂરી જરૂરી છે.';
 
   @override
-  String get consentAdsTitle => 'કોઈ જાહેરાત નહીં';
+  String get consentAdsTitle => 'જાહેરાતો અને YouTube વિશે';
 
   @override
   String get consentAdsBody =>
-      '100% જાહેરાત-મુક્ત. કોઈ વ્યાપારી ટ્રેકર, માર્કેટિંગ પ્રોફાઇલિંગ કે થર્ડ-પાર્ટી રીટાર્ગેટિંગ નહીં.';
+      'BALKAVACH પોતાની જાહેરાતો કે થર્ડ-પાર્ટી જાહેરાત સેવાઓ ઉમેરતું નથી. શૈક્ષણિક વિડિયો YouTube ના એમ્બેડેડ પ્લેયરમાં ચાલે છે, જેમાં જાહેરાતો દેખાઈ શકે છે, અને YouTube અને Google તેમની પોતાની શરતો અને નીતિઓ મુજબ ડેટા પ્રોસેસ કરી શકે છે. BALKAVACH તમારા પરિવારના ડેટાને કેવી રીતે સંભાળે છે તે અમારી ગોપનીયતા નીતિમાં સમજાવેલું છે.';
 
   @override
   String get consentPrivateTitle => 'ખાનગી પારિવારિક જગ્યા';
@@ -1979,7 +1979,8 @@ class AppLocalizationsGu extends AppLocalizations {
       'સૂચનાઓમાં તમારા બાળકનું નામ કે મિશનની વિગતો ક્યારેય દેખાતી નથી.';
 
   @override
-  String get safetyPointNoAds => 'BALKAVACH કોઈ જાહેરાત બતાવતું નથી.';
+  String get safetyPointNoAds =>
+      'BALKAVACH પોતાની કોઈ જાહેરાત ઉમેરતું નથી; YouTube વિડિયોમાં YouTube ની જાહેરાતો દેખાઈ શકે છે.';
 
   @override
   String get childSignOutDevices => 'બધા ઉપકરણો પર સાઇન આઉટ કરો';
@@ -3796,7 +3797,7 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get settingsDeleteConfirmBody =>
-      'આ તમારા પરિવારને કાયમ માટે સાઇન આઉટ કરશે અને વ્યક્તિગત વિગતો તથા બાળકની પ્રોફાઇલ અનામી કરશે. સ્ટાર લેજર અને ઓડિટ ઇતિહાસ અનામી સ્વરૂપમાં જાળવવામાં આવશે.';
+      'આ તમારું વાલી એકાઉન્ટ કાયમ માટે ડિલીટ કરશે અને તમને દરેક ડિવાઇસ પરથી સાઇન આઉટ કરશે. જો તમારા પરિવારમાં બીજા કોઈ વાલી ન હોય, તો તમારો પરિવાર, બાળકોની પ્રોફાઇલ, મિશન, ઇનામ અને કાર્ય-પુરાવાના ફોટા પણ ડિલીટ થશે. જો બીજા વાલી હોય, તો પરિવાર તેમની પાસે રહેશે. આ પાછું ફેરવી શકાતું નથી.';
 
   @override
   String get settingsDeletePasswordLabel =>
@@ -3804,6 +3805,25 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get settingsDeleteAction => 'કાયમ માટે ડિલીટ કરો';
+
+  @override
+  String get settingsDeleteDone =>
+      'તમારું એકાઉન્ટ કાયમ માટે ડિલીટ થઈ ગયું છે અને તમને સાઇન આઉટ કરવામાં આવ્યા છે.';
+
+  @override
+  String get settingsDeleteDoneCleanupPending =>
+      'તમારું એકાઉન્ટ ડિલીટ થઈ ગયું છે અને તમને સાઇન આઉટ કરવામાં આવ્યા છે. કેટલાક સાચવેલા ફોટા હજી દૂર થઈ રહ્યા છે; આ આપમેળે પૂરું થશે.';
+
+  @override
+  String get settingsDeleteUnconfirmed =>
+      'કનેક્શન તૂટી જવાથી અમે પુષ્ટિ કરી શક્યા નથી કે તમારું એકાઉન્ટ ડિલીટ થયું કે નહીં. તમારું કનેક્શન તપાસો, પછી સ્થિતિ તપાસો પર ટૅપ કરો. ખબર ન પડે ત્યાં સુધી વિનંતી ફરી ન મોકલો.';
+
+  @override
+  String get settingsDeleteCheckStatus => 'સ્થિતિ તપાસો';
+
+  @override
+  String get settingsDeleteStillActive =>
+      'તમારું એકાઉન્ટ હજી સક્રિય છે. કંઈ ડિલીટ થયું નથી.';
 
   @override
   String get interestsTitle => 'વિડિયો રુચિઓ';

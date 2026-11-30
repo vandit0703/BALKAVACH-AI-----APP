@@ -235,6 +235,16 @@ class SessionController extends AsyncNotifier<Session?> {
     state = const AsyncData(null);
   }
 
+  /// The account was deleted on the server, which already revoked every
+  /// session. Drops the local credentials and session without calling
+  /// `/auth/logout` (it could only answer 401) and without the "session ended"
+  /// notice, which would wrongly suggest the account still exists.
+  Future<void> signOutAfterAccountDeletion() async {
+    await ref.read(signOutHooksProvider).runAll();
+    await _dropLocalSession();
+    ref.read(sessionEndedProvider.notifier).clear();
+  }
+
   Future<void> _adopt(Session session) async {
     if (session.user.role == UserRole.admin ||
         session.user.role == UserRole.staff) {
