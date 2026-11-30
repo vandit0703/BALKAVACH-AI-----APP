@@ -1986,7 +1986,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get safetyPointNoAds =>
-      'BALKAVACH अपने कोई विज्ञापन नहीं जोड़ता; YouTube वीडियो में YouTube के विज्ञापन दिख सकते हैं।';
+      'BALKAVACH अपनी ओर से विज्ञापन नहीं जोड़ता; YouTube वीडियो में YouTube के विज्ञापन दिख सकते हैं।';
 
   @override
   String get childSignOutDevices => 'सभी उपकरणों पर साइन आउट करें';

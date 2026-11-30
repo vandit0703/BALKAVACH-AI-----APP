@@ -791,7 +791,10 @@ def _deletion_report(session_factory, limit: int) -> int:
 
 def _deletion_requeue(session_factory, job_id: uuid.UUID) -> int:
 	"""Operator recovery for one terminal job; run only after fixing the cause."""
-	from app.services.account_deletion_service import JobNotRequeueableError, requeue_failed_job
+	from app.services.account_deletion_service import (
+		JobNotRequeueableError,
+		requeue_failed_job,
+	)
 
 	try:
 		with session_factory() as session:

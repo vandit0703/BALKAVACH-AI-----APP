@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -50,7 +50,7 @@ class FakeStore:
 
 
 def _now() -> datetime:
-	return datetime.now(timezone.utc).replace(tzinfo=None)
+	return datetime.now(UTC).replace(tzinfo=None)
 
 
 def _job(api, keys: list[str], *, status: str = "pending_storage", attempts: int = 0, age_seconds: int = 0) -> UUID:
@@ -92,7 +92,7 @@ def _factory(api):
 
 def test_retry_delay_schedule_is_bounded_and_first_retry_is_immediate():
 	cfg = SimpleNamespace(deletion_retry_base_delay_seconds=300, deletion_retry_max_delay_seconds=21_600)
-	assert [svc.retry_delay_seconds(n, cfg) for n in range(0, 11)] == [
+	assert [svc.retry_delay_seconds(n, cfg) for n in range(11)] == [
 		0,
 		0,
 		300,
