@@ -229,7 +229,7 @@ abstract class AppLocalizations {
   /// No description provided for @welcomeFooter.
   ///
   /// In en, this message translates to:
-  /// **'Private • Ad-Free • 100% Parent Controlled'**
+  /// **'Private • No BALKAVACH Ads • 100% Parent Controlled'**
   String get welcomeFooter;
 
   /// No description provided for @consentEyebrow.
@@ -265,13 +265,13 @@ abstract class AppLocalizations {
   /// No description provided for @consentAdsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Zero Advertisements'**
+  /// **'About Ads & YouTube'**
   String get consentAdsTitle;
 
   /// No description provided for @consentAdsBody.
   ///
   /// In en, this message translates to:
-  /// **'100% ad-free environment. No commercial trackers, marketing profiling, or third-party retargeting.'**
+  /// **'BALKAVACH does not add its own ads or third-party advertising services. Educational videos play in YouTube\'s embedded player, which may show ads, and YouTube and Google may process data under their own terms and policies. Our Privacy Policy explains how BALKAVACH handles your family\'s data.'**
   String get consentAdsBody;
 
   /// No description provided for @consentPrivateTitle.
@@ -3187,13 +3187,13 @@ abstract class AppLocalizations {
   /// No description provided for @rewardsShareText.
   ///
   /// In en, this message translates to:
-  /// **'🌟 *{name} is thriving on BALKAVACH!*\n\n━━━━━━━━━━━━━━━━━━━━━\n⭐  *Star Balance:*  {stars} stars\n🔥  *Current Streak:*  {streak} days in a row!\n🏆  *Badges Earned:*  {badges} achievements unlocked\n━━━━━━━━━━━━━━━━━━━━━\n\n{name} is learning, growing and earning rewards on BALKAVACH — the safe, ad-free kids learning app! 📚✨'**
+  /// **'🌟 *{name} is thriving on BALKAVACH!*\n\n━━━━━━━━━━━━━━━━━━━━━\n⭐  *Star Balance:*  {stars} stars\n🔥  *Current Streak:*  {streak} days in a row!\n🏆  *Badges Earned:*  {badges} achievements unlocked\n━━━━━━━━━━━━━━━━━━━━━\n\n{name} is learning, growing and earning rewards on BALKAVACH! 📚✨'**
   String rewardsShareText(String name, int stars, int streak, int badges);
 
   /// No description provided for @rewardsShareBadgeText.
   ///
   /// In en, this message translates to:
-  /// **'🏆 *Achievement Unlocked on BALKAVACH!*\n\n🎖️  *\"{badge}\"*\n\nI earned this badge on BALKAVACH — the safe, ad-free kids learning app! 📚⭐'**
+  /// **'🏆 *Achievement Unlocked on BALKAVACH!*\n\n🎖️  *\"{badge}\"*\n\nI earned this badge on BALKAVACH! 📚⭐'**
   String rewardsShareBadgeText(String badge);
 
   /// No description provided for @reportsShare.
@@ -3301,7 +3301,7 @@ abstract class AppLocalizations {
   /// No description provided for @safetyPointNoAds.
   ///
   /// In en, this message translates to:
-  /// **'BALKAVACH shows no ads.'**
+  /// **'BALKAVACH adds no ads of its own; YouTube videos may show YouTube\'s ads.'**
   String get safetyPointNoAds;
 
   /// No description provided for @childSignOutDevices.
@@ -6361,7 +6361,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsDeleteConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'This permanently signs out your family and anonymizes personal details and child profiles. Financial/star ledgers and audit history are retained in anonymized form.'**
+  /// **'This permanently deletes your parent account and signs you out on every device. If no other parent is in your family, your family, child profiles, missions, rewards and task-proof photos are deleted too. If another parent remains, the family stays with them. This cannot be undone.'**
   String get settingsDeleteConfirmBody;
 
   /// No description provided for @settingsDeletePasswordLabel.
@@ -6375,6 +6375,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete permanently'**
   String get settingsDeleteAction;
+
+  /// No description provided for @settingsDeleteDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account has been permanently deleted and you have been signed out.'**
+  String get settingsDeleteDone;
+
+  /// No description provided for @settingsDeleteDoneCleanupPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account has been deleted and you have been signed out. A few stored photos are still being removed; this finishes automatically.'**
+  String get settingsDeleteDoneCleanupPending;
+
+  /// No description provided for @settingsDeleteUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t confirm whether your account was deleted because the connection was lost. Check your connection, then tap Check status. Don\'t send the request again until you know.'**
+  String get settingsDeleteUnconfirmed;
+
+  /// No description provided for @settingsDeleteCheckStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Check status'**
+  String get settingsDeleteCheckStatus;
+
+  /// No description provided for @settingsDeleteStillActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is still active. Nothing was deleted.'**
+  String get settingsDeleteStillActive;
 
   /// No description provided for @interestsTitle.
   ///

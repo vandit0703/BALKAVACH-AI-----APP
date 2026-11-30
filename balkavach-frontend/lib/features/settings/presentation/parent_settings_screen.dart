@@ -758,8 +758,9 @@ class _SafetyCard extends ConsumerWidget {
       l10n.safetyPointChildMode,
       l10n.safetyPointApprovals,
       // Not shown: safetyPointNotifications ("never show your child's name")
-      // is false (task submissions name the child), and safetyPointNoAds is
-      // false (the YouTube player can show YouTube's ads).
+      // is false (task submissions name the child). safetyPointNoAds now says
+      // YouTube may show its own ads, but stays hidden until legal review of
+      // the ad disclosures (docs/release/legal-review-register.md).
     ];
     return AppCard(
       key: const Key('settings.safety'),
@@ -821,73 +822,149 @@ class _SafetyCard extends ConsumerWidget {
   }
 }
 
+/// Account deletion. Three confirmed outcomes are kept apart:
+/// * not deleted (wrong password, rate limit, server error): the account is
+///   still active, the dialog stays open with the reason;
+/// * deleted ([AccountDeletionOutcome.completed]) or deleted with photo
+///   cleanup still queued ([AccountDeletionOutcome.cleanupPending]): every
+///   session is already revoked, so local credentials are dropped, the app
+///   returns to the signed-out state and a truthful message is shown.
+/// A lost connection leaves the outcome unknown: the request is never re-sent
+/// automatically; "Check status" asks the server (read-only) whether this
+/// session still works.
 Future<void> _confirmDeleteAccount(BuildContext context, WidgetRef ref) async {
   final l10n = AppLocalizations.of(context);
+  // Captured before any await: after sign-out this screen is torn down, while
+  // the app-level messenger and these objects stay valid.
+  final messenger = ScaffoldMessenger.of(context);
+  final repository = ref.read(authRepositoryProvider);
+  final sessionController = ref.read(sessionControllerProvider.notifier);
+  final accessToken = ref.read(sessionControllerProvider).value?.accessToken;
   final controller = TextEditingController();
   String? error;
+  String? notice;
   var submitting = false;
+  var unknown = false;
+
+  Future<void> finishDeleted(
+    NavigatorState navigator,
+    AccountDeletionOutcome? outcome,
+  ) async {
+    if (navigator.mounted) navigator.pop();
+    await sessionController.signOutAfterAccountDeletion();
+    messenger.showSnackBar(
+      SnackBar(
+        key: const Key('settings.deleteDone'),
+        duration: const Duration(seconds: 8),
+        content: Text(
+          outcome == AccountDeletionOutcome.cleanupPending
+              ? l10n.settingsDeleteDoneCleanupPending
+              : l10n.settingsDeleteDone,
+        ),
+      ),
+    );
+  }
+
   await showDialog<void>(
     context: context,
+    barrierDismissible: false,
     builder: (dialogContext) => StatefulBuilder(
-      builder: (dialogContext, setDialogState) => AlertDialog(
-        title: Text(l10n.settingsDeleteConfirmTitle),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.sm,
-          children: [
-            Text(l10n.settingsDeleteConfirmBody),
-            TextField(
-              key: const Key('settings.deletePassword'),
-              controller: controller,
-              obscureText: true,
-              decoration: InputDecoration(
-                labelText: l10n.settingsDeletePasswordLabel,
-                errorText: error,
+      builder: (dialogContext, setDialogState) {
+        Future<void> delete() async {
+          final navigator = Navigator.of(dialogContext);
+          setDialogState(() {
+            submitting = true;
+            error = null;
+            notice = null;
+          });
+          try {
+            final outcome = await repository.deleteAccount(controller.text);
+            await finishDeleted(navigator, outcome);
+          } on NetworkException {
+            setDialogState(() => (submitting, unknown) = (false, true));
+          } on RequestTimeoutException {
+            setDialogState(() => (submitting, unknown) = (false, true));
+          } on ApiException catch (e) {
+            // The server answered and refused: nothing was deleted.
+            setDialogState(() => (submitting, error) = (false, e.message));
+          }
+        }
+
+        Future<void> checkStatus() async {
+          final navigator = Navigator.of(dialogContext);
+          setDialogState(() => submitting = true);
+          final revoked = accessToken == null
+              ? null
+              : await repository.sessionRevoked(accessToken: accessToken);
+          if (revoked == true) {
+            // Deleted; whether photo cleanup finished is not known here.
+            await finishDeleted(navigator, null);
+            return;
+          }
+          setDialogState(() {
+            submitting = false;
+            if (revoked == false) {
+              unknown = false;
+              notice = l10n.settingsDeleteStillActive;
+            }
+          });
+        }
+
+        return AlertDialog(
+          title: Text(l10n.settingsDeleteConfirmTitle),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.sm,
+            children: [
+              Text(l10n.settingsDeleteConfirmBody),
+              if (unknown)
+                Text(
+                  l10n.settingsDeleteUnconfirmed,
+                  key: const Key('settings.deleteUnconfirmed'),
+                  style: TextStyle(
+                    color: Theme.of(dialogContext).colorScheme.error,
+                  ),
+                ),
+              if (notice != null)
+                Text(notice!, key: const Key('settings.deleteNotice')),
+              TextField(
+                key: const Key('settings.deletePassword'),
+                controller: controller,
+                obscureText: true,
+                enabled: !unknown && !submitting,
+                decoration: InputDecoration(
+                  labelText: l10n.settingsDeletePasswordLabel,
+                  errorText: error,
+                ),
               ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting
+                  ? null
+                  : () => Navigator.of(dialogContext).pop(),
+              child: Text(l10n.cancel),
             ),
+            if (unknown)
+              FilledButton(
+                key: const Key('settings.deleteCheckStatus'),
+                onPressed: submitting ? null : checkStatus,
+                child: Text(l10n.settingsDeleteCheckStatus),
+              )
+            else
+              FilledButton(
+                key: const Key('settings.deleteConfirm'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(dialogContext).colorScheme.error,
+                ),
+                onPressed: submitting ? null : delete,
+                child: Text(l10n.settingsDeleteAction),
+              ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: submitting
-                ? null
-                : () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            key: const Key('settings.deleteConfirm'),
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(dialogContext).colorScheme.error,
-            ),
-            onPressed: submitting
-                ? null
-                : () async {
-                    setDialogState(() {
-                      submitting = true;
-                      error = null;
-                    });
-                    try {
-                      await ref
-                          .read(authRepositoryProvider)
-                          .deleteAccount(controller.text);
-                      if (dialogContext.mounted) {
-                        Navigator.of(dialogContext).pop();
-                      }
-                      await ref
-                          .read(sessionControllerProvider.notifier)
-                          .signOut();
-                    } on Object catch (e) {
-                      setDialogState(() {
-                        submitting = false;
-                        error = e is ApiException ? e.message : e.toString();
-                      });
-                    }
-                  },
-            child: Text(l10n.settingsDeleteAction),
-          ),
-        ],
-      ),
+        );
+      },
     ),
   );
   controller.dispose();

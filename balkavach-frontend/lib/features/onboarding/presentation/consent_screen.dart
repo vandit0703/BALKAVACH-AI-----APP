@@ -47,7 +47,9 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
         l10n.consentApprovalBody,
       ),
       (
-        Icons.block_rounded,
+        // Neutral icon: the card discloses that YouTube may show ads, so a
+        // "blocked" symbol would contradict it.
+        Icons.smart_display_outlined,
         colors.secondaryContainer,
         colors.onSecondaryContainer,
         l10n.consentAdsTitle,

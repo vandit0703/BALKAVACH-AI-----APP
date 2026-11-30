@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any
 from uuid import UUID, uuid4
 
+from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -353,40 +354,147 @@ def _record_receipt(session: Session, actor_id: UUID, action: str, entity_type: 
 		logger.warning("Could not write audit receipt with actor_user_id=%s", actor_id)
 
 
-def purge_job_storage(session: Session, job_id: UUID) -> dict[str, Any]:
+# Job status lifecycle (account_deletion_jobs.status, VARCHAR(32), no CHECK constraint):
+#   pending_storage        created in the deletion transaction; storage not attempted yet
+#   storage_retry_pending  at least one attempt failed with a retryable error; retried with backoff
+#   storage_failed         TERMINAL: attempts exhausted or a non-retryable error; needs an operator
+#   completed              every storage key deleted; receipt written
+# Retries only ever delete storage objects listed in the job. They never touch account rows,
+# so a retry can never restore deleted account data.
+STATUS_PENDING = "pending_storage"
+STATUS_RETRY_PENDING = "storage_retry_pending"
+STATUS_FAILED = "storage_failed"
+STATUS_COMPLETED = "completed"
+RETRYABLE_STATUSES = (STATUS_PENDING, STATUS_RETRY_PENDING)
+
+# S3 error codes that will not fix themselves between retries (credentials, permissions, bucket).
+_NON_RETRYABLE_S3_CODES = frozenset(
+	{
+		"AccessDenied",
+		"AllAccessDisabled",
+		"AccountProblem",
+		"InvalidAccessKeyId",
+		"InvalidBucketName",
+		"NoSuchBucket",
+		"SignatureDoesNotMatch",
+	}
+)
+_ALREADY_GONE_S3_CODES = frozenset({"NoSuchKey", "404", "NotFound"})
+
+
+def _s3_error_code(error: BaseException) -> str | None:
+	response = getattr(error, "response", None)
+	if isinstance(response, dict):
+		code = (response.get("Error") or {}).get("Code")
+		return str(code) if code is not None else None
+	return None
+
+
+def classify_storage_error(error: BaseException) -> str:
+	"""``"gone"`` (object already absent: counts as deleted), ``"fatal"`` (retrying cannot help) or ``"retry"``."""
+	code = _s3_error_code(error)
+	if code in _ALREADY_GONE_S3_CODES:
+		return "gone"
+	if code in _NON_RETRYABLE_S3_CODES or isinstance(error, ValueError):
+		return "fatal"
+	return "retry"
+
+
+def retry_delay_seconds(attempts: int, settings_obj: Any | None = None) -> int:
+	"""Backoff before the next attempt after ``attempts`` failed ones.
+
+	0 or 1 failed attempt → due immediately (the first failure is normally the in-request
+	attempt, so the next scheduled run retries at once). After that: base * 2**(attempts-2),
+	capped at the configured maximum.
+	"""
+	if settings_obj is None:
+		from app.core.config import settings as settings_obj
+	if attempts <= 1:
+		return 0
+	base = int(settings_obj.deletion_retry_base_delay_seconds)
+	cap = int(settings_obj.deletion_retry_max_delay_seconds)
+	return min(base * (2 ** min(attempts - 2, 30)), cap)
+
+
+def _max_attempts() -> int:
+	from app.core.config import settings
+
+	return int(settings.deletion_retry_max_attempts)
+
+
+def _error_summary(errors: list[tuple[str, BaseException]]) -> str:
+	"""Privacy-safe error text for ``last_error``: error types/codes and counts, never keys or messages."""
+	parts: dict[str, int] = {}
+	for _, error in errors:
+		label = type(error).__name__
+		code = _s3_error_code(error)
+		if code:
+			label = f"{label}:{code}"
+		parts[label] = parts.get(label, 0) + 1
+	return ", ".join(f"{label} x{count}" for label, count in sorted(parts.items()))[:500]
+
+
+def purge_job_storage(session: Session, job_id: UUID, *, skip_locked: bool = False) -> dict[str, Any]:
 	"""Execute or resume storage object deletion for a durable AccountDeletionJob.
 
-	Never marks the job completed while any storage key remains undeleted.
+	Never marks the job completed while any storage key remains undeleted. Every key is attempted
+	on each run (one bad key does not block the others). A retryable failure leaves the job in
+	``storage_retry_pending``; a non-retryable failure, or reaching the attempt limit, moves it to
+	the terminal ``storage_failed`` state. Raises ``StorageDeletionError`` whenever keys remain.
+	With ``skip_locked`` a job locked by another worker is skipped (returns ``{"status": "locked"}``).
 	"""
 	Job = get_model("AccountDeletionJob")
-	job = session.query(Job).filter(Job.id == job_id).with_for_update().one_or_none()
+	query = session.query(Job).filter(Job.id == job_id)
+	query = query.with_for_update(skip_locked=True) if skip_locked else query.with_for_update()
+	job = query.one_or_none()
 	if job is None:
-		return {"status": "missing"}
-	if job.status == "completed":
-		return dict(job.summary or {})
+		session.rollback()
+		return {"status": "locked" if skip_locked else "missing"}
+	if job.status == STATUS_COMPLETED:
+		summary = dict(job.summary or {})
+		session.rollback()
+		return summary
+	if job.status == STATUS_FAILED:
+		# Terminal: only an operator requeue (requeue_failed_job) makes it eligible again.
+		session.rollback()
+		raise StorageDeletionError("Deletion job is in terminal failure; operator action required")
 
 	pending = list(job.pending_storage_keys or [])
 	deleted = list(job.deleted_storage_keys or [])
 	remaining: list[str] = []
-	errors: list[str] = []
+	errors: list[tuple[str, BaseException]] = []
+	fatal = False
 
 	if pending:
 		try:
 			provider = get_storage_provider()
 		except Exception as error:
 			job.attempts = int(job.attempts or 0) + 1
-			job.last_error = str(error)[:500]
-			job.status = "storage_retry_pending"
+			job.last_error = f"provider_unavailable: {type(error).__name__}"
+			job.status = STATUS_FAILED if job.attempts >= _max_attempts() else STATUS_RETRY_PENDING
 			job.updated_at = _now()
 			session.commit()
+			logger.warning(
+				"account_deletion.job_retry job_id=%s status=%s attempts=%d reason=provider_unavailable",
+				job.id,
+				job.status,
+				job.attempts,
+			)
 			raise StorageDeletionError("Storage provider unavailable") from error
 
 		for idx, key in enumerate(pending):
 			try:
 				provider.delete(key)
 				deleted.append(key)
-			except Exception as error:
-				errors.append(f"{key}: {error}")
+			except Exception as error:  # noqa: BLE001 - classified below, never swallowed
+				kind = classify_storage_error(error)
+				if kind == "gone":
+					deleted.append(key)
+					continue
+				# Stop at the first real failure: the store is likely degraded, and the
+				# remaining keys stay queued in their original order for the next attempt.
+				fatal = kind == "fatal"
+				errors.append((key, error))
 				remaining.extend(pending[idx:])
 				break
 
@@ -396,15 +504,27 @@ def purge_job_storage(session: Session, job_id: UUID) -> dict[str, Any]:
 	if remaining:
 		job.pending_storage_keys = remaining
 		job.deleted_storage_keys = deleted
-		job.last_error = "; ".join(errors)[:500]
-		job.status = "storage_retry_pending"
+		job.last_error = _error_summary(errors)
+		terminal = fatal or job.attempts >= _max_attempts()
+		job.status = STATUS_FAILED if terminal else STATUS_RETRY_PENDING
 		session.commit()
+		log = logger.error if terminal else logger.warning
+		log(
+			"account_deletion.%s job_id=%s attempts=%d max_attempts=%d remaining=%d deleted=%d errors=%s",
+			"job_terminal_failure" if terminal else "job_retry",
+			job.id,
+			job.attempts,
+			_max_attempts(),
+			len(remaining),
+			len(deleted),
+			job.last_error,
+		)
 		raise StorageDeletionError(f"Failed to delete {len(remaining)} storage object(s)")
 
 	job.pending_storage_keys = []
 	job.deleted_storage_keys = deleted
 	job.last_error = None
-	job.status = "completed"
+	job.status = STATUS_COMPLETED
 	job.completed_at = _now()
 	summary = dict(job.summary or {})
 	summary["photos_deleted"] = len(deleted)
@@ -414,31 +534,163 @@ def purge_job_storage(session: Session, job_id: UUID) -> dict[str, Any]:
 	entity_type = "user" if job.target_type == "parent_account" else "child_profile"
 	_record_receipt(session, job.requested_by_user_id, action, entity_type, job.target_id, summary)
 	session.commit()
+	logger.info(
+		"account_deletion.job_completed job_id=%s attempts=%d photos_deleted=%d",
+		job.id,
+		job.attempts,
+		len(deleted),
+	)
 	return summary
 
 
+def _due(job: Any, now: datetime) -> bool:
+	delay = retry_delay_seconds(int(job.attempts or 0))
+	if delay <= 0 or job.updated_at is None:
+		return True
+	return (now - job.updated_at).total_seconds() >= delay
+
+
 def process_pending_deletion_jobs(session: Session, limit: int = 50) -> dict[str, int]:
-	"""Retry any interrupted or storage-failed deletion jobs."""
+	"""Retry interrupted or storage-failed deletion jobs that are due, one job at a time.
+
+	A failure in one job (storage or unexpected) is recorded and the batch continues. Counts:
+	``processed`` attempted this run; ``completed``; ``retry_pending`` failed but will retry;
+	``terminal`` moved to ``storage_failed`` this run; ``errors`` unexpected exceptions (job left
+	unchanged); ``not_due`` waiting for backoff; ``locked`` held by another worker; and the totals
+	``pending_total`` / ``terminal_total`` after the run.
+	"""
+	result = {
+		"processed": 0,
+		"completed": 0,
+		"retry_pending": 0,
+		"terminal": 0,
+		"errors": 0,
+		"not_due": 0,
+		"locked": 0,
+		"pending_total": 0,
+		"terminal_total": 0,
+		"failed": 0,
+	}
 	if not has_model("AccountDeletionJob"):
-		return {"processed": 0, "completed": 0, "failed": 0}
+		return result
 	Job = get_model("AccountDeletionJob")
-	job_ids = [
-		row[0]
-		for row in session.query(Job.id)
-		.filter(Job.status.in_(("pending_storage", "storage_retry_pending")))
+	now = _now()
+	candidates = (
+		session.query(Job.id, Job.attempts, Job.updated_at)
+		.filter(Job.status.in_(RETRYABLE_STATUSES))
 		.order_by(Job.created_at.asc())
-		.limit(limit)
 		.all()
-	]
-	completed = 0
-	failed = 0
-	for jid in job_ids:
+	)
+	session.rollback()
+	due_ids = []
+	for row in candidates:
+		if _due(row, now):
+			due_ids.append(row.id)
+		else:
+			result["not_due"] += 1
+	result["not_due"] += max(len(due_ids) - limit, 0)
+	due_ids = due_ids[:limit]
+
+	for jid in due_ids:
 		try:
-			purge_job_storage(session, jid)
-			completed += 1
+			outcome = purge_job_storage(session, jid, skip_locked=True)
 		except StorageDeletionError:
-			failed += 1
-	return {"processed": len(job_ids), "completed": completed, "failed": failed}
+			result["processed"] += 1
+			status = session.query(Job.status).filter(Job.id == jid).scalar()
+			session.rollback()
+			result["terminal" if status == STATUS_FAILED else "retry_pending"] += 1
+			continue
+		except Exception as error:  # noqa: BLE001 - isolate one job's failure from the batch
+			session.rollback()
+			result["processed"] += 1
+			result["errors"] += 1
+			logger.error(
+				"account_deletion.job_error job_id=%s error_type=%s",
+				jid,
+				type(error).__name__,
+			)
+			continue
+		if outcome.get("status") == "locked":
+			result["locked"] += 1
+			continue
+		if outcome.get("status") == "missing":
+			continue
+		result["processed"] += 1
+		result["completed"] += 1
+
+	counts = dict(session.query(Job.status, func.count(Job.id)).group_by(Job.status).all())
+	session.rollback()
+	result["pending_total"] = sum(int(counts.get(s, 0)) for s in RETRYABLE_STATUSES)
+	result["terminal_total"] = int(counts.get(STATUS_FAILED, 0))
+	# Backward-compatible total of jobs whose attempt failed this run (the original contract).
+	result["failed"] = result["retry_pending"] + result["terminal"] + result["errors"]
+	return result
+
+
+def deletion_job_report(session: Session, limit: int = 20) -> dict[str, Any]:
+	"""Read-only: job counts by status and the oldest terminal/pending jobs (ids, attempts, error types)."""
+	if not has_model("AccountDeletionJob"):
+		return {"available": False, "counts": {}, "terminal": [], "pending": []}
+	Job = get_model("AccountDeletionJob")
+	counts = {str(s): int(c) for s, c in session.query(Job.status, func.count(Job.id)).group_by(Job.status).all()}
+
+	def rows(statuses: tuple[str, ...]) -> list[dict[str, Any]]:
+		found = (
+			session.query(Job.id, Job.status, Job.target_type, Job.attempts, Job.last_error, Job.created_at, Job.updated_at)
+			.filter(Job.status.in_(statuses))
+			.order_by(Job.created_at.asc())
+			.limit(limit)
+			.all()
+		)
+		return [
+			{
+				"job_id": str(r.id),
+				"status": r.status,
+				"target_type": r.target_type,
+				"attempts": int(r.attempts or 0),
+				"last_error": r.last_error,
+				"created_at": r.created_at.isoformat() if r.created_at else None,
+				"updated_at": r.updated_at.isoformat() if r.updated_at else None,
+			}
+			for r in found
+		]
+
+	report = {"available": True, "counts": counts, "terminal": rows((STATUS_FAILED,)), "pending": rows(RETRYABLE_STATUSES)}
+	session.rollback()
+	return report
+
+
+class JobNotRequeueableError(LookupError):
+	"""Raised when a requeue targets a job that is missing or not in terminal failure."""
+
+
+def requeue_failed_job(session: Session, job_id: UUID) -> dict[str, Any]:
+	"""Operator recovery: move a ``storage_failed`` job back to ``storage_retry_pending``.
+
+	Only the job row changes (attempts reset to 0 so it is due immediately and gets a fresh
+	attempt budget). Pending storage keys are kept as they are; nothing is marked deleted and no
+	account data is touched. Fix the underlying cause (credentials, bucket, permissions) first.
+	"""
+	Job = get_model("AccountDeletionJob")
+	job = session.query(Job).filter(Job.id == job_id).with_for_update().one_or_none()
+	if job is None or job.status != STATUS_FAILED:
+		session.rollback()
+		raise JobNotRequeueableError("Only a job in storage_failed can be requeued")
+	previous_attempts = int(job.attempts or 0)
+	job.status = STATUS_RETRY_PENDING
+	job.attempts = 0
+	job.updated_at = _now()
+	summary = dict(job.summary or {})
+	summary["requeued"] = int(summary.get("requeued", 0)) + 1
+	job.summary = summary
+	session.commit()
+	logger.warning(
+		"account_deletion.job_requeued job_id=%s previous_attempts=%d pending_keys=%d",
+		job.id,
+		previous_attempts,
+		len(job.pending_storage_keys or []),
+	)
+	return {"job_id": str(job.id), "status": job.status, "pending_keys": len(job.pending_storage_keys or [])}
 
 
 def delete_parent_account(session: Session, parent_id: UUID) -> dict[str, Any]:
@@ -635,12 +887,20 @@ def issue_deletion_code(session: Session, email: str) -> tuple[str, str] | None:
 
 	Returns None for unknown/inactive emails or during resend cooldown so callers
 	always return the same generic 202 response without leaking account existence.
+
+	The code is generated and hashed *before* the account lookup, on every path, so the
+	dominant cost of the request (the password hash) does not depend on whether the
+	account exists. The remaining difference (one row upsert + commit for a real account)
+	is small and documented in docs/release/four-issue-remediation-report.md.
 	"""
 	if not has_model("AuthOtpChallenge"):
 		return None
 	import secrets
 	from datetime import timedelta
 	from app.core.security import hash_password
+
+	otp = f"{secrets.randbelow(1_000_000):06d}"
+	otp_hash = hash_password(otp)
 
 	User = get_model("User")
 	Challenge = get_model("AuthOtpChallenge")
@@ -674,9 +934,8 @@ def issue_deletion_code(session: Session, email: str) -> tuple[str, str] | None:
 	if row is not None and (now - row.last_sent_at).total_seconds() < DELETE_OTP_RESEND_COOLDOWN_SECONDS:
 		return None
 
-	otp = f"{secrets.randbelow(1_000_000):06d}"
 	values = {
-		"otp_hash": hash_password(otp),
+		"otp_hash": otp_hash,
 		"expires_at": now + timedelta(minutes=DELETE_OTP_EXPIRY_MINUTES),
 		"attempts": 0,
 		"last_sent_at": now,

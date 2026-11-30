@@ -78,7 +78,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get welcomeFooter =>
-      'निजी • विज्ञापन-मुक्त • 100% माता-पिता नियंत्रित';
+      'निजी • BALKAVACH के अपने विज्ञापन नहीं • 100% माता-पिता नियंत्रित';
 
   @override
   String get consentEyebrow => 'BALKAVACH इकोसिस्टम';
@@ -98,11 +98,11 @@ class AppLocalizationsHi extends AppLocalizations {
       'बच्चे के हर मिशन सबमिशन और स्टार इनाम के लिए आपकी स्पष्ट मंज़ूरी चाहिए।';
 
   @override
-  String get consentAdsTitle => 'कोई विज्ञापन नहीं';
+  String get consentAdsTitle => 'विज्ञापन और YouTube के बारे में';
 
   @override
   String get consentAdsBody =>
-      '100% विज्ञापन-मुक्त। कोई व्यावसायिक ट्रैकर, मार्केटिंग प्रोफाइलिंग या थर्ड-पार्टी रीटार्गेटिंग नहीं।';
+      'BALKAVACH अपने विज्ञापन या थर्ड-पार्टी विज्ञापन सेवाएँ नहीं जोड़ता। शैक्षिक वीडियो YouTube के एम्बेडेड प्लेयर में चलते हैं, जिसमें विज्ञापन दिख सकते हैं, और YouTube और Google अपनी शर्तों और नीतियों के अनुसार डेटा प्रोसेस कर सकते हैं। BALKAVACH आपके परिवार के डेटा को कैसे संभालता है, यह हमारी गोपनीयता नीति में बताया गया है।';
 
   @override
   String get consentPrivateTitle => 'निजी पारिवारिक स्थान';
@@ -1985,7 +1985,8 @@ class AppLocalizationsHi extends AppLocalizations {
       'सूचनाओं में आपके बच्चे का नाम या मिशन का ब्योरा कभी नहीं दिखता।';
 
   @override
-  String get safetyPointNoAds => 'BALKAVACH कोई विज्ञापन नहीं दिखाता।';
+  String get safetyPointNoAds =>
+      'BALKAVACH अपने कोई विज्ञापन नहीं जोड़ता; YouTube वीडियो में YouTube के विज्ञापन दिख सकते हैं।';
 
   @override
   String get childSignOutDevices => 'सभी उपकरणों पर साइन आउट करें';
@@ -3811,7 +3812,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get settingsDeleteConfirmBody =>
-      'यह आपके परिवार को स्थायी रूप से साइन आउट कर देगा और व्यक्तिगत विवरण तथा बच्चों की प्रोफ़ाइल गुमनाम कर देगा। स्टार लेज़र और ऑडिट इतिहास गुमनाम रूप में सुरक्षित रहेंगे।';
+      'यह आपका अभिभावक खाता स्थायी रूप से हटा देगा और आपको हर डिवाइस से साइन आउट कर देगा। अगर आपके परिवार में कोई दूसरा अभिभावक नहीं है, तो आपका परिवार, बच्चों की प्रोफ़ाइल, मिशन, इनाम और कार्य-प्रमाण फ़ोटो भी हटा दिए जाएँगे। अगर कोई दूसरा अभिभावक है, तो परिवार उनके पास रहेगा। इसे वापस नहीं किया जा सकता।';
 
   @override
   String get settingsDeletePasswordLabel =>
@@ -3819,6 +3820,25 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get settingsDeleteAction => 'स्थायी रूप से हटाएँ';
+
+  @override
+  String get settingsDeleteDone =>
+      'आपका खाता स्थायी रूप से हटा दिया गया है और आपको साइन आउट कर दिया गया है।';
+
+  @override
+  String get settingsDeleteDoneCleanupPending =>
+      'आपका खाता हटा दिया गया है और आपको साइन आउट कर दिया गया है। कुछ सहेजी गई फ़ोटो अभी हटाई जा रही हैं; यह अपने आप पूरा हो जाएगा।';
+
+  @override
+  String get settingsDeleteUnconfirmed =>
+      'कनेक्शन टूट जाने के कारण हम पुष्टि नहीं कर पाए कि आपका खाता हटाया गया या नहीं। अपना कनेक्शन जाँचें, फिर स्थिति जाँचें पर टैप करें। जब तक पता न चले, अनुरोध दोबारा न भेजें।';
+
+  @override
+  String get settingsDeleteCheckStatus => 'स्थिति जाँचें';
+
+  @override
+  String get settingsDeleteStillActive =>
+      'आपका खाता अभी भी सक्रिय है। कुछ भी नहीं हटाया गया।';
 
   @override
   String get interestsTitle => 'वीडियो रुचियाँ';

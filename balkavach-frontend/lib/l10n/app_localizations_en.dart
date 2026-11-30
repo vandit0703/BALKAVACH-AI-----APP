@@ -76,7 +76,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get welcomeGetStarted => 'Get Started';
 
   @override
-  String get welcomeFooter => 'Private • Ad-Free • 100% Parent Controlled';
+  String get welcomeFooter =>
+      'Private • No BALKAVACH Ads • 100% Parent Controlled';
 
   @override
   String get consentEyebrow => 'BALKAVACH ECOSYSTEM';
@@ -96,11 +97,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'All child mission submissions and star reward redemptions require your explicit tap.';
 
   @override
-  String get consentAdsTitle => 'Zero Advertisements';
+  String get consentAdsTitle => 'About Ads & YouTube';
 
   @override
   String get consentAdsBody =>
-      '100% ad-free environment. No commercial trackers, marketing profiling, or third-party retargeting.';
+      'BALKAVACH does not add its own ads or third-party advertising services. Educational videos play in YouTube\'s embedded player, which may show ads, and YouTube and Google may process data under their own terms and policies. Our Privacy Policy explains how BALKAVACH handles your family\'s data.';
 
   @override
   String get consentPrivateTitle => 'Private Family Sanctuary';
@@ -1915,12 +1916,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String rewardsShareText(String name, int stars, int streak, int badges) {
-    return '🌟 *$name is thriving on BALKAVACH!*\n\n━━━━━━━━━━━━━━━━━━━━━\n⭐  *Star Balance:*  $stars stars\n🔥  *Current Streak:*  $streak days in a row!\n🏆  *Badges Earned:*  $badges achievements unlocked\n━━━━━━━━━━━━━━━━━━━━━\n\n$name is learning, growing and earning rewards on BALKAVACH — the safe, ad-free kids learning app! 📚✨';
+    return '🌟 *$name is thriving on BALKAVACH!*\n\n━━━━━━━━━━━━━━━━━━━━━\n⭐  *Star Balance:*  $stars stars\n🔥  *Current Streak:*  $streak days in a row!\n🏆  *Badges Earned:*  $badges achievements unlocked\n━━━━━━━━━━━━━━━━━━━━━\n\n$name is learning, growing and earning rewards on BALKAVACH! 📚✨';
   }
 
   @override
   String rewardsShareBadgeText(String badge) {
-    return '🏆 *Achievement Unlocked on BALKAVACH!*\n\n🎖️  *\"$badge\"*\n\nI earned this badge on BALKAVACH — the safe, ad-free kids learning app! 📚⭐';
+    return '🏆 *Achievement Unlocked on BALKAVACH!*\n\n🎖️  *\"$badge\"*\n\nI earned this badge on BALKAVACH! 📚⭐';
   }
 
   @override
@@ -1988,7 +1989,8 @@ class AppLocalizationsEn extends AppLocalizations {
       'Notifications never show your child\'s name or mission details.';
 
   @override
-  String get safetyPointNoAds => 'BALKAVACH shows no ads.';
+  String get safetyPointNoAds =>
+      'BALKAVACH adds no ads of its own; YouTube videos may show YouTube\'s ads.';
 
   @override
   String get childSignOutDevices => 'Sign out on all devices';
@@ -3812,13 +3814,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsDeleteConfirmBody =>
-      'This permanently signs out your family and anonymizes personal details and child profiles. Financial/star ledgers and audit history are retained in anonymized form.';
+      'This permanently deletes your parent account and signs you out on every device. If no other parent is in your family, your family, child profiles, missions, rewards and task-proof photos are deleted too. If another parent remains, the family stays with them. This cannot be undone.';
 
   @override
   String get settingsDeletePasswordLabel => 'Enter your password to confirm';
 
   @override
   String get settingsDeleteAction => 'Delete permanently';
+
+  @override
+  String get settingsDeleteDone =>
+      'Your account has been permanently deleted and you have been signed out.';
+
+  @override
+  String get settingsDeleteDoneCleanupPending =>
+      'Your account has been deleted and you have been signed out. A few stored photos are still being removed; this finishes automatically.';
+
+  @override
+  String get settingsDeleteUnconfirmed =>
+      'We couldn\'t confirm whether your account was deleted because the connection was lost. Check your connection, then tap Check status. Don\'t send the request again until you know.';
+
+  @override
+  String get settingsDeleteCheckStatus => 'Check status';
+
+  @override
+  String get settingsDeleteStillActive =>
+      'Your account is still active. Nothing was deleted.';
 
   @override
   String get interestsTitle => 'Video interests';

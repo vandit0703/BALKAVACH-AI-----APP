@@ -109,6 +109,13 @@ class Settings(BaseSettings):
 	s3_region: str | None = None
 	s3_access_key_id: str | None = Field(default=None, repr=False)
 	s3_secret_access_key: str | None = Field(default=None, repr=False)
+	# Account-deletion storage cleanup retries (python -m app.cli deletion-retry). After the last
+	# attempt a job becomes ``storage_failed`` (terminal) and needs an operator; see
+	# docs/account-deletion-operations.md. After n failed attempts the next one is due at once for
+	# n <= 1, otherwise after base * 2**(n-2) seconds, capped (defaults: ~16 h of retrying in total).
+	deletion_retry_max_attempts: int = Field(default=10, ge=1, le=100)
+	deletion_retry_base_delay_seconds: int = Field(default=300, ge=0, le=86_400)
+	deletion_retry_max_delay_seconds: int = Field(default=21_600, ge=0, le=604_800)
 	log_level: str = "INFO"
 
 

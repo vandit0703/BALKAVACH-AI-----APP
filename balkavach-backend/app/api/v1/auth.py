@@ -512,13 +512,36 @@ class _PublicDeleteConfirmBody(LoginRequest.__base__):
 	confirm: bool = False
 
 
+PUBLIC_DELETE_REQUEST_MESSAGE = "If an account exists for that email, a verification code has been sent."
+
+
+def _deliver_deletion_code(email: str, otp: str, minutes: int) -> None:
+	"""Background delivery of a web-deletion code, after the response has been sent.
+
+	A failure is logged with the exception type only: SMTP errors can echo the recipient address,
+	and the requester has already received the generic answer, so nothing reveals the account.
+	"""
+	try:
+		from app.integrations import email as mailer
+
+		mailer.send_account_deletion_code(email, otp, minutes=minutes)
+	except Exception as error:  # noqa: BLE001 - delivery must never raise after the response
+		logger.error("account_deletion.code_email_failed error_type=%s", type(error).__name__)
+
+
 @router.post("/account/delete-request", status_code=status.HTTP_202_ACCEPTED)
 def request_public_account_deletion(
 	request: _PublicDeleteRequestBody,
 	http_request: Request,
+	background: BackgroundTasks,
 	session: Session = Depends(get_db),
 ) -> dict[str, str]:
-	"""Public web deletion step 1: send a one-time code without disclosing whether the email exists."""
+	"""Public web deletion step 1: send a one-time code without disclosing whether the email exists.
+
+	Every address gets the same 202 and body. The code is hashed on every path (known, unknown,
+	inactive, cooldown) so the request does similar work either way, and the email is sent by a
+	background task after the response, so SMTP latency is not visible to the requester.
+	"""
 	from app.integrations import email as mailer
 	from app.services.account_deletion_service import DELETE_OTP_EXPIRY_MINUTES, issue_deletion_code
 
@@ -540,8 +563,8 @@ def request_public_account_deletion(
 	issued = issue_deletion_code(session, normalized)
 	if issued is not None:
 		target_email, otp = issued
-		mailer.send_account_deletion_code(target_email, otp, minutes=DELETE_OTP_EXPIRY_MINUTES)
-	return {"message": "If an account exists for that email, a verification code has been sent."}
+		background.add_task(_deliver_deletion_code, target_email, otp, DELETE_OTP_EXPIRY_MINUTES)
+	return {"message": PUBLIC_DELETE_REQUEST_MESSAGE}
 
 
 @router.post("/account/delete-confirm", status_code=status.HTTP_204_NO_CONTENT)

@@ -103,9 +103,17 @@ class PlatformSpeechInput implements SpeechInput {
   /// the regional default is used (some Android 13+ phones never answer).
   static const localeLookupTimeout = Duration(seconds: 2);
 
-  /// After one lookup has already had to fall back, later presses wait only
-  /// this long for the same (still running) lookup.
+  /// After a lookup answered with an empty list, how long a later press
+  /// waits for a fresh lookup (the service may have warmed up meanwhile).
   static const localeRetryTimeout = Duration(milliseconds: 300);
+
+  /// How long one hold may listen, and how long a silence may last before the
+  /// recogniser ends on its own. With hold-to-talk the child's release ends
+  /// the turn, so a pause must not: the silence window is as long as the
+  /// whole listen (it was 3 s, which cut children off mid-sentence while
+  /// they were still holding). Letting go still stops at once.
+  static const holdListenFor = Duration(seconds: 15);
+  static const holdPauseFor = holdListenFor;
 
   /// The recogniser's languages, once a lookup really answered (never an
   /// empty or failed answer). Cleared whenever the recogniser is set up
@@ -320,7 +328,7 @@ class PlatformSpeechInput implements SpeechInput {
     if (pending != null) return pending;
     final generation = _recognizerGeneration;
     late final Future<List<LocaleName>> query;
-    query = Future<List<LocaleName>>(() => _stt.locales())
+    query = Future<List<LocaleName>>.sync(() => _stt.locales())
         .then((list) {
           if (list.isNotEmpty && generation == _recognizerGeneration) {
             _knownLocales = list;
@@ -339,11 +347,22 @@ class PlatformSpeechInput implements SpeechInput {
     var locales = _knownLocales;
     final cached = locales != null;
     if (locales == null) {
-      final wait = _localeFellBack ? localeRetryTimeout : localeLookupTimeout;
-      locales = await _queryLocales().timeout(
-        wait,
-        onTimeout: () => <LocaleName>[],
-      );
+      final joiningStuckLookup = _localeFellBack && _localesQuery != null;
+      if (joiningStuckLookup) {
+        // An earlier press already waited the full time for this same lookup
+        // and used the regional default. Some Android 13+ recognisers never
+        // answer at all, so waiting again only delays the microphone; the
+        // answer, if it ever comes, is kept for the next press.
+        locales = const <LocaleName>[];
+      } else {
+        final wait = _localeFellBack
+            ? localeRetryTimeout
+            : localeLookupTimeout;
+        locales = await _queryLocales().timeout(
+          wait,
+          onTimeout: () => <LocaleName>[],
+        );
+      }
     }
     debugPrint(
       'Panda[trace]: stt.localeFor($languageCode) cached=$cached',
@@ -419,8 +438,8 @@ class PlatformSpeechInput implements SpeechInput {
         },
         listenOptions: SpeechListenOptions(
           localeId: localeId,
-          listenFor: const Duration(seconds: 15),
-          pauseFor: const Duration(seconds: 3),
+          listenFor: holdListenFor,
+          pauseFor: holdPauseFor,
           partialResults: true,
           cancelOnError: true,
           listenMode: ListenMode.dictation,

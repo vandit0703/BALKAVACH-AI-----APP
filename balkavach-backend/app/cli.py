@@ -735,19 +735,75 @@ def _seed_quizzes(session_factory, *, apply: bool, publish: bool) -> int:
 
 
 def _deletion_retry(session_factory, limit: int) -> int:
+	"""Exit 0: nothing failed and no job is in terminal failure. Exit 1: an attempt failed this run,
+	a job reached terminal failure, a job raised unexpectedly, or terminal jobs still exist (so the
+	scheduler keeps alerting until an operator acts). Exit 2: configuration or fatal error (nothing
+	was attempted). Output is counts and job ids only, never emails, keys or credentials."""
+	from app.core.exceptions import APIError
+	from app.integrations.storage import get_storage_provider
 	from app.services.account_deletion_service import process_pending_deletion_jobs
 
+	try:
+		get_storage_provider()
+	except (APIError, ValueError) as error:
+		print(f"deletion-retry: storage is not configured ({type(error).__name__}); no job was attempted", file=sys.stderr)
+		return 2
 	try:
 		with session_factory() as session:
 			result = process_pending_deletion_jobs(session, limit=limit)
 	except SQLAlchemyError as error:
-		print(f"Database operation failed: {error}", file=sys.stderr)
+		print(f"deletion-retry: database operation failed ({type(error).__name__})", file=sys.stderr)
 		return 2
 	print(
-		f"deletion-retry processed={result['processed']} "
-		f"completed={result['completed']} failed={result['failed']}"
+		"deletion-retry "
+		+ " ".join(
+			f"{key}={result[key]}"
+			for key in (
+				"processed",
+				"completed",
+				"failed",
+				"retry_pending",
+				"terminal",
+				"errors",
+				"not_due",
+				"locked",
+				"pending_total",
+				"terminal_total",
+			)
+		)
 	)
-	return 0 if result["failed"] == 0 else 1
+	return 0 if result["failed"] == 0 and result["terminal_total"] == 0 else 1
+
+
+def _deletion_report(session_factory, limit: int) -> int:
+	"""Read-only: job counts by status and the oldest terminal/pending jobs, as JSON."""
+	from app.services.account_deletion_service import deletion_job_report
+
+	try:
+		with session_factory() as session:
+			report = deletion_job_report(session, limit=limit)
+	except SQLAlchemyError as error:
+		print(f"deletion-report: database operation failed ({type(error).__name__})", file=sys.stderr)
+		return 2
+	print(json.dumps(report, indent=2, sort_keys=True))
+	return 1 if report["counts"].get("storage_failed", 0) else 0
+
+
+def _deletion_requeue(session_factory, job_id: uuid.UUID) -> int:
+	"""Operator recovery for one terminal job; run only after fixing the cause."""
+	from app.services.account_deletion_service import JobNotRequeueableError, requeue_failed_job
+
+	try:
+		with session_factory() as session:
+			result = requeue_failed_job(session, job_id)
+	except JobNotRequeueableError as error:
+		print(f"deletion-requeue: {error}", file=sys.stderr)
+		return 1
+	except SQLAlchemyError as error:
+		print(f"deletion-requeue: database operation failed ({type(error).__name__})", file=sys.stderr)
+		return 2
+	print(f"deletion-requeue job_id={result['job_id']} status={result['status']} pending_keys={result['pending_keys']}")
+	return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -844,6 +900,16 @@ def main(argv: list[str] | None = None) -> int:
 		help="Retry pending account/child deletion storage-cleanup jobs (idempotent)",
 	)
 	del_retry.add_argument("--limit", type=int, default=50, choices=range(1, 501), metavar="1-500")
+	del_report = commands.add_parser(
+		"deletion-report",
+		help="Read-only: deletion job counts by status and the oldest terminal/pending jobs (exit 1 if any terminal)",
+	)
+	del_report.add_argument("--limit", type=int, default=20, choices=range(1, 201), metavar="1-200")
+	del_requeue = commands.add_parser(
+		"deletion-requeue",
+		help="Move ONE storage_failed deletion job back to retry (fix the cause first)",
+	)
+	del_requeue.add_argument("job_id", type=uuid.UUID)
 	args = parser.parse_args(argv)
 
 	if args.command == "seed-quizzes":
@@ -911,6 +977,10 @@ def main(argv: list[str] | None = None) -> int:
 		return _streak_check(SessionLocal)
 	if args.command == "deletion-retry":
 		return _deletion_retry(SessionLocal, args.limit)
+	if args.command == "deletion-report":
+		return _deletion_report(SessionLocal, args.limit)
+	if args.command == "deletion-requeue":
+		return _deletion_requeue(SessionLocal, args.job_id)
 	if args.command == "youtube-recheck":
 		return _youtube_recheck(SessionLocal, args.limit)
 	if args.command == "youtube-auto-review":

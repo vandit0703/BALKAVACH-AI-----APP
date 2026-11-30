@@ -6,6 +6,17 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/interceptors.dart';
 import '../domain/session.dart';
 
+/// What a confirmed `DELETE /api/v1/auth/account` achieved. Both values mean
+/// the account is gone and every session revoked.
+enum AccountDeletionOutcome {
+  /// Account data and every stored photo deleted.
+  completed,
+
+  /// Account data deleted; some stored photos are still queued for the
+  /// server's retry job (`503 deletion_incomplete`).
+  cleanupPending,
+}
+
 /// Verified contracts: `app/api/v1/auth.py`, `app/schemas/auth.py`.
 class AuthRepository {
   AuthRepository(this._dio);
@@ -165,14 +176,49 @@ class AuthRepository {
     );
   });
 
-  /// `DELETE /api/v1/auth/account` (parent): soft-deletes and anonymizes PII
-  /// while preserving anonymized reward ledgers and audit logs (DEC-09).
-  Future<void> deleteAccount(String password) => guardApi(() async {
-    await _dio.delete<void>(
-      '/api/v1/auth/account',
-      data: {'password': password},
-    );
-  });
+  /// `DELETE /api/v1/auth/account` (parent, password required): permanently
+  /// deletes the parent account and revokes every session. A family with no
+  /// other active parent is deleted with its child profiles, missions, rewards
+  /// and task-proof photos; a family shared with another parent is kept.
+  ///
+  /// Returns how far the server got. `503 deletion_incomplete` means the
+  /// account data is already deleted and the sessions revoked, but some stored
+  /// photos are still queued for the server's retry job, so it is reported as
+  /// [AccountDeletionOutcome.cleanupPending], never as a failure. Anything else
+  /// (wrong password, rate limit, network loss) throws: for those the account
+  /// either remains active or its state is unknown, see [sessionRevoked].
+  Future<AccountDeletionOutcome> deleteAccount(String password) async {
+    try {
+      await guardApi(
+        () => _dio.delete<void>(
+          '/api/v1/auth/account',
+          data: {'password': password},
+        ),
+      );
+      return AccountDeletionOutcome.completed;
+    } on ApiException catch (error) {
+      if (error.code == 'deletion_incomplete') {
+        return AccountDeletionOutcome.cleanupPending;
+      }
+      rethrow;
+    }
+  }
+
+  /// Read-only check after a deletion request whose answer was lost:
+  /// `true` when the server rejects this session (the account was deleted and
+  /// its sessions revoked), `false` when the session still works (nothing was
+  /// deleted), `null` when the server could not be reached or answered
+  /// something else. Never re-sends the deletion.
+  Future<bool?> sessionRevoked({required String accessToken}) async {
+    try {
+      await me(accessToken: accessToken);
+      return false;
+    } on UnauthorizedException {
+      return true;
+    } on ApiException {
+      return null;
+    }
+  }
 
   /// `POST /api/v1/auth/child-link/redeem`: redeems a single-use linking code
   /// or QR payload (`balkavach://link?code=...`) for a child session (DEC-05).
