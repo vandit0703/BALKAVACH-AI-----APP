@@ -27,10 +27,10 @@ enum PandaPerfEvent {
 /// Uses wall-clock [Stopwatch] time on the device. In widget tests the clock
 /// is not the fake one, so the numbers there are not real latencies.
 class PandaPerf {
-  PandaPerf({void Function(String line)? log}) : _log = log;
+  PandaPerf({this.log});
 
   /// Where lines go; [debugPrint] (looked up at each line) when not given.
-  final void Function(String line)? _log;
+  final void Function(String line)? log;
   final Stopwatch _clock = Stopwatch();
   int _lastMs = 0;
   bool _sawPartial = false;
@@ -70,7 +70,7 @@ class PandaPerf {
     final step = total - _lastMs;
     _lastMs = total;
     final line = 'Panda[perf]: ${event.name} +${total}ms (${step}ms)';
-    final log = _log;
-    log == null ? debugPrint(line) : log(line);
+    final sink = log;
+    sink == null ? debugPrint(line) : sink(line);
   }
 }
