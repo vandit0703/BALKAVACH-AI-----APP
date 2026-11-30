@@ -761,6 +761,7 @@ def _deletion_retry(session_factory, limit: int) -> int:
 			for key in (
 				"processed",
 				"completed",
+				"failed",
 				"retry_pending",
 				"terminal",
 				"errors",
@@ -771,8 +772,7 @@ def _deletion_retry(session_factory, limit: int) -> int:
 			)
 		)
 	)
-	failed_now = result["retry_pending"] + result["terminal"] + result["errors"]
-	return 0 if failed_now == 0 and result["terminal_total"] == 0 else 1
+	return 0 if result["failed"] == 0 and result["terminal_total"] == 0 else 1
 
 
 def _deletion_report(session_factory, limit: int) -> int:

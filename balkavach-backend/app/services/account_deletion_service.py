@@ -569,6 +569,7 @@ def process_pending_deletion_jobs(session: Session, limit: int = 50) -> dict[str
 		"locked": 0,
 		"pending_total": 0,
 		"terminal_total": 0,
+		"failed": 0,
 	}
 	if not has_model("AccountDeletionJob"):
 		return result
@@ -621,6 +622,8 @@ def process_pending_deletion_jobs(session: Session, limit: int = 50) -> dict[str
 	session.rollback()
 	result["pending_total"] = sum(int(counts.get(s, 0)) for s in RETRYABLE_STATUSES)
 	result["terminal_total"] = int(counts.get(STATUS_FAILED, 0))
+	# Backward-compatible total of jobs whose attempt failed this run (the original contract).
+	result["failed"] = result["retry_pending"] + result["terminal"] + result["errors"]
 	return result
 
 
