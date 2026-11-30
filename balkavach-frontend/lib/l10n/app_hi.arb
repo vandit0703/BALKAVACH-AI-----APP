@@ -555,7 +555,7 @@
   "safetyPointChildMode": "बाल मोड में आपका ईमेल या पासवर्ड कभी नहीं होता और वह माता-पिता की स्क्रीन नहीं खोल सकता।",
   "safetyPointApprovals": "तारे, XP और इनाम तभी बदलते हैं जब माता-पिता फ़ैसला करते हैं।",
   "safetyPointNotifications": "सूचनाओं में आपके बच्चे का नाम या मिशन का ब्योरा कभी नहीं दिखता।",
-  "safetyPointNoAds": "BALKAVACH अपने कोई विज्ञापन नहीं जोड़ता; YouTube वीडियो में YouTube के विज्ञापन दिख सकते हैं।",
+  "safetyPointNoAds": "BALKAVACH अपनी ओर से विज्ञापन नहीं जोड़ता; YouTube वीडियो में YouTube के विज्ञापन दिख सकते हैं।",
   "childSignOutDevices": "सभी उपकरणों पर साइन आउट करें",
   "childSignOutDevicesBody": "{name} का साइन-इन हर जगह बंद करता है, जैसे खोए हुए टैबलेट पर।",
   "childSignOutDevicesDone": "सभी उपकरणों पर साइन आउट हो गया",

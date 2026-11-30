@@ -1,0 +1,20 @@
+# EXAMPLE ONLY. Nothing in the repository installs this. See docs/account-deletion-operations.md.
+# Retries pending account/child deletion photo cleanup. Exit 0 = all good; 1 = an attempt failed or a job
+# is in terminal failure (alert on it); 2 = configuration or database error (nothing was attempted).
+[Unit]
+Description=BalKavach account-deletion storage cleanup retry
+Wants=network-online.target
+After=network-online.target
+# OnFailure=notify-owner@%n.service   # optional: your own notification unit
+
+[Service]
+Type=oneshot
+User=balkavach
+WorkingDirectory=/opt/balkavach/balkavach-backend
+# Same DATABASE_URL, STORAGE_PROVIDER and S3_* values as the API. File mode 0600, owned by root:balkavach.
+# Optional tuning: DELETION_RETRY_MAX_ATTEMPTS (10), DELETION_RETRY_BASE_DELAY_SECONDS (300),
+# DELETION_RETRY_MAX_DELAY_SECONDS (21600).
+EnvironmentFile=/etc/balkavach/backend.env
+ExecStart=/opt/balkavach/venv/bin/python -m app.cli deletion-retry --limit 50
+TimeoutStartSec=600
+# Type=oneshot never overlaps itself; concurrent runs are also safe (jobs are locked FOR UPDATE SKIP LOCKED).

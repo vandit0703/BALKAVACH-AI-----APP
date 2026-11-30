@@ -1,0 +1,11 @@
+# EXAMPLE ONLY. Enable with: systemctl enable --now balkavach-deletion-retry.timer
+[Unit]
+Description=Every 15 minutes: retry pending account-deletion photo cleanup
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
