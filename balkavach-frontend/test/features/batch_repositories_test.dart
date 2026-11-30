@@ -136,10 +136,20 @@ void main() {
       );
     });
 
-    test('deactivateChild issues DELETE and accepts 204', () async {
+    test('deleteChild issues DELETE with password and accepts 204', () async {
       backend.on('DELETE', childPath, (_) => const FakeReply(204));
-      await repo().deactivateChild(Fx.familyId, Fx.childId);
-      expect(backend.requests.single.method, 'DELETE');
+      await repo().deleteChild(Fx.familyId, Fx.childId, password: 'secret-pw');
+      final req = backend.requests.single;
+      expect(req.method, 'DELETE');
+      expect(req.data, {'password': 'secret-pw'});
+    });
+
+    test('setChildActive issues PATCH with is_active', () async {
+      backend.reply('PATCH', childPath, Fx.child());
+      await repo().setChildActive(Fx.familyId, Fx.childId, isActive: false);
+      final req = backend.requests.single;
+      expect(req.method, 'PATCH');
+      expect(req.data, {'is_active': false});
     });
   });
 

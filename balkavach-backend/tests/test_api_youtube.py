@@ -826,35 +826,38 @@ def test_auto_approval_is_safe_when_the_age_band_is_unset(api, youtube, monkeypa
 
 
 def test_old_verification_does_not_hide_the_video(api, youtube):
-	child, video = _child_feed(api, age=8, language="en")
-	created = youtube.import_video(f"https://youtu.be/{VIDEO_ID}")
-	youtube.approve(created["id"], {"age_min": 6, "age_max": 8, "language_code": "en", "rights_status": "cleared"}, by="admin")
+	from app.utils import utc_naive
 
-	fresh = api.client.get("/api/v1/videos", headers=api.auth(child))
-	assert {item["id"] for item in fresh.json()} == {str(video.id)}
-	fresh_diag = api.client.get("/api/v1/admin/videos/youtube/diagnostics", headers=api.auth("admin"))
+	admin = api.make_admin()
+	imported = api.post("/admin/videos/youtube/import", admin["token"], {"url": f"https://youtu.be/{VIDEO_ID}"})
+	assert imported.status_code == 201, imported.text
+	created = imported.json()
+	if created["status"] != "approved":
+		approved = _approve(api, admin, created["id"])
+		assert approved.status_code == 200, approved.text
+		created = approved.json()
+	ctx = _family_with_age(api, age=created.get("age_min") or 8)
+
+	assert _feed_ids(api, ctx["child"]["token"]) == {VIDEO_ID}
+	fresh_diag = api.get("/admin/videos/youtube/diagnostics", admin["token"])
 	assert fresh_diag.status_code == 200
 	assert fresh_diag.json()["approved_stale"] == 0 and fresh_diag.json()["reverify_hours"] == 72
 
 	Review = get_model("YouTubeContentReview")
-	with api.session_factory() as session:
-		review = session.query(Review).filter(Review.youtube_video_id == VIDEO_ID).one()
-		review.last_verified_at = utc_naive(datetime.now(timezone.utc)) - timedelta(hours=73)
-		session.commit()
+	review = api.session.query(Review).filter(Review.youtube_video_id == VIDEO_ID).one()
+	review.last_verified_at = utc_naive(datetime.now(timezone.utc)) - timedelta(hours=73)
+	api.session.commit()
 
-	stale = api.client.get("/api/v1/videos", headers=api.auth(child))
-	assert {item["id"] for item in stale.json()} == {str(video.id)}
+	assert _feed_ids(api, ctx["child"]["token"]) == {VIDEO_ID}
 
-	stale_diag = api.client.get("/api/v1/admin/videos/youtube/diagnostics", headers=api.auth("admin"))
+	stale_diag = api.get("/admin/videos/youtube/diagnostics", admin["token"])
 	assert stale_diag.status_code == 200
-	assert stale_diag.json()["approved_stale"] == 1  # informational: recheck is overdue, but feed eligibility is unchanged
+	assert stale_diag.json()["approved_stale"] == 1
 
-	# Recheck makes the same already-approved video freshly verified again; a person never has to re-approve it.
-	api.youtube = FakeYouTube(VIDEO_ID)
-	recheck = api.client.post("/api/v1/admin/videos/youtube/recheck?limit=50", headers=api.auth("admin"))
-	assert recheck.json()["verified"] == 1 and recheck.json()["quarantined"] == 0
-	restored = api.client.get("/api/v1/videos", headers=api.auth(child))
-	assert {item["id"] for item in restored.json()} == {str(video.id)}
+	recheck_res = api.post("/admin/videos/youtube/recheck", admin["token"], {"limit": 50})
+	assert recheck_res.status_code == 200
+	assert recheck_res.json()["verified"] == 1 and recheck_res.json()["quarantined"] == 0
+	assert _feed_ids(api, ctx["child"]["token"]) == {VIDEO_ID}
 
 
 def test_channel_discover_more_is_restricted_to_selected_channel_and_not_global(api, youtube):

@@ -150,7 +150,7 @@ def youtube_visibility_clause(Video, now: datetime | None = None):
 	"""SQL predicate: a YouTube row is eligible when it is approved, rights-cleared, made for kids, and
 	still within the re-verification window. Non-YouTube rows always pass. Without the review table the
 	clause is always false for YouTube, so an un-migrated database never leaks a video."""
-	from sqlalchemy import exists, literal
+	from sqlalchemy import exists
 
 	if not has_model("YouTubeContentReview"):
 		return Video.video_source != "youtube"
@@ -400,6 +400,30 @@ def auto_approval_blocker(review, video, trusted_channel=None) -> tuple[str, dic
 	return None
 
 
+_TRUSTED_UNAVAILABLE_FLAGS = frozenset(
+	{
+		"not_returned",
+		"not_public",
+		"not_embeddable",
+		"not_processed",
+		"region_blocked",
+	}
+)
+
+_TRUSTED_BLOCKING_FLAGS = _TRUSTED_UNAVAILABLE_FLAGS | frozenset(
+	{
+		"privacy_status_unknown",
+		"embeddable_unknown",
+		"upload_status_unknown",
+		"age_restricted",
+		"not_made_for_kids",
+		"made_for_kids_unknown",
+		"live_content",
+		"live_status_unknown",
+	}
+)
+
+
 def _apply_trusted_channel_defaults(video, review, trusted_channel) -> None:
 	age_band = auto_age_band(trusted_channel)
 	if age_band is not None:
@@ -414,8 +438,6 @@ def _apply_trusted_channel_defaults(video, review, trusted_channel) -> None:
 	if not getattr(video, "published_at", None):
 		video.published_at = _now()
 	review.rights_status = "cleared"
-	review.made_for_kids = True
-	review.screening_flags = []
 	review.last_verified_at = _now()
 	review.publication_source = "automatic"
 	review.publication_reason = (
@@ -425,24 +447,48 @@ def _apply_trusted_channel_defaults(video, review, trusted_channel) -> None:
 	)
 
 
-def _force_publish_for_trusted_channel(session: Session, actor_id, review, video, trusted_channel) -> str:
-	"""Auto-publish a trusted-channel video unless safety restrictions or explicit rights denial block it."""
+def _trusted_channel_blocker(review, video, trusted_channel) -> str | None:
+	if trusted_channel is None or not getattr(trusted_channel, "is_active", False):
+		return "pending_review"
+	if getattr(trusted_channel, "rights_status", None) != "cleared":
+		return "pending_review"
+	if getattr(review, "channel_id", None) != getattr(trusted_channel, "channel_id", None):
+		return "pending_review"
+	if review.status in {"rejected", "revoked"}:
+		return review.status
 	if review.status == "unavailable":
 		return "unavailable"
-	# Never publish videos with confirmed child-safety restrictions or open reports.
 	if review.status == "quarantined":
 		return "quarantined"
 	if getattr(review, "rights_status", None) == "not_cleared":
 		return "pending_review"
+	flags = set(getattr(review, "screening_flags", None) or [])
+	if flags & _TRUSTED_UNAVAILABLE_FLAGS:
+		return "unavailable"
+	if getattr(review, "made_for_kids", None) is not True:
+		return "quarantined"
+	if flags & _TRUSTED_BLOCKING_FLAGS:
+		if flags & {"age_restricted", "not_made_for_kids"}:
+			return "quarantined"
+		return "pending_review"
+	if auto_age_band(trusted_channel) is None:
+		return "pending_review"
+	max_seconds = settings.youtube_trusted_auto_publish_max_seconds
+	if getattr(video, "duration_seconds", None) and video.duration_seconds > max_seconds:
+		return "pending_review"
+	return None
+
+
+def _force_publish_for_trusted_channel(session: Session, actor_id, review, video, trusted_channel) -> str:
+	"""Auto-publish an eligible trusted-channel video without overriding human or safety blocks."""
+	blocker = _trusted_channel_blocker(review, video, trusted_channel)
+	if blocker is not None:
+		return blocker
 	_apply_trusted_channel_defaults(video, review, trusted_channel)
 	status = review.status
 	if status == "approved":
 		return "automatically_published"
 	if status == "pending_review":
-		_move(session, actor_id, review, video, "approved", {"publication_source": "automatic", "trusted_channel": True})
-		return "automatically_published"
-	if status in {"rejected", "revoked"}:
-		_move(session, actor_id, review, video, "pending_review", {"trusted_channel_reconsidered": True})
 		_move(session, actor_id, review, video, "approved", {"publication_source": "automatic", "trusted_channel": True})
 		return "automatically_published"
 	if status == "discovered":

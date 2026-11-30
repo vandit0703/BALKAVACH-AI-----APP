@@ -10,6 +10,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/platform/device_time_zone.dart';
+import '../../../shared/platform/link_opener.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/brand_header.dart';
 import '../../../shared/widgets/buttons.dart';
@@ -743,11 +744,11 @@ class _TimezoneRow extends ConsumerWidget {
 
 /// Plain-language statements about privacy and safety. Each one describes
 /// something the system actually enforces.
-class _SafetyCard extends StatelessWidget {
+class _SafetyCard extends ConsumerWidget {
   const _SafetyCard();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
     final points = [
@@ -789,6 +790,29 @@ class _SafetyCard extends StatelessWidget {
           Text(l10n.settingsSavedWhereTitle, style: context.text.titleSmall),
           Text(l10n.settingsSavedAccount, style: context.text.bodySmall),
           Text(l10n.settingsSavedDevice, style: context.text.bodySmall),
+          const Divider(height: 1),
+          ListTile(
+            key: const Key('settings.privacyPolicy'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            leading: const Icon(Icons.privacy_tip_outlined, size: 20),
+            title: Text(l10n.settingsPrivacyPolicy),
+            trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+            onTap: () => ref
+                .read(linkOpenerProvider)
+                .open(Uri.parse('https://balkavach.tech/privacy-policy')),
+          ),
+          ListTile(
+            key: const Key('settings.termsOfService'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            leading: const Icon(Icons.description_outlined, size: 20),
+            title: Text(l10n.settingsTermsOfService),
+            trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+            onTap: () => ref
+                .read(linkOpenerProvider)
+                .open(Uri.parse('https://balkavach.tech/terms')),
+          ),
         ],
       ),
     );

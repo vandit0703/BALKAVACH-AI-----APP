@@ -95,6 +95,21 @@ def send_login_code(email: str, otp: str, *, minutes: int) -> None:
 	_send(message)
 
 
+def send_account_deletion_code(email: str, otp: str, *, minutes: int) -> None:
+	"""One-time verification code for public web account deletion."""
+	message = EmailMessage()
+	message["Subject"] = "Confirm your BalKavach account deletion"
+	message["To"] = email
+	message.set_content(
+		f"Your BalKavach account deletion verification code is {otp}. "
+		f"It expires in {minutes} minutes and can be used once.\n\n"
+		"Confirming deletion permanently removes your parent account, sole-parent family data, "
+		"child profiles, and uploaded task-proof photos.\n\n"
+		"If you did not request account deletion, you can ignore this email."
+	)
+	_send(message)
+
+
 def _reset_link(token: str) -> str:
 	"""The configured reset page or app link with the token added (keeps any query it already has)."""
 	parts = urlsplit(settings.password_reset_url.strip())

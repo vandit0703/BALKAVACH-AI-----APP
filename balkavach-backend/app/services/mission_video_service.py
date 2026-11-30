@@ -14,7 +14,7 @@ from app.services.video_watch_history_service import (
 	accepted_progress_seconds,
 	_eligible_video,
 )
-from app.utils import utc_aware, utc_naive
+from app.utils import utc_naive
 
 
 def _task_for_child(session: Session, task_id: UUID, child):

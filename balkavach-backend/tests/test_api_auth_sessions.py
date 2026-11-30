@@ -100,7 +100,14 @@ def test_parent_can_end_a_childs_sessions_but_not_another_familys(api):
 def test_deactivated_child_cannot_refresh(api):
     ctx = api.family_with_child()
     session = api.post(f"/auth/children/{ctx['child']['id']}/session", ctx["parent"]["token"]).json()
-    assert api.delete(f"/families/{ctx['family']['id']}/children/{ctx['child']['id']}", ctx["parent"]["token"]).status_code == 204
+    assert (
+        api.patch(
+            f"/families/{ctx['family']['id']}/children/{ctx['child']['id']}",
+            ctx["parent"]["token"],
+            {"is_active": False},
+        ).status_code
+        == 200
+    )
     assert api.post("/auth/refresh", json={"refresh_token": session["refresh_token"]}).status_code == 401
     assert api.get("/auth/me", session["access_token"]).status_code == 401
     assert api.post(f"/auth/children/{ctx['child']['id']}/session", ctx["parent"]["token"]).status_code == 404

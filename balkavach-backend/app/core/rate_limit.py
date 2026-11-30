@@ -47,10 +47,13 @@ class RedisRateLimiter:
 	return 0
 	"""
 
+	_MAX_ATTEMPTS = 2
+
 	def __init__(self, name: str) -> None:
 		self._name = name
 		self._client = None
 		self._script = None
+		self._lock = Lock()
 
 	def _redis(self):
 		if not settings.redis_url:
@@ -67,29 +70,73 @@ class RedisRateLimiter:
 				)
 				self._client.ping()
 			except Exception as error:
+				self._client = None
 				raise RuntimeError("Redis authentication limiter is unavailable") from error
 		return self._client
 
-	def check(self, key: str, *, limit: int, window_seconds: int) -> int | None:
-		try:
+	def _get_client_and_script(self):
+		with self._lock:
 			client = self._redis()
 			if self._script is None:
 				self._script = client.register_script(self._SCRIPT)
-			digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
-			blocked_for = int(
-				self._script(
-					keys=[f"{settings.redis_rate_limit_prefix}:{self._name}:{digest}"],
-					args=[window_seconds, limit],
+			return client, self._script
+
+	def _invalidate(self, expected_client, expected_script, *, reset_client: bool) -> None:
+		with self._lock:
+			if self._script is expected_script:
+				self._script = None
+			if reset_client and self._client is expected_client:
+				self._client = None
+				self._script = None
+				try:
+					expected_client.close()
+				except Exception:
+					pass
+
+	def check(self, key: str, *, limit: int, window_seconds: int) -> int | None:
+		import redis.exceptions
+
+		digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
+		redis_key = f"{settings.redis_rate_limit_prefix}:{self._name}:{digest}"
+		last_error: Exception | None = None
+
+		for attempt in range(self._MAX_ATTEMPTS):
+			client = None
+			script = None
+			try:
+				client, script = self._get_client_and_script()
+				blocked_for = int(
+					script(
+						keys=[redis_key],
+						args=[window_seconds, limit],
+					)
 				)
-			)
-			return max(1, blocked_for) if blocked_for > 0 else None
-		except Exception as error:
-			logger.error("Redis rate limiter failure for %s", self._name, exc_info=error)
-			raise HTTPException(
-				status_code=503,
-				detail="Authentication protection is temporarily unavailable.",
-				headers={"Retry-After": "30"},
-			) from error
+				return max(1, blocked_for) if blocked_for > 0 else None
+			except redis.exceptions.NoScriptError as error:
+				last_error = error
+				self._invalidate(client, script, reset_client=False)
+			except (
+				redis.exceptions.ConnectionError,
+				redis.exceptions.TimeoutError,
+				ConnectionError,
+				TimeoutError,
+				OSError,
+			) as error:
+				last_error = error
+				self._invalidate(client, script, reset_client=True)
+			except Exception as error:
+				last_error = error
+				break
+
+			if attempt + 1 >= self._MAX_ATTEMPTS:
+				break
+
+		logger.error("Redis rate limiter failure for %s", self._name, exc_info=last_error)
+		raise HTTPException(
+			status_code=503,
+			detail="Authentication protection is temporarily unavailable.",
+			headers={"Retry-After": "30"},
+		) from last_error
 
 
 login_limiter = RedisRateLimiter("login")

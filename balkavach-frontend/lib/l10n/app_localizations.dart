@@ -2119,7 +2119,7 @@ abstract class AppLocalizations {
   /// No description provided for @removeChildConfirmBody.
   ///
   /// In en, this message translates to:
-  /// **'{name} will no longer be able to use child mode, and the profile disappears from your family. BALKAVACH keeps the mission and star records on the server.'**
+  /// **'{name}\'s profile, activity, and proof photos will be permanently deleted, and {name} will no longer be able to use child mode.'**
   String removeChildConfirmBody(String name);
 
   /// No description provided for @removeChildConfirm.
@@ -2127,6 +2127,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove'**
   String get removeChildConfirm;
+
+  /// No description provided for @removeChildPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Please enter your password.'**
+  String get removeChildPasswordRequired;
 
   /// No description provided for @removeChildDone.
   ///
@@ -4792,6 +4798,36 @@ abstract class AppLocalizations {
   /// **'Talk'**
   String get pandaMicButton;
 
+  /// No description provided for @pandaHoldToTalk.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold to talk'**
+  String get pandaHoldToTalk;
+
+  /// No description provided for @pandaListeningReleaseToSend.
+  ///
+  /// In en, this message translates to:
+  /// **'I’m listening… let go to send'**
+  String get pandaListeningReleaseToSend;
+
+  /// No description provided for @pandaSlideToCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Slide off to cancel'**
+  String get pandaSlideToCancel;
+
+  /// No description provided for @pandaHoldToTalkHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Press and hold the mic button while you talk, then let go.'**
+  String get pandaHoldToTalkHint;
+
+  /// No description provided for @pandaHoldToTalkA11yHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Double-tap and hold, then speak. Lift your finger to send.'**
+  String get pandaHoldToTalkA11yHint;
+
   /// No description provided for @pandaStopButton.
   ///
   /// In en, this message translates to:
@@ -6608,6 +6644,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open Settings'**
   String get pandaOpenSettings;
+
+  /// No description provided for @settingsPrivacyPolicy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy Policy'**
+  String get settingsPrivacyPolicy;
+
+  /// No description provided for @settingsTermsOfService.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms of Service'**
+  String get settingsTermsOfService;
 }
 
 class _AppLocalizationsDelegate

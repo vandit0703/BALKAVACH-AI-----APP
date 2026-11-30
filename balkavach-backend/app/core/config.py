@@ -12,6 +12,7 @@ class Settings(BaseSettings):
 	app_name: str = "BalKavach API"
 	environment: str = "development"
 	debug: bool = False
+	api_docs_enabled: bool = False
 	database_url: str | None = Field(default=None, repr=False)
 	jwt_secret_key: str | None = Field(default=None, repr=False)
 	child_credentials_encryption_key: str | None = Field(default=None, repr=False)
@@ -117,6 +118,25 @@ def get_settings() -> Settings:
 
 
 settings = get_settings()
+
+
+def validate_production_config(cfg: Settings) -> None:
+	"""Fail fast at startup if production is misconfigured."""
+	if cfg.environment.lower() not in {"production", "prod"}:
+		return
+	errors: list[str] = []
+	if not cfg.jwt_secret_key or len(cfg.jwt_secret_key.encode("utf-8")) < 32:
+		errors.append("JWT_SECRET_KEY must be set to at least 32 bytes in production")
+	if not cfg.child_credentials_encryption_key:
+		errors.append("CHILD_CREDENTIALS_ENCRYPTION_KEY must be set in production")
+	if cfg.debug:
+		errors.append("DEBUG must be false in production")
+	if "*" in cfg.cors_origins:
+		errors.append("CORS_ORIGINS must not contain '*' in production")
+	if (cfg.storage_provider or "local").lower() == "local":
+		errors.append("STORAGE_PROVIDER must not be 'local' in production")
+	if errors:
+		raise RuntimeError("Invalid production configuration: " + "; ".join(errors))
 
 
 def get_database_url() -> str | None:

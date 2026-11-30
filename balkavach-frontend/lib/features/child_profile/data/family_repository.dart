@@ -89,12 +89,31 @@ class FamilyRepository {
     return ChildProfile.fromJson(response.data!);
   });
 
-  /// `DELETE /api/v1/families/{id}/children/{child_id}`. The backend
-  /// deactivates the profile and its login; records are kept.
-  Future<void> deactivateChild(String familyId, String childId) =>
-      guardApi(() async {
-        await _dio.delete<void>('/api/v1/families/$familyId/children/$childId');
-      });
+  /// `DELETE /api/v1/families/{id}/children/{child_id}` with the parent's
+  /// password to permanently delete the child profile and its data.
+  Future<void> deleteChild(
+    String familyId,
+    String childId, {
+    required String password,
+  }) => guardApi(() async {
+    await _dio.delete<void>(
+      '/api/v1/families/$familyId/children/$childId',
+      data: {'password': password},
+    );
+  });
+
+  /// `PATCH /api/v1/families/{id}/children/{child_id}` to activate or
+  /// deactivate (pause) the child profile without deleting its records.
+  Future<void> setChildActive(
+    String familyId,
+    String childId, {
+    required bool isActive,
+  }) => guardApi(() async {
+    await _dio.patch<void>(
+      '/api/v1/families/$familyId/children/$childId',
+      data: {'is_active': isActive},
+    );
+  });
 
   /// `GET /api/v1/settings/families/{id}/consents`.
   Future<List<ConsentRecord>> listConsents(String familyId) =>

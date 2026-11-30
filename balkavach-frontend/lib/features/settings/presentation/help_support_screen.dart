@@ -160,7 +160,7 @@ class HelpSupportScreen extends StatelessWidget {
       ),
       (
         'How do account deletion and privacy work?',
-        'Parents can delete their account from Settings. Personal data and media are anonymized while anonymized reward ledgers and audit logs are retained.',
+        'Parents can permanently delete their account from Settings (or via https://api.balkavach.tech/delete-account). Sole-parent family data, child profiles, and uploaded task-proof photos are permanently deleted; shared families with another active parent are preserved for that parent, and only a minimal PII-free deletion receipt is retained.',
       ),
     ],
   };

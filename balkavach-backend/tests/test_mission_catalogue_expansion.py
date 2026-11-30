@@ -381,22 +381,39 @@ def test_assignment_frequency_is_reported_for_the_real_catalogue(world_session):
 # -- rotation against the real catalogue (behaviour unchanged) -----------------------------------------------------
 
 @pytest.mark.parametrize("language, birth_year", [("en", 2021), ("gu", 2017), ("hi", 2012)])
-def test_a_child_who_picks_the_weekday_theme_sees_all_42_templates_once_in_42_days(world_session, language, birth_year):
+def test_unbiased_rotation_offers_varied_localized_choices_with_cooldown(world_session, language, birth_year):
 	_publish_all(world_session)
 	child = make_family(world_session, birth=datetime(birth_year, 3, 1).date(), language=language)
-	seen, per_theme = [], Counter()
-	for day in range(42):
+	seen = []
+	for day in range(14):
 		when = NOW + timedelta(days=day)
 		_, _, choices = ensure_daily_choices(world_session, child, when)
 		assert len(choices) == 3 and len({c.template_id for c in choices}) == 3
+		assert len({c.snapshot["theme"] for c in choices}) == 3
 		assert all(c.snapshot["locale"] == language for c in choices)
-		theme = THEMES_BY_WEEKDAY[when.weekday()]
-		todays = [c for c in choices if c.snapshot["theme"] == theme]
-		assert todays, (day, theme)  # the weekday theme is always offered
-		picked = select_assignment(world_session, child, todays[0].id)
+		picked = select_assignment(world_session, child, choices[0].id)
 		picked.status = "approved"
 		world_session.commit()
 		seen.append(picked.template_id)
-		per_theme[theme] += 1
-	assert len(set(seen)) == 42  # no repeat inside 42 days, and nothing left unseen
-	assert set(per_theme.values()) == {6}
+	assert len(set(seen)) == 14
+
+
+def test_selection_succeeds_without_todays_weekday_theme_and_varies_across_dates(world_session):
+	_publish_all(world_session)
+	# Unpublish every template matching Monday's deprecated weekday theme; selection must still succeed.
+	monday_theme = THEMES_BY_WEEKDAY[NOW.weekday()]
+	(
+		world_session.query(DailyMissionTemplate)
+		.filter(DailyMissionTemplate.theme == monday_theme)
+		.update({DailyMissionTemplate.is_published: False})
+	)
+	world_session.commit()
+
+	child = make_family(world_session, birth=datetime(2017, 3, 1).date(), language="en")
+	_, _, day1 = ensure_daily_choices(world_session, child, NOW)
+	assert len(day1) == 3 and len({c.template_id for c in day1}) == 3
+	assert monday_theme not in {c.snapshot["theme"] for c in day1}
+
+	_, _, day2 = ensure_daily_choices(world_session, child, NOW + timedelta(days=1))
+	assert len(day2) == 3 and len({c.template_id for c in day2}) == 3
+	assert [c.template_id for c in day1] != [c.template_id for c in day2]

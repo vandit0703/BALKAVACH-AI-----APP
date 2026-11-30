@@ -1,163 +1,48 @@
-# BALKAVACH Terms and Conditions — DRAFT (not for publication)
+# BALKAVACH — Terms and Conditions (DRAFT — NOT FOR PUBLICATION)
 
-> **Status:** DRAFT for legal review, based on the owner's draft of 29 November 2026. Corrections against the code are marked **[Corrected]** / **[Added]**; unresolved items are **OWNER ACTION**. Not published.
+> **STATUS: DRAFT — NOT LEGALLY APPROVED OR PUBLISHED.**
+> Every item marked `OWNER ACTION` or `LEGAL REVIEW REQUIRED` must be completed and approved before publication.
 
-## Verification notes (remove before publishing)
-
-| # | Owner draft said | Verified | Change |
-|---|---|---|---|
-| 1 | Deletion page `https://balkavach.tech/delete-account` | No page exists; approved interim host is `https://api.balkavach.tech/delete-account`, not built yet | URL changed, OWNER ACTION |
-| 2 | Parents keep credentials confidential | Parents also create and can view their child's child-mode password | §3 extended |
-| 3 | "The application may include content review, parental controls and restrictions on external navigation" | Verified: admin/rule review of videos, parent approval of rewards, parent sign-in required before a child opens any website, children cannot open YouTube links outside the app | Kept |
-| 4 | Rewards are not money | Verified: stars/XP are internal ledgers; reward redemptions are family-defined and approved by a parent | Kept |
+- **Proposed Operator:** Individual operator — Dhatri Patel (`OWNER ACTION`: confirm legal operator identity)
+- **Contact:** [dhatripatel67@gmail.com](mailto:dhatripatel67@gmail.com)
+- **Postal Address:** NOT PROVIDED (`OWNER ACTION`)
+- **Governing Law / Jurisdiction:** India (`LEGAL REVIEW REQUIRED`: specify state/court jurisdiction)
+- **Effective Date:** `OWNER ACTION`
 
 ---
 
-**Draft — 29 November 2026**
-**Operator:** Dhatri Patel (individual operator; legal identity to be confirmed — **OWNER ACTION**)
-**Jurisdiction:** India
-**Website:** https://balkavach.tech
-**Contact:** dhatripatel67@gmail.com
+## 1. Acceptance and Eligibility
+By creating a BALKAVACH parent account, you confirm that you are an adult parent or legal guardian authorized to create and supervise child profiles on behalf of your family.
 
-## 1. Acceptance of these terms
+## 2. Parent / Guardian Responsibilities & Child Supervision
+- Parents are solely responsible for creating child profiles, managing child-mode credentials, approving missions and rewards, and supervising their child's use of the app.
+- Parents control optional features including Panda chat access, Panda cloud speech recognition consent, and daily video allowances.
 
-These Terms and Conditions govern access to and use of the BALKAVACH application.
+## 3. Account Use & Child Profiles
+- Parents must keep their account password and parent-mode credentials confidential.
+- Child-mode sessions are restricted to child-appropriate features and cannot access parent settings or account deletion.
 
-By creating an account or using BALKAVACH, the parent or guardian confirms that they have reviewed these terms and the BALKAVACH Privacy Policy.
+## 4. Educational Content & Third-Party Video Services (YouTube)
+- Educational videos and Shorts are curated by administrators and played using the official YouTube IFrame Player API.
+- Playback of YouTube videos is subject to YouTube's Terms of Service and Google's Privacy Policy. BALKAVACH does not control YouTube's availability or third-party advertisements served within the YouTube player (`OWNER ACTION` / `UNCONFIRMED` pending Families Ads resolution).
 
-Children may use the application only under the supervision and authorization of their parent or lawful guardian.
+## 5. User-Submitted Photos
+- Children may upload task-proof photos only for parent-assigned missions. Parents are responsible for reviewing uploaded photos.
+- BALKAVACH strips image metadata (EXIF/GPS) upon upload and stores photos privately for family-authorized access only.
 
-## 2. About BALKAVACH
+## 6. Rewards, Stars, XP & Streaks
+- Stars, XP, badges, levels, streaks, and video-minute allowances are in-app virtual progress indicators with no monetary value and cannot be exchanged for cash or external currency.
 
-BALKAVACH is an educational application providing features that may include:
+## 7. Speech Features (Panda)
+- Panda prefers on-device speech recognition. Cloud speech recognition is used only when a parent has granted explicit `panda_voice` consent, which may be revoked at any time in settings.
 
-- Learning missions and activities.
-- Child profiles managed by parents.
-- Task submissions and parent reviews.
-- Educational quizzes.
-- Stars, XP, badges and progress tracking.
-- Educational video content.
-- Panda voice interaction.
-- Parent notifications and family controls.
+## 8. Account Suspension and Deletion
+- Parents may permanently delete their account in-app or via https://api.balkavach.tech/delete-account, as described in the Privacy Policy.
+- BALKAVACH may suspend or terminate accounts that violate these terms, abuse the service, or upload unlawful content (`LEGAL REVIEW REQUIRED`: define notice/appeal process).
 
-Features may change as the application develops.
+## 9. Service Availability & Intellectual Property
+- BALKAVACH is provided on an "as available" basis without uninterrupted-availability guarantees.
+- All BALKAVACH branding, software, and curated mission/quiz content remain the intellectual property of the operator (`OWNER ACTION`: confirm IP ownership entity).
 
-## 3. Parent and guardian responsibilities
-
-Parents and guardians are responsible for:
-
-- Providing accurate registration information.
-- Creating and managing authorized child profiles.
-- Maintaining the confidentiality of account credentials, **[Added]** including the child-mode username and password they create for each child.
-- Supervising children's use of the application.
-- Reviewing permissions and consent requests.
-- Ensuring submitted photographs and other content are appropriate.
-- Contacting BALKAVACH if they suspect unauthorized account access.
-
-Parents must not allow children to use parent-only settings or external services without appropriate supervision.
-
-## 4. Child safety
-
-BALKAVACH is designed to provide a supervised educational experience.
-
-The application may include content review, parental controls and restrictions on external navigation.
-
-Parents should continue to supervise children's use of educational videos, voice features and external content.
-
-BALKAVACH does not guarantee that every third-party video, speech-recognition service or external website is suitable for every child.
-
-## 5. User-submitted content
-
-Parents and children may submit task-proof photographs and other educational activity information.
-
-The parent or guardian is responsible for ensuring that uploaded content is appropriate and that they have the necessary authority to submit it.
-
-Do not upload:
-- Sensitive personal documents.
-- Images of unrelated individuals without permission.
-- Content that is unlawful or harmful.
-- Information that is unnecessary for the educational activity.
-
-Uploaded content is subject to the BALKAVACH Privacy Policy.
-
-## 6. Educational content and rewards
-
-Stars, XP, badges, streaks and other rewards are educational engagement features.
-
-Unless expressly stated otherwise:
-- They are not money.
-- They are not cash balances.
-- They do not represent a guaranteed financial benefit.
-- They cannot be exchanged for cash merely because they appear in the application.
-
-Mission completion and reward calculations are subject to the application's rules and server-side validation.
-
-## 7. Third-party services
-
-Certain features rely on third-party services, including YouTube, Firebase, email delivery and speech-recognition providers.
-
-Those services may have their own terms, privacy policies and processing practices.
-
-Use of a third-party service may be subject to its applicable terms.
-
-## 8. Acceptable use
-
-Users must not:
-- Attempt unauthorized access to another family's account.
-- Circumvent parental controls.
-- Upload malicious or unlawful content.
-- Interfere with application security.
-- Manipulate rewards, quiz results or mission completion.
-- Abuse application APIs or services.
-- Use the application to harm, harass or exploit another person.
-
-We may restrict access where there is evidence of misuse or a security risk, subject to applicable law.
-
-## 9. Account suspension and deletion
-
-**[Corrected]** Parents can delete their account in the app (Settings → Delete account) or, once available, through the public deletion page:
-
-https://api.balkavach.tech/delete-account (**OWNER ACTION:** not built yet)
-
-Deletion requests are subject to identity verification and the applicable data-deletion process described in the Privacy Policy.
-
-Access may be restricted where necessary to protect users, investigate misuse or comply with legal obligations.
-
-## 10. Availability and changes
-
-We aim to maintain reliable service but do not guarantee uninterrupted availability.
-
-Maintenance, network issues, third-party service failures or security incidents may temporarily affect functionality.
-
-We may update application features and these terms. Material changes should be communicated through appropriate channels.
-
-## 11. Intellectual property
-
-The BALKAVACH name, application interface, original software and original educational materials are protected by applicable intellectual-property laws.
-
-Third-party content remains subject to the rights and terms of its respective owners.
-
-Users must not reproduce, redistribute or commercially exploit protected content without permission.
-
-## 12. Limitation and responsibility
-
-BALKAVACH is an educational support tool and does not replace parental supervision, professional education services or professional advice.
-
-Nothing in these terms excludes rights or remedies that cannot legally be excluded under applicable Indian law.
-
-## 13. Governing law
-
-These terms are intended to be governed by the laws of India, subject to applicable consumer-protection, privacy and other mandatory legal requirements.
-
-Any dispute will be handled in accordance with applicable law.
-
-## 14. Contact
-
-For questions about these terms:
-
-**BALKAVACH**
-Dhatri Patel — individual operator (legal identity confirmation pending)
-Email: dhatripatel67@gmail.com
-Website: https://balkavach.tech
-
-**Important:** This is a draft for review, not a final legal agreement. It must be reviewed against the actual product, deletion implementation and applicable Indian law before publication.
+## 10. Limitation of Liability & Governing Law
+`LEGAL REVIEW REQUIRED`: Draft Indian-law compliant liability limitations, indemnity (if any), and Consumer Protection Act / DPDPA disclosures.

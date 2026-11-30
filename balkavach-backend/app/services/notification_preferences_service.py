@@ -59,9 +59,16 @@ CATEGORIES: tuple[Category, ...] = (
 	Category("new_missions", frozenset({"task_assigned", "daily_missions_ready"})),
 	Category(
 		"mission_reviews",
-		# interest_requested: a child's topic request waiting for the parent's review.
+		# interest_requested / panda_chat_access_requested: child requests waiting for the parent's review.
 		frozenset(
-			{"task_submitted", "task_approved", "task_rejected", "task_resubmission_requested", "interest_requested"}
+			{
+				"task_submitted",
+				"task_approved",
+				"task_rejected",
+				"task_resubmission_requested",
+				"interest_requested",
+				"panda_chat_access_requested",
+			}
 		),
 	),
 	Category(

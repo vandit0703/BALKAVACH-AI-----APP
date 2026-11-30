@@ -25,7 +25,7 @@ def upgrade() -> None:
 
     op.execute(sa.text(
         f"ALTER TABLE public.star_transactions "
-        f"DROP CONSTRAINT {CONSTRAINT}"
+        f"DROP CONSTRAINT IF EXISTS {CONSTRAINT}"
     ))
 
     op.execute(sa.text(
@@ -50,7 +50,7 @@ def downgrade() -> None:
 
     op.execute(sa.text(
         f"ALTER TABLE public.star_transactions "
-        f"DROP CONSTRAINT {CONSTRAINT}"
+        f"DROP CONSTRAINT IF EXISTS {CONSTRAINT}"
     ))
 
     op.execute(sa.text(

@@ -1,7 +1,6 @@
-from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Response, status
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -273,20 +272,51 @@ def update_child(
 	return ChildPublic.model_validate(child)
 
 
+class _ChildDeleteBody(ChildUpdate.__base__):
+	password: str = ""
+
+
 @router.delete("/{family_id}/children/{child_id}", status_code=status.HTTP_204_NO_CONTENT)
-def deactivate_child(
+def delete_child(
 	family_id: UUID,
 	child_id: UUID,
+	request: _ChildDeleteBody = Body(default_factory=_ChildDeleteBody),
 	user=Depends(require_parent),
 	session: Session = Depends(get_db),
 ) -> Response:
-	return update_child(
-		family_id,
-		child_id,
-		ChildUpdate(is_active=False),
-		user=user,
-		session=session,
-	) and Response(status_code=status.HTTP_204_NO_CONTENT)
+	"""Permanently delete a child profile and its data after verifying parent password.
+
+	To pause/deactivate a child without deleting data, use PATCH /{family_id}/children/{child_id}
+	with {"is_active": false}.
+	"""
+	from app.core.rate_limit import enforce, password_change_limiter
+	from app.core.security import verify_password
+	from app.services.account_deletion_service import AccountNotFoundError, delete_child_profile
+
+	_require_membership(session, family_id, user.id)
+	ChildProfile = get_model("ChildProfile")
+	exists = (
+		session.query(ChildProfile.id)
+		.filter(ChildProfile.id == child_id, ChildProfile.family_id == family_id)
+		.first()
+	)
+	if exists is None:
+		raise HTTPException(status_code=404, detail="Child profile not found")
+
+	enforce(
+		password_change_limiter,
+		f"child-delete:{user.id}",
+		limit=5,
+		window_seconds=900,
+	)
+	if not request.password or not verify_password(request.password, user.password_hash):
+		raise HTTPException(status_code=403, detail="Password verification failed")
+
+	try:
+		delete_child_profile(session, family_id, child_id, user.id)
+	except AccountNotFoundError as error:
+		raise HTTPException(status_code=404, detail="Child profile not found") from error
+	return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 def _valid_interest_categories(session: Session) -> list[dict[str, str]]:

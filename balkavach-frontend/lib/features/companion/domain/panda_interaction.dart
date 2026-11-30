@@ -7,6 +7,7 @@ import '../../../core/errors/api_exception.dart';
 import '../data/companion_chat_repository.dart';
 import '../data/speech_services.dart';
 import 'lip_sync.dart';
+import 'panda_perf.dart';
 
 /// What Panda is doing. Exactly one at a time.
 enum PandaPhase {
@@ -44,6 +45,10 @@ enum PandaProblem {
 
   /// A parent has not approved text chat, or has since revoked it.
   chatNeedsParent,
+
+  /// The mic button was tapped or let go before listening began, or the hold
+  /// was interrupted: press and hold it while talking.
+  holdToTalk,
 }
 
 /// Allowed moves. Anything else is ignored, so a late callback can never put
@@ -225,11 +230,17 @@ class PandaTalkState {
 ///   stop, interrupt or new turn bumps it, so late results are dropped and
 ///   audio never overlaps.
 /// * Every waiting state has a watchdog, so Panda cannot get stuck.
-/// * The microphone is used only between a tap and the end of that phrase.
+/// * The microphone is used only while the mic button is held (press and
+///   hold to talk, let go to send, slide off to cancel).
 class PandaTalkController extends Notifier<PandaTalkState> {
   static const listenWatchdog = Duration(seconds: 18);
   static const thinkWatchdog = Duration(seconds: 12);
   static const happyRest = Duration(milliseconds: 2500);
+
+  /// After the button is let go, how long the recogniser may take to hand
+  /// back its final words before Panda uses what it heard (or says it heard
+  /// nothing). The plugin itself promotes the last partial after 2 s.
+  static const releaseWatchdog = Duration(seconds: 4);
 
   late SpeechInput _input;
   late SpeechOutput _output;
@@ -249,6 +260,32 @@ class PandaTalkController extends Notifier<PandaTalkState> {
   bool _speechPrepared = false;
   bool _permanentlyDenied = false;
 
+  /// Hold-to-talk: the mic button is held down right now.
+  bool _held = false;
+
+  /// The hold ended by sliding off the button: discard, no hint.
+  bool _holdCancelled = false;
+
+  /// A press is between "finger down" and "listening" (consent, permission,
+  /// set-up). A second press is ignored meanwhile.
+  bool _starting = false;
+
+  /// Final words the recogniser produced on its own while the button was
+  /// still held. Sent on release; dropped on cancel.
+  String? _pendingFinal;
+
+  /// Which recogniser the current hold listens with.
+  bool _listenOnDevice = false;
+
+  /// The panel closed: late async work must not act.
+  bool _disposed = false;
+
+  /// The recogniser set-up started ahead of the first press, if running.
+  Future<void>? _warming;
+
+  /// Times each voice turn (step names and milliseconds only).
+  final _perf = PandaPerf();
+
   /// Whether microphone permission was permanently denied in this session.
   bool get isMicPermanentlyDenied => _permanentlyDenied;
 
@@ -259,7 +296,9 @@ class PandaTalkController extends Notifier<PandaTalkState> {
     _chat = ref.watch(companionChatRepositoryProvider);
     lipSync = LipSyncController();
     ref.onDispose(() {
+      _disposed = true;
       _epoch++;
+      _held = false;
       _watchdog?.cancel();
       _rest?.cancel();
       lipSync.dispose();
@@ -359,7 +398,10 @@ class PandaTalkController extends Notifier<PandaTalkState> {
   /// Voice must be allowed ([checkVoiceConsent]): always re-checked from the
   /// authoritative server source for cloud speech, and checked if unknown or
   /// changed for on-device speech.
-  Future<void> startListening() async {
+  Future<void> startListening({
+    bool hold = false,
+    bool consentChecked = false,
+  }) async {
     if (state.busy) return; // a turn is already in flight
     if (_permanentlyDenied) {
       _fail(PandaProblem.micPermanentlyDenied, typing: true);
@@ -367,25 +409,39 @@ class PandaTalkController extends Notifier<PandaTalkState> {
     }
     _rest?.cancel();
     lipSync.cancel(); // the mouth stops with the voice, before anything awaits
-    // Always check whether on-device speech is still available. If it is not,
-    // we must never quietly fall back to the cloud recogniser without consent.
-    final onDeviceNow = await _input.onDeviceAvailable();
-    if (onDeviceNow != state.onDeviceSpeech) {
-      state = state.copyWith(clearVoiceAllowed: true, onDeviceSpeech: onDeviceNow);
-    }
-    // For cloud speech, always verify active parent consent from the server so
-    // a recent withdrawal is respected immediately.
-    if (!onDeviceNow || state.voiceAllowed != true) {
-      if (!await checkVoiceConsent()) return;
-    }
-    final onDevice = state.onDeviceSpeech == true;
     final epoch = ++_epoch;
     await _output.stop();
     if (epoch != _epoch) return;
 
+    // A server answer that passed in this same set-up, with no prompt or
+    // dialog shown since. Only then may the check right before the mic opens
+    // be skipped: one check per press, never a remembered answer.
+    var consentFresh = false;
+    if (!consentChecked && state.voiceAllowed != true) {
+      // Not known to be allowed: ask before the recogniser is even set up.
+      if (!await _consentNow(epoch)) return;
+      consentFresh = true;
+    }
+
+    // A warm-up started when the panel opened: wait for it rather than set
+    // the recogniser up a second time.
+    final warming = _warming;
+    if (warming != null) {
+      await warming;
+      if (epoch != _epoch) return;
+    }
+
     if (!_speechPrepared) {
       final hasPerm = await _input.hasPermission();
       if (epoch != _epoch) return;
+      if (!hasPerm) {
+        // Android may now show its permission prompt: never before voice is
+        // known to be allowed, and the answer is stale once a prompt shows.
+        if (!consentChecked && !consentFresh && !await _consentNow(epoch)) {
+          return;
+        }
+        consentFresh = false;
+      }
       if (!_go(
         hasPerm
             ? PandaPhase.initializing
@@ -411,21 +467,46 @@ class PandaTalkController extends Notifier<PandaTalkState> {
         return;
       }
       _speechPrepared = true;
+      _perf.mark(
+        hasPerm ? PandaPerfEvent.recognizerReady : PandaPerfEvent.permission,
+      );
     } else if (!_go(PandaPhase.initializing)) {
       return;
     }
 
     final localeId = await _input.localeFor(_language);
     if (epoch != _epoch) return;
+    _perf.mark(PandaPerfEvent.locale);
     if (localeId == null) {
       _fail(PandaProblem.listenLanguageMissing, typing: true);
       return;
     }
 
+    // Hold-to-talk: the microphone opens only while the finger is still on
+    // the button. Let go (or interrupted) during set-up: nothing is recorded.
+    if (hold && !_held) {
+      _endUnheldStart();
+      return;
+    }
+
+    // The check that gates the microphone: fresh from the server, right
+    // before it opens, never a remembered answer. It also re-reads whether
+    // the recogniser is on-device, so a phone that lost its on-device
+    // recogniser never falls back to the cloud one without consent.
+    if (!consentFresh && !await _consentNow(epoch)) return;
+    _perf.mark(PandaPerfEvent.consent);
+    if (hold && !_held) {
+      _endUnheldStart(); // let go while consent was being checked
+      return;
+    }
+    final onDevice = state.onDeviceSpeech == true;
+
     if (!_go(PandaPhase.listening)) return;
     debugPrint(
       'Panda[trace]: enterListening locale=$localeId onDevice=$onDevice',
     );
+    _pendingFinal = null;
+    _listenOnDevice = onDevice;
     state = state.copyWith(heard: '', clearProblem: true, spokenWords: 0);
     _arm(listenWatchdog, epoch, () {
       unawaited(_input.cancel().catchError((_) {}));
@@ -435,13 +516,22 @@ class PandaTalkController extends Notifier<PandaTalkState> {
       localeId: localeId,
       onPartial: (words) {
         if (epoch == _epoch && state.phase == PandaPhase.listening) {
+          _perf.mark(PandaPerfEvent.firstPartial);
           state = state.copyWith(heard: words);
         }
       },
       onFinal: (words) {
-        if (epoch == _epoch && state.phase == PandaPhase.listening) {
-          unawaited(_respond(words, epoch, voice: true, onDevice: onDevice));
+        if (epoch != _epoch || state.phase != PandaPhase.listening) return;
+        _perf.mark(PandaPerfEvent.finalResult);
+        if (hold && _held) {
+          // The recogniser ended on its own while the button is still held:
+          // keep the words until the child lets go (or slides off).
+          _watchdog?.cancel();
+          _pendingFinal = words;
+          state = state.copyWith(heard: words);
+          return;
         }
+        unawaited(_respond(words, epoch, voice: true, onDevice: onDevice));
       },
       onError: (error) {
         if (epoch != _epoch || state.phase != PandaPhase.listening) return;
@@ -473,11 +563,198 @@ class PandaTalkController extends Notifier<PandaTalkState> {
       // is offered typing instead.
       onDevice: onDevice,
     );
+    if (epoch == _epoch && state.phase == PandaPhase.listening) {
+      _perf.mark(PandaPerfEvent.listening);
+    }
+    if (!hold) return;
+    if (epoch != _epoch) {
+      // Cancelled or stopped while the platform was still starting: make
+      // sure the recogniser is closed (a cancel sent earlier may have been
+      // a no-op on the native side).
+      await _input.cancel().catchError((_) {});
+      return;
+    }
+    if (!_held && state.phase == PandaPhase.listening) {
+      // Let go while the platform was still starting: stop now.
+      await _finishHold(epoch);
+    }
   }
 
   /// The child finished talking early: keep what was heard.
   Future<void> finishListening() async {
     if (state.phase == PandaPhase.listening) await _input.stop();
+  }
+
+  /// Hold-to-talk: the finger went down on the mic button.
+  ///
+  /// Checks voice is allowed, lets [confirmMic] explain the microphone before
+  /// the system permission prompt (return false to stay closed), then opens
+  /// the microphone only if the button is still held. Repeated or concurrent
+  /// presses are ignored while one is in flight.
+  Future<void> pressMic({Future<bool> Function()? confirmMic}) async {
+    if (_starting || state.busy) return;
+    _starting = true;
+    _held = true;
+    _holdCancelled = false;
+    _perf.start();
+    try {
+      if (_permanentlyDenied && await _input.hasPermission()) {
+        // Granted in the phone's settings since.
+        _permanentlyDenied = false;
+        _speechPrepared = false;
+      }
+      var consentChecked = false;
+      if (!_permanentlyDenied) {
+        // The consent check that gates the microphone runs in
+        // startListening, right before it opens. This earlier one is only
+        // needed when a prompt could be shown first (the explanation or
+        // Android's permission dialog: never before voice is allowed), or
+        // when the last answer was not "allowed" (to say why at once).
+        final permitted = await _input.hasPermission();
+        if (!permitted || state.voiceAllowed != true) {
+          if (!await checkVoiceConsent()) {
+            _held = false;
+            return;
+          }
+          consentChecked = true;
+          _perf.mark(PandaPerfEvent.consentPrecheck);
+        }
+        if (confirmMic != null && !await confirmMic()) {
+          _held = false;
+          if (!state.typing) toggleTyping();
+          return;
+        }
+      }
+      await startListening(hold: true, consentChecked: consentChecked);
+    } finally {
+      _starting = false;
+    }
+  }
+
+  /// Sets the recogniser up ahead of the first press, so that press does not
+  /// wait for it. Only when voice is allowed and the microphone permission is
+  /// already granted, so no prompt can appear. Never listens and never opens
+  /// the microphone. Shares one set-up with a press that comes meanwhile.
+  Future<void> warmUp() =>
+      _warming ??= _warmUp().whenComplete(() => _warming = null);
+
+  Future<void> _warmUp() async {
+    if (_disposed || _speechPrepared || _permanentlyDenied) return;
+    if (_starting || state.busy || state.voiceAllowed != true) return;
+    if (!await _input.hasPermission() || _disposed) return;
+    final clock = Stopwatch()..start();
+    final availability = await _input.prepare();
+    if (_disposed || availability != SpeechAvailability.ready) {
+      debugPrint(
+        'Panda[perf]: warmup notReady ${clock.elapsedMilliseconds}ms',
+      );
+      return;
+    }
+    _speechPrepared = true;
+    await _input.localeFor(_language);
+    debugPrint('Panda[perf]: warmup ready ${clock.elapsedMilliseconds}ms');
+  }
+
+  /// Asks the server now whether voice is allowed, for a turn started at
+  /// [epoch]. False (with the reason shown) when not, or when it cannot be
+  /// asked: the microphone then stays closed.
+  Future<bool> _consentNow(int epoch) async {
+    final PandaVoiceConsent consent;
+    try {
+      consent = await _evaluateVoice();
+    } on ApiException {
+      if (epoch == _epoch) _fail(PandaProblem.network, typing: true);
+      return false;
+    }
+    if (epoch != _epoch) return false;
+    if (state.voiceAllowed == true) return true;
+    _fail(
+      consent.refused
+          ? PandaProblem.voiceTurnedOff
+          : PandaProblem.voiceNeedsParent,
+      typing: true,
+    );
+    return false;
+  }
+
+  /// Hold-to-talk: the finger was lifted from the mic button. Ends the
+  /// recording and sends what was heard.
+  Future<void> releaseMic() async {
+    if (!_held) return;
+    _held = false;
+    _perf.mark(PandaPerfEvent.release);
+    if (state.phase == PandaPhase.listening) await _finishHold(_epoch);
+  }
+
+  /// Hold-to-talk: the finger slid off the mic button ([interrupted] false),
+  /// or the system took the touch away ([interrupted] true). Whatever was
+  /// recorded is discarded and never sent.
+  Future<void> cancelMic({bool interrupted = false}) async {
+    if (!_held) return;
+    _held = false;
+    _holdCancelled = !interrupted;
+    if (state.phase != PandaPhase.listening) return; // set-up sees the flags
+    _perf.end(PandaPerfEvent.cancelled);
+    _epoch++;
+    _watchdog?.cancel();
+    _pendingFinal = null;
+    await _input.cancel().catchError((_) {});
+    if (interrupted) {
+      _fail(PandaProblem.holdToTalk);
+    } else {
+      _go(PandaPhase.idle);
+      state = state.copyWith(heard: '', clearProblem: true);
+    }
+  }
+
+  /// Shows how to talk (Panda was tapped, or the mic was only tapped).
+  void showHoldHint() {
+    if (state.busy) return;
+    state = state.copyWith(problem: PandaProblem.holdToTalk);
+  }
+
+  /// Ends a hold that never reached listening.
+  void _endUnheldStart() {
+    _watchdog?.cancel();
+    final cancelled = _holdCancelled;
+    _holdCancelled = false;
+    _perf.end(PandaPerfEvent.cancelled);
+    if (cancelled) {
+      _go(PandaPhase.idle);
+      state = state.copyWith(heard: '', clearProblem: true);
+    } else {
+      _fail(PandaProblem.holdToTalk);
+    }
+  }
+
+  /// Stops the recogniser after the button was let go and sends its words.
+  /// A watchdog makes sure Panda never stays listening if the recogniser
+  /// goes quiet after the stop.
+  Future<void> _finishHold(int epoch) async {
+    final pending = _pendingFinal;
+    if (pending != null) {
+      _pendingFinal = null;
+      // The reply (and Panda speaking it) runs on its own: letting go never
+      // waits for Panda to finish talking.
+      unawaited(
+        _respond(pending, epoch, voice: true, onDevice: _listenOnDevice),
+      );
+      return;
+    }
+    _arm(releaseWatchdog, epoch, () {
+      if (state.phase != PandaPhase.listening) return;
+      final words = state.heard.trim();
+      unawaited(_input.cancel().catchError((_) {}));
+      if (words.isNotEmpty) _perf.mark(PandaPerfEvent.finalResult);
+      if (words.isEmpty) {
+        _fail(PandaProblem.notHeard);
+      } else {
+        unawaited(
+          _respond(words, epoch, voice: true, onDevice: _listenOnDevice),
+        );
+      }
+    });
+    await _input.stop();
   }
 
   /// Typed text or a suggestion chip.
@@ -516,6 +793,7 @@ class PandaTalkController extends Notifier<PandaTalkState> {
         recentContentIds: _recentContentIds.toList(growable: false),
       );
       if (epoch != _epoch || state.phase != PandaPhase.thinking) return;
+      _perf.mark(PandaPerfEvent.reply);
       _watchdog?.cancel();
       _followUp = reply.followUp;
       if (reply.contentId != null) {
@@ -570,7 +848,10 @@ class PandaTalkController extends Notifier<PandaTalkState> {
       text,
       languageCode: languageCode ?? _language,
       onStart: () {
-        if (epoch == _epoch && state.talking) lipSync.audioStarted();
+        if (epoch == _epoch && state.talking) {
+          _perf.end(PandaPerfEvent.firstSpoken);
+          lipSync.audioStarted();
+        }
       },
       onWord: (word) {
         if (epoch == _epoch && state.talking) {
@@ -607,7 +888,9 @@ class PandaTalkController extends Notifier<PandaTalkState> {
   }
 
   void _fail(PandaProblem problem, {bool typing = false}) {
+    _perf.end(PandaPerfEvent.failed);
     _watchdog?.cancel();
+    _pendingFinal = null;
     lipSync.cancel();
     if (state.phase == PandaPhase.speaking) _go(PandaPhase.idle);
     _go(PandaPhase.error);
@@ -623,7 +906,10 @@ class PandaTalkController extends Notifier<PandaTalkState> {
 
   /// Stops everything at once (Stop button, closing the panel, app paused).
   Future<void> stop() async {
+    _perf.end(PandaPerfEvent.cancelled);
     _epoch++;
+    _held = false;
+    _pendingFinal = null;
     lipSync
         .cancel(); // synchronous: the mouth stops before the voice call returns
     _watchdog?.cancel();

@@ -23,7 +23,7 @@ class AdminUserPublic(_Timestamped):
 	preferred_language: str
 	is_active: bool
 	created_at: datetime
-	last_login_at: datetime | None
+	last_login_at: datetime | None = None
 
 	@field_serializer("created_at", "last_login_at")
 	def _ser(self, value):

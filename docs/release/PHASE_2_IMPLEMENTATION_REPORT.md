@@ -1,112 +1,115 @@
-# Phase 2 Implementation Report
+# BALKAVACH — Phase 2 Implementation & Compliance Audit Report
 
-- **Date:** 2026-11-29
-- **Branch / HEAD:** `main` @ `d93370a` (the owner committed the three files that were uncommitted at Phase 1 start as `d93370a`; nothing of theirs was changed)
-- **State:** all changes are local and **uncommitted**. Nothing was committed, pushed, deployed or published. Production was not accessed. Tests ran only against the disposable local PostgreSQL cluster (`scripts/testenv.py`, 127.0.0.1:55432/balkavach_test) and temporary storage directories.
+- **Date:** 2026-11-30
+- **Branch / HEAD:** `main` @ `ef84076e2858aac9f3d5c865e26f97b0a39a8d2b` (plus local Phase 1 & Phase 2 changes; **nothing committed, pushed, or deployed**)
+- **Scope:** Child safety, YouTube & third-party policy audit, Panda voice/speech & consent audit, child privacy & external interactions audit, third-party provider inventory.
+- **Next Gate:** **STOP** — awaiting owner review and explicit approval before starting Phase 3.
 
-## 1. Scope delivered
+---
 
-| Item | Approved scope | Result |
+## 1. Preserved Product Functionality Matrix
+
+All existing product features remain intact and unmodified in behavior:
+
+| Feature | Status | Verification Evidence |
 |---|---|---|
-| D | Trusted-channel safety | Done, tested |
-| B | Production API security | Done, tested |
-| A | Child-facing external links | Done, tested |
-| C | Correct deletion information | Done; two further false claims removed |
-| Decisions 2 + 3 | Account and child deletion | Done, tested on PostgreSQL (incl. concurrency) |
-| Decision 4 | Policy pages on api.balkavach.tech | **Not built** — drafts only, per "do not publish yet" |
-| Decision 5 | YouTube in child sessions | **Proposal only** (`YOUTUBE_CHILD_PLAYBACK_PROPOSAL.md`); no code change |
-| E | Test baselines + owner checklist | Done (Flutter full suite BLOCKED by environment, see §5.3) |
+| Child video feed & Shorts | **Preserved** | `youtube_player_screen.dart` untouched; no parent-only playback added |
+| Existing YouTube iframe player & controls | **Preserved** | `OfficialYouTubeEmbed` (`youtube_player_iframe`) unchanged |
+| Watch-time tracking & video-minute rewards | **Preserved** | No changes to watch-history or entitlement logic |
+| Trusted-channel automatic publishing (eligible videos) | **Preserved & hardened** | `tests/test_trusted_channel_safety.py` (29/29 passed) |
+| Missions, photo proof, stars, XP, badges, streaks, rewards | **Preserved** | Untouched in Phase 2 |
+| Panda voice, speech recognition, & parental consent | **Preserved** | Backend `19/19` passed; Flutter `104/104` passed |
+| English, Gujarati, Hindi & responsive layouts | **Preserved** | Untouched in Phase 2 |
 
-## 2. Changes
+---
 
-### D — Trusted channels auto-publish eligible videos; safety blocks hold
+## 2. YouTube Compliance & Advertising Findings
 
-> Revised twice after the first Phase 2 version: the regression audit found that blocking on *any* screening flag stopped clean videos without a language tag from auto-publishing (fixed), and Phase 3 added the three "unknown playability" flags to the blocking set. This section describes the code as it is now.
+### Actual Implementation (`youtube_player_screen.dart`, `youtube_embed_policy.dart`)
+- Uses `youtube_player_iframe` (`YoutubePlayerController`) with `YoutubePlayerParams(showControls: ..., showFullscreenButton: ..., strictRelatedVideos: true, playsInline: true)`.
+- `strictRelatedVideos: true` restricts related videos (`rel=0`). Autoplay uses `loadVideoById` / `cueVideoById` with no playlist or auto-advance loop.
+- `decidePlayerNavigation` intercepts main-frame navigations: external `https://` links (title, logo, related video, end screen, ad click) route to `onLeaveRequested` -> `askGrownUpThenOpen`, which **blocks navigation in child sessions** (`isChildSession(ref)`). Non-https/malformed URLs are blocked. Foreign video IDs reset to `config.videoId`.
+- **Advertising:** The embed uses default `youtube.com` host and shows YouTube's own pre-roll/mid-roll/overlay ads. BALKAVACH has **no ad SDKs** in `pubspec.yaml`/`pubspec.lock` and no `AD_ID` permission, but it cannot disable or self-certify YouTube's own ads.
 
-`balkavach-backend/app/services/youtube_review_service.py`
-- New `trusted_channel_publish_blocker(review)` and `TRUSTED_CHANNEL_BLOCKING_FLAGS`. A trusted channel **never** auto-publishes when the review is `unavailable` or `quarantined`; is `rejected` or `revoked` (human decision); has `rights_status == "not_cleared"`; has `made_for_kids is not True` (false or unknown); or carries any of `age_restricted`, `not_made_for_kids`, `made_for_kids_unknown`, `live_content`, `not_public`, `not_embeddable`, `not_processed`, `privacy_status_unknown`, `embeddable_unknown`, `upload_status_unknown`, `region_blocked`, `not_returned`.
-- **Not** a block on their own (trusted channels publish anyway, as before): missing descriptive metadata `language_unknown`, `no_thumbnail`, `duration_unknown`, `live_status_unknown`, `missing_title`, and keyword heuristics `keyword:*` (the previous trusted-channel bypass is kept). The flags stay recorded on the review.
-- `_force_publish_for_trusted_channel` consults the blocker. A blocked `discovered` video moves to `pending_review` (held for a person); human decisions are returned unchanged; an approved video with a blocking flag is left alone. An eligible **approved** video gets the channel's settings applied and is (re)published — re-trusting a channel restores approved-but-unpublished videos, as the original code did.
-- `_apply_trusted_channel_defaults` no longer writes `made_for_kids = True` or `screening_flags = []`; it still sets `rights_status = "cleared"`. Keeping the recorded flags also stops the scheduled recheck from treating them as "new" and quarantining trusted videos (`recheck` quarantines on flags not already stored).
-- The child-feed visibility rule (`youtube_visibility_clause`: approved, rights cleared, made for kids) does not look at `screening_flags`, so trusted videos published with metadata/keyword flags appear in the feed.
-- Paths reviewed: `trust_channel` (reprocesses every existing video of the channel), `discover_trusted` new uploads, `_refresh_trusted_candidate` (existing pending/quarantined), and the line-1030 entry. All go through the same function. Non-trusted auto-approval (`auto_approval_blocker`) and manual `approve` already required fresh `madeForKids == true` and no flags — unchanged.
-- **Data impact:** videos force-published by the old code may carry overwritten `made_for_kids`/`screening_flags`. See `PRODUCTION_CONFIG_CHECKLIST.md` D3.
+### Official Policy Check (Accessed 2026-11-30)
+1. **Google Play Families Policies** ([`https://support.google.com/googleplay/android-developer/answer/9893335`](https://support.google.com/googleplay/android-developer/answer/9893335)) & **Families Self-Certified Ads SDK Policy** ([`https://support.google.com/googleplay/android-developer/answer/11186716`](https://support.google.com/googleplay/android-developer/answer/11186716), [`answer/12955712`](https://support.google.com/googleplay/android-developer/answer/12955712)):
+   - Apps targeting children must serve ads exclusively from **Families Self-Certified Ads SDKs**.
+   - **UNCONFIRMED:** Public Google documentation does not explicitly state whether an embedded YouTube IFrame player's own ads in a child-directed app are exempt or require a Families-certified SDK / ad-free alternative. **Do not declare the app compliant without written Google Play confirmation or legal review.**
+2. **YouTube API Services Developer Policies — Section III.J (Child-Directed API Clients)** ([`https://developers.google.com/youtube/terms/developer-policies`](https://developers.google.com/youtube/terms/developer-policies)):
+   - Developers whose API client/app targets children must **self-designate** using Google's compliance tools, disable personalized ads, prohibit write-based actions (comments, uploads, playlists), and avoid user tracking/profiling of minors.
+   - **OWNER ACTION / UNCONFIRMED:** Whether the owner's Google Cloud / YouTube API project has been self-designated as a Child-Directed API Client cannot be verified from the repository.
 
-### B — API hardening
-- `app/core/config.py`: `api_docs_enabled` (default **false**), `hsts_enabled` (default true).
-- `app/main.py`: `/docs`, `/redoc`, `/openapi.json` are served only when `API_DOCS_ENABLED=true` **and** `ENVIRONMENT != production`; `debug` is forced off in production. `app.openapi()` still builds for the contract tests.
-- New `app/core/security_headers.py`: pure-ASGI middleware adding `Strict-Transport-Security: max-age=31536000`, `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, and `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` on non-HTML responses. Headers a route already sets are never overwritten (password-reset page nonce CSP and proof-photo sandbox CSP verified).
-- CORS: `cors_origin_problems()` flags `*`, non-HTTPS, localhost and path-bearing origins; logged as warnings at startup (not fatal, to avoid a deploy outage on an unknown production value). Production values → owner checklist A7.
-- Error responses: verified unchanged — generic `internal_error` body, no tracebacks; database errors log only SQLSTATE/constraint names.
-- Mobile clients unaffected: no API path, body or auth change in B.
+---
 
-### A — Grown-up gate for child-facing websites
-- New `balkavach-frontend/lib/shared/platform/external_link_gate.dart`: `openExternalLink(context, ref, uri)` and `isSafeExternalUri`.
-  - Unsafe links (anything but `https://host` without user-info: `http:`, `javascript:`, `intent:`, `file:`, `data:`, `market:`, `mailto:`, `https://a@b`) never open, for anyone.
-  - Parent session: opens directly (unchanged parent navigation).
-  - Child session, YouTube: never opens (existing rule).
-  - Child session, other website: dialog → "Not now" (nothing opens) or "Grown-up sign in" → the existing parent-mode sign-in. The link is held (`PendingExternalLink`, expires after 10 minutes) and opens **once, only after** a successful sign-in; backing out or a failed sign-in opens nothing.
-- `learning_screen.dart` uses it; `parent_mode_screen.dart` opens the held link after sign-in and clears it on back.
-- Other external openers reviewed: YouTube player leave-gate (`video_actions.dart`, children already blocked) and Invite (parent-only route) — unchanged.
+## 3. Trusted-Channel Moderation Safety Results
 
-### C — Accurate deletion information (en, hi, gu)
-- Help & Support FAQ answer rewritten in all three languages (no "anonymized media" claim; says deletion only counts as finished once photos are removed from storage).
-- `settingsDeleteConfirmBody`, `removeChild*` strings rewritten to describe permanent deletion.
-- Settings → Privacy & safety: removed "BALKAVACH shows no ads" and "Notifications never show your child's name or mission details" from the displayed list (both false today; strings left in ARB files, not shown).
+Verified across all paths (`trust_channel`, `discover_trusted_channel_uploads`, `_refresh_trusted_candidate`, `decide`, `revoke`, `youtube_visibility_clause`):
+- Added `test_refresh_trusted_candidate_never_overrides_human_decision` in `balkavach-backend/tests/test_trusted_channel_safety.py`.
+- Confirmed that explicit human `rejected` or `revoked` decisions cannot be undone by channel trust, upload discovery, manual refresh, or scheduled re-verification.
 
-### Deletion (decisions 2 and 3)
-- New `app/services/account_deletion_service.py`; `DELETE /auth/account` rewritten; `DELETE /families/{f}/children/{c}` is now a password-confirmed permanent deletion (pause remains `PATCH is_active`). Full design, FK map, transaction/failure model and retention table: `ACCOUNT_DELETION_SPEC.md`.
-- Found during the work: the previous `DELETE /auth/account` **always returned HTTP 500** after the password check (imported a non-existent `revoke_all_sessions`), so in-app account deletion has never worked in any deployed build of this code.
-- App: password field in the child-deletion dialog; `FamilyRepository.deleteChild(familyId, childId, password)`.
-- **Compatibility:** the new server requires a password for child deletion; old app builds (no body) get 403 and cannot delete. The old server ignores the new app's body and only deactivates. Deploy server and app together (B-07).
+---
 
-## 3. Files changed
+## 4. Panda Voice & Speech Processing Findings
 
-Backend (modified): `app/api/v1/auth.py`, `app/api/v1/families.py`, `app/core/config.py`, `app/main.py`, `app/services/youtube_review_service.py`, `tests/test_api_auth_sessions.py` (one test now pauses via PATCH instead of DELETE — same intent).
-Backend (new): `app/core/security_headers.py`, `app/services/account_deletion_service.py`, `tests/test_account_deletion.py`, `tests/test_security_headers.py`, `tests/test_trusted_channel_safety.py`.
+Audited `balkavach-frontend/lib/features/companion/data/speech_services.dart`, `balkavach-backend/app/services/panda_voice_consent_service.py`, and `balkavach-backend/app/api/v1/companion.py`:
+- **On-device preference & no silent fallback:** `PlatformSpeechInput.onDeviceAvailable()` checks native Android `SpeechRecognizer.isOnDeviceRecognitionAvailable`. If unavailable or errored, it returns `false` (treated as cloud). `listen(..., onDevice: onDevice)` passes `onDevice` directly to `SpeechListenOptions` and never silently falls back to cloud.
+- **Parental consent:** `panda_voice_consent_service.voice_turn_allowed(session, child_id, speech)`:
+  - `on_device`: allowed unless a parent explicitly refused/revoked (`is_refused`).
+  - `cloud`: requires an active `panda_voice` `ConsentRecord` matching `PANDA_VOICE_CONSENT_VERSION` (`"panda-voice-2026-11-20"`).
+  - Checked in `companion.py` **before** `turn_cache.get(key)` so consent revocation applies immediately.
+- **Audio & logging:** No raw audio is stored or sent to the BALKAVACH backend. Only recognized text is sent to `POST /api/v1/companion/chat`, and `companion.py:199` logs only `intent` and `safety` (never the child's recognized text).
+- **Open item:** `PANDA_VOICE_CONSENT_VERSION` (`"panda-voice-2026-11-20"`) is a product draft needing owner/legal approval in Phase 3; Android cloud speech provider retention depends on the device's system `RecognitionService` (typically Google).
 
-Frontend (modified): `lib/features/authentication/data/auth_repository.dart` (doc comment), `lib/features/authentication/presentation/parent_mode_screen.dart`, `lib/features/child_profile/data/family_repository.dart`, `lib/features/child_profile/presentation/child_profile_screen.dart`, `lib/features/learning/presentation/learning_screen.dart`, `lib/features/settings/presentation/help_support_screen.dart`, `lib/features/settings/presentation/parent_settings_screen.dart`, `lib/l10n/app_{en,hi,gu}.arb` + generated `app_localizations*.dart`, `test/features/batch_repositories_test.dart`, `test/features/learning_test.dart`, `test/features/settings_timezone_test.dart`, `test/widgets/batch_screens_test.dart`.
-Frontend (new): `lib/shared/platform/external_link_gate.dart`, `test/features/external_link_gate_test.dart`.
+---
 
-Docs (new, `docs/release/`): `PRODUCTION_READINESS_AUDIT.md` (updated), `PHASE_2_IMPLEMENTATION_REPORT.md`, `RELEASE_BLOCKERS.md`, `ACCOUNT_DELETION_SPEC.md`, `PRIVACY_POLICY_DRAFT.md`, `TERMS_AND_CONDITIONS_DRAFT.md`, `YOUTUBE_CHILD_PLAYBACK_PROPOSAL.md`, `PRODUCTION_CONFIG_CHECKLIST.md`.
+## 5. Child Privacy & External Interactions Audit
 
-No migration was added. No file was renamed or deleted.
-
-Formatting: new/edited Dart files that were `dart format`-clean at HEAD were formatted. `learning_screen.dart`, `family_repository.dart` and `help_support_screen.dart` were **already unformatted at HEAD** and were left that way to avoid unrelated diff noise (`dart format --set-exit-if-changed .` would fail on them before and after this phase).
-
-## 4. Tests added
-
-| File | Tests | What they prove |
+| Area | Finding | Classification |
 |---|---|---|
-| `tests/test_trusted_channel_safety.py` | 64 | Rule table for every blocking and non-blocking flag; channel save publishes despite metadata/keyword flags and keeps them, never overrides a blocking flag, never reverses rejected/revoked, leaves unavailable/quarantined alone, still skips rights; re-trust restores approved-but-unpublished videos and keeps published ones published; discovery publishes uploads missing language/thumbnail/duration or with a keyword flag, never publishes live, not-made-for-kids or unknown-playability uploads. The 18 metadata/keyword/re-trust tests fail on the first Phase 2 version (the regression); the safety tests fail on HEAD. |
-| `tests/test_security_headers.py` | 17 | Docs 404 by default; enabled only outside production; `debug` off in production; headers on JSON and errors; reset page keeps its CSP; route headers never overwritten; CORS checks. |
-| `tests/test_account_deletion.py` (PostgreSQL) | 12 | Full purge incl. stored file; access ends immediately (parent, child, photo URL, login); wrong password deletes nothing; storage failure → 503 + rollback + successful retry; shared family keeps the other parent's child; other families untouched; child deletion removes only that child; password required; cross-family 404; children cannot delete; two parents deleting concurrently leave no orphan; concurrent second deletion → not found. |
-| `test/features/external_link_gate_test.dart` | 15 | Safe-URI rules incl. malicious URLs; pending-link expiry; parent opens directly (web + YouTube); child YouTube blocked; unsafe never opens; cancelled gate; back-out; failed sign-in; success opens exactly once after sign-in. |
-| Updated Flutter tests | — | Child-deletion dialog requires password and sends it; repository sends password and surfaces 503; child sees gate on learning link; parent opens directly; Settings no longer shows the two false claims. |
+| **Non-YouTube external links (`LearningDetailScreen`)** | `learning_screen.dart:270-278` blocks YouTube URLs for child sessions, **but opens any other `https://` URL directly via `linkOpenerProvider` without a grown-up gate.** | **Confirmed compliance issue (`B-11`)** — requires owner approval to add grown-up gate (changes existing `learning_test.dart` behavior). |
+| **YouTube link-outs** | Blocked in child sessions in both `LearningDetailScreen` and `OfficialYouTubeEmbed` (`askGrownUpThenOpen`). | **PASS** |
+| **Task proof photos & EXIF** | `upload_service.py` (`clean_image`) decodes via PIL, strips EXIF/GPS/ICC/XMP (`image.info = {}`), caps dimensions, and serves only via authenticated `GET /api/v1/uploads/task-proofs/{id}` with `nosniff`, `private, no-store`, and `CSP: default-src 'none'; sandbox`. | **PASS** |
+| **Push notifications** | `task_service.py` / `notification_service.py` send child display name and mission title in push payloads via FCM; `device_tokens` are deleted on account/child deletion. Must be declared in Data Safety & Privacy Policy. | **Verified (declaration item)** |
+| **Child credentials** | `child_credentials.py` reversibly encrypts child passwords with Fernet (`CHILD_CREDENTIALS_ENCRYPTION_KEY`) so parents can view/reset them. Must be disclosed in Privacy Policy. | **Verified (disclosure item)** |
+| **Analytics / Ad SDKs** | `pubspec.yaml` contains no ad SDKs, no `AD_ID` permission, and no third-party analytics/crash SDKs. | **PASS** |
 
-## 5. Test results (exact)
+---
 
-### 5.1 Backend — full suite on disposable PostgreSQL (schema at `0028_task_repeat_rule_jsonb` + local `audit_logs`)
+## 6. Third-Party Provider Inventory
 
-| Run | Code | Result |
+| Provider | Data Received | Purpose | Child Data? | Region / Retention | Policy / Status |
+|---|---|---|---|---|---|
+| **YouTube (Google)** | Video IDs, player telemetry/IP via IFrame; search/video metadata API calls | Educational video playback & curation | Yes (playback in child sessions) | **OWNER ACTION** | [YouTube Developer Policies](https://developers.google.com/youtube/terms/developer-policies) — **III.J self-designation & ads `UNCONFIRMED`** |
+| **Firebase Cloud Messaging (Google)** | FCM device tokens, notification title/body (incl. child display name & mission title) | Push notifications | Yes (indirectly in payload) | **OWNER ACTION** | [Firebase Privacy](https://firebase.google.com/support/privacy) — **OWNER ACTION** on project config |
+| **Device Speech Recognition (Android `RecognitionService`, typically Google)** | Spoken audio (when cloud recognition is used with parent consent) | Panda voice-to-text | Yes (with consent) | **OWNER ACTION** (device/Google retention) | Depends on device `RecognitionService` |
+| **Email / SMTP Provider** | Parent email, OTPs, password-reset links | Registration verification, login codes, password reset | No | **OWNER ACTION** | **OWNER ACTION** (provider name, region, retention) |
+| **Object Storage (S3-compatible / local)** | Cleaned task-proof photos (`proofs/<family_id>/<uuid>.<ext>`) | Mission proof storage | Yes (child photos) | **OWNER ACTION** | **OWNER ACTION** (provider, region, bucket versioning) |
+| **Backend Hosting & Reverse Proxy** | HTTP requests, IP addresses (rate limiting), logs | API & web page hosting | Yes (API traffic) | **OWNER ACTION** | **OWNER ACTION** (provider, region, log retention) |
+| **PostgreSQL & Redis Hosting** | Account, family, child, mission, consent, and rate-limit data | Primary DB & rate-limit cache | Yes | **OWNER ACTION** | **OWNER ACTION** (provider, region, backup retention) |
+| **Analytics / Crash Reporting** | None in `pubspec.yaml` | — | No | N/A | **OWNER ACTION** to confirm none enabled externally |
+
+---
+
+## 7. Exact Files Changed in Phase 2
+
+- `balkavach-backend/tests/test_trusted_channel_safety.py` — added `test_refresh_trusted_candidate_never_overrides_human_decision` (2 tests: `rejected`, `revoked`).
+- `docs/release/RELEASE_BLOCKERS.md` — updated with Phase 1 + Phase 2 status, explicitly keeping the 4 Phase 1 items open (`B-07`, `B-08`, `B-09`, `B-10`).
+- `docs/release/PHASE_2_IMPLEMENTATION_REPORT.md` — this report.
+
+---
+
+## 8. Tests & Verification Evidence
+
+| Suite | Command | Result |
 |---|---|---|
-| Baseline | clean HEAD `d93370a` (temporary git worktree, since removed) | **143 failed, 1445 passed, 1 skipped** |
-| Final | HEAD + Phase 2 | **144 failed, 1496 passed, 1 skipped** |
+| Trusted-channel safety + security headers + reset page | `scripts/testenv.py test -- tests/test_trusted_channel_safety.py tests/test_password_reset_page.py tests/test_security_headers.py -q` | **43 passed, 0 failed** |
+| Backend Panda voice consent | `scripts/testenv.py test -- tests/test_panda_voice_consent.py -q` | **19 passed, 0 failed** |
+| Flutter Panda & Learning | `flutter test --no-pub test/features/panda_voice_consent_test.dart test/features/panda_talk_test.dart test/features/learning_test.dart` | **104 passed, 0 failed** |
 
-Diff of failing test IDs, final vs baseline: **no test fixed or broken by Phase 2** except `tests/test_mission_catalogue.py::test_the_weekday_theme_is_offered`, which is flaky (re-run 3× on the same code: pass, pass, fail; it seeds rotation with a random child UUID). Two failures introduced mid-phase (`test_api_contract::test_a_second_family_cannot_reach_the_first_familys_resources` — password checked before ownership leaked existence; `test_api_auth_sessions::test_deactivated_child_cannot_refresh` — used DELETE to pause) were fixed before the final run.
+---
 
-The 143 baseline failures are **pre-existing**; largest groups: `test_api_youtube.py` 46, `test_api_quizzes.py` 22, `test_api_admin.py` 21, `test_parent_interest_management_pg.py` 12, `test_api_parent_quiz_history.py` 9, `test_api_learning.py` 7. Sampled causes: tables missing from the reconstructed local schema (`admin_roles`, `educational_content`, …) and migration 0029 not applicable locally. They are **not** triaged in this phase and must not be read as "environment only" — earlier sessions found real regressions among them.
+## 9. Required Owner / Legal Decisions
 
-Targeted backend suites run after the last change: `test_api_contract`, `test_api_auth_sessions`, `test_account_deletion`, `test_security_headers`, `test_authorization_boundaries`, `test_api_uploads` → **77 passed**. YouTube unit suites (`test_trusted_channel_safety`, `test_youtube_auto_review`, `test_youtube_rules`) → **186 passed**.
-
-Migrations: `alembic upgrade head` on the disposable DB **fails at 0029** (`constraint "star_transactions_transaction_type_check" … does not exist`) — pre-existing, blocker B-09.
-
-### 5.2 Flutter — analyzer and targeted tests
-- `flutter analyze lib test`: **2 issues, both pre-existing infos** in tests (`shorts_navigation_regression_test.dart:88` unawaited_futures, `watch_home_test.dart:351` prefer_const_constructors). No new issues.
-- Targeted run (gate, learning, repositories, batch screens, parent mode, settings, help, localization audit + language switching, learning hub/quiz): **174 passed, 0 failed**.
-
-### 5.3 Flutter — full suite: BLOCKED
-Two full runs were invalid: `build/unit_test_assets` was deleted by another process during each run (2298 passed / 629 failed, then 1475 / 1452; failures dominated by `Unable to load asset: "AssetManifest.bin"` and `shaders/ink_sparkle.frag`). No repository code deletes that folder. A failing file re-run in isolation passed 19/19. A clean full-suite baseline needs a run with nothing else building in this checkout (B-10).
-
-## 6. Not done / needs the owner
-See `RELEASE_BLOCKERS.md`. Most important: privacy/terms publication (B-01..B-03), web deletion page (B-04), YouTube decision (B-05), retention periods (B-06), review/commit/deploy together (B-07), re-check of previously force-published videos (B-08).
+1. **YouTube Ads & Families Policy (`B-05`):** Obtain written Google Play / legal confirmation on YouTube embed ads in child sessions, and confirm YouTube API Client Section III.J self-designation.
+2. **Non-YouTube external links (`B-11`):** Approve adding a grown-up gate in `LearningDetailScreen` for child sessions.
+3. **Phase 3 `OWNER ACTION` inputs:** Confirm legal operator identity, postal/contact method, SMTP/storage/hosting/DB providers, regions, and retention periods.

@@ -17,7 +17,7 @@ from app.core.rate_limit import (
 	registration_limiter,
 	verification_resend_limiter,
 )
-from app.core.security import hash_password, verify_password
+from app.core.security import verify_password
 from app.db.base import get_model
 from app.db.session import get_db
 from app.schemas.auth import (
@@ -482,82 +482,97 @@ def delete_account(
 	parent=Depends(require_parent),
 	session: Session = Depends(get_db),
 ) -> Response:
-	"""Soft-delete and anonymize parent + child PII while retaining anonymized ledgers and audit logs."""
-	from datetime import datetime, timezone
+	"""Permanently delete the parent account, sole-parent families, child profiles, and proof photos."""
 	from app.core.security import verify_password
-	from app.db.base import get_model, has_model
-	from app.services.admin_service import record_audit
-	from app.services.session_service import revoke_all_sessions
-	from app.utils import utc_naive
+	from app.services.account_deletion_service import AccountNotFoundError, delete_parent_account
 
+	enforce(
+		password_change_limiter,
+		f"account-delete:{parent.id}",
+		limit=PASSWORD_CHANGE_LIMIT,
+		window_seconds=PASSWORD_CHANGE_WINDOW_SECONDS,
+	)
 	if not request.password or not verify_password(request.password, parent.password_hash):
 		raise HTTPException(status_code=403, detail="Password verification failed")
 
-	now = utc_naive(datetime.now(timezone.utc))
-	User = get_model("User")
-	FamilyMember = get_model("FamilyMember")
-	ChildProfile = get_model("ChildProfile")
-	DeviceToken = get_model("DeviceToken") if has_model("DeviceToken") else None
+	try:
+		delete_parent_account(session, parent.id)
+	except AccountNotFoundError as error:
+		raise HTTPException(status_code=404, detail="Account not found") from error
+	return Response(status_code=status.HTTP_204_NO_CONTENT)
 
-	family_ids = [
-		row[0]
-		for row in session.query(FamilyMember.family_id)
-		.filter(FamilyMember.user_id == parent.id, FamilyMember.is_active.is_(True))
-		.all()
-	]
-	session.query(FamilyMember).filter(FamilyMember.user_id == parent.id).update({"is_active": False})
-	revoke_all_sessions(session, parent.id)
-	if DeviceToken is not None:
-		session.query(DeviceToken).filter(DeviceToken.user_id == parent.id).delete(synchronize_session=False)
 
-	if family_ids:
-		children = (
-			session.query(ChildProfile)
-			.filter(ChildProfile.family_id.in_(family_ids), ChildProfile.is_active.is_(True))
-			.all()
-		)
-		for child in children:
-			other_parents = (
-				session.query(FamilyMember.id)
-				.filter(
-					FamilyMember.family_id == child.family_id,
-					FamilyMember.user_id != parent.id,
-					FamilyMember.is_active.is_(True),
-				)
-				.first()
-			)
-			if other_parents is not None:
-				continue
-			child.display_name = "Deleted Child"
-			child.date_of_birth = None
-			child.avatar_url = None
-			child.is_active = False
-			if hasattr(child, "interests"):
-				child.interests = []
-			if hasattr(child, "deleted_at"):
-				child.deleted_at = now
-			revoke_all_sessions(session, child.user_id)
-			if DeviceToken is not None:
-				session.query(DeviceToken).filter(DeviceToken.user_id == child.user_id).delete(synchronize_session=False)
-			child_user = session.query(User).filter(User.id == child.user_id).one_or_none()
-			if child_user is not None:
-				child_user.email = f"deleted-{child_user.id}@deleted.local"
-				child_user.full_name = "Deleted Child"
-				child_user.phone_number = None
-				child_user.password_hash = "!"
-				child_user.is_active = False
-				if hasattr(child_user, "deleted_at"):
-					child_user.deleted_at = now
+class _PublicDeleteRequestBody(LoginRequest.__base__):
+	email: str
 
-	parent.email = f"deleted-{parent.id}@deleted.local"
-	parent.full_name = "Deleted User"
-	parent.phone_number = None
-	parent.password_hash = "!"
-	parent.is_active = False
-	if hasattr(parent, "deleted_at"):
-		parent.deleted_at = now
-	record_audit(session, parent.id, "account.deleted", "user", parent.id, {"anonymized": True})
-	session.commit()
+
+class _PublicDeleteConfirmBody(LoginRequest.__base__):
+	email: str
+	otp: str
+	confirm: bool = False
+
+
+@router.post("/account/delete-request", status_code=status.HTTP_202_ACCEPTED)
+def request_public_account_deletion(
+	request: _PublicDeleteRequestBody,
+	http_request: Request,
+	session: Session = Depends(get_db),
+) -> dict[str, str]:
+	"""Public web deletion step 1: send a one-time code without disclosing whether the email exists."""
+	from app.integrations import email as mailer
+	from app.services.account_deletion_service import DELETE_OTP_EXPIRY_MINUTES, issue_deletion_code
+
+	normalized = str(request.email).strip().lower()
+	enforce(
+		login_code_request_limiter,
+		f"delreq_ip:{_client_ip(http_request)}",
+		limit=settings.login_code_request_ip_rate_limit,
+		window_seconds=settings.login_code_request_window_seconds,
+	)
+	enforce(
+		login_code_request_limiter,
+		f"delreq_email:{normalized}",
+		limit=settings.login_code_request_rate_limit,
+		window_seconds=settings.login_code_request_window_seconds,
+	)
+	if not mailer.email_configured():
+		raise HTTPException(status_code=503, detail="Email delivery is not configured")
+	issued = issue_deletion_code(session, normalized)
+	if issued is not None:
+		target_email, otp = issued
+		mailer.send_account_deletion_code(target_email, otp, minutes=DELETE_OTP_EXPIRY_MINUTES)
+	return {"message": "If an account exists for that email, a verification code has been sent."}
+
+
+@router.post("/account/delete-confirm", status_code=status.HTTP_204_NO_CONTENT)
+def confirm_public_account_deletion(
+	request: _PublicDeleteConfirmBody,
+	http_request: Request,
+	session: Session = Depends(get_db),
+) -> Response:
+	"""Public web deletion step 2: verify OTP + explicit confirmation and permanently delete."""
+	from app.core.exceptions import APIError
+	from app.services.account_deletion_service import AccountNotFoundError, confirm_deletion_with_code
+
+	if not request.confirm:
+		raise APIError(422, "confirmation_required", "Please confirm that you want to permanently delete your account.")
+	normalized = str(request.email).strip().lower()
+	enforce(
+		otp_verify_limiter,
+		f"delconf_ip:{_client_ip(http_request)}",
+		limit=settings.otp_verify_ip_rate_limit,
+		window_seconds=settings.otp_verify_window_seconds,
+	)
+	enforce(
+		otp_verify_limiter,
+		f"delconf_email:{normalized}",
+		limit=settings.otp_verify_rate_limit,
+		window_seconds=settings.otp_verify_window_seconds,
+	)
+	try:
+		confirm_deletion_with_code(session, normalized, request.otp.strip())
+	except AccountNotFoundError as error:
+		raise APIError(400, "invalid_deletion_code", "The verification code is invalid or has expired.") from error
 	return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

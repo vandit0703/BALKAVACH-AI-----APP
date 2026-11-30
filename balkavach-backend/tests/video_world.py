@@ -146,6 +146,32 @@ class VideoPlayTicket(Base):
 	created_at: Mapped[datetime] = mapped_column(DateTime)
 
 
+class _FixedClock:
+	def __init__(self) -> None:
+		self.current = datetime(2026, 11, 30, 6, 0, 0, tzinfo=timezone.utc)
+
+	def reset(self) -> None:
+		self.current = datetime(2026, 11, 30, 6, 0, 0, tzinfo=timezone.utc)
+
+	def advance(self, seconds: int) -> datetime:
+		self.current = self.current + timedelta(seconds=seconds)
+		return self.current
+
+	def now(self) -> datetime:
+		return self.current
+
+
+_clock = _FixedClock()
+
+
+class _FrozenDateTime(datetime):
+	@classmethod
+	def now(cls, tz=None):
+		if tz is None:
+			return utc_naive(_clock.now())
+		return _clock.now().astimezone(tz)
+
+
 MODELS = {cls.__name__: cls for cls in Base.__subclasses__()}
 
 
@@ -158,8 +184,11 @@ def db(monkeypatch) -> Session:
 
 	import app.services.play_ticket_service as tickets
 
+	_clock.reset()
 	for module in (history, entitlements, alerts, notifications, zones, tickets):
 		monkeypatch.setattr(module, "get_model", MODELS.__getitem__)
+	monkeypatch.setattr(history, "datetime", _FrozenDateTime)
+	monkeypatch.setattr(zones, "datetime", _FrozenDateTime)
 	monkeypatch.setattr(history, "_eligible_video", lambda session, child, video_id: session.get(Video, video_id))
 	monkeypatch.setattr(tickets, "_eligible_video", lambda session, child, video_id: _eligible(session, video_id))
 	# One shared connection: FastAPI test routes run in another thread.
@@ -193,14 +222,14 @@ def make_child(db, *, language="en", free_left=900, timezone_name="Asia/Kolkata"
 			child_id=child.id,
 			local_date=_today(db, child),
 			free_watched_seconds=900 - free_left,
-			last_heartbeat_at=utc_naive(datetime.now(timezone.utc)) - timedelta(seconds=30),
+			last_heartbeat_at=utc_naive(_clock.now()) - timedelta(seconds=30),
 			is_playing=True,
 		)
 	)
 	video = Video()
 	db.add(video)
 	db.flush()
-	now = utc_naive(datetime.now(timezone.utc))
+	now = utc_naive(_clock.now())
 	db.add(
 		ChildVideoWatchHistory(
 			child_id=child.id,
@@ -221,9 +250,10 @@ def make_child(db, *, language="en", free_left=900, timezone_name="Asia/Kolkata"
 
 
 def tick(db, child, seconds=30):
-	"""Let `seconds` of playback pass since the last report (server clock)."""
+	"""Let `seconds` of playback pass since the last report (deterministic clock)."""
+	_clock.advance(seconds)
 	usage = db.query(ChildVideoDailyUsage).filter_by(child_id=child.id).one()
-	usage.last_heartbeat_at = utc_naive(datetime.now(timezone.utc)) - timedelta(seconds=seconds)
+	usage.last_heartbeat_at = utc_naive(_clock.now()) - timedelta(seconds=seconds)
 	db.commit()
 
 
@@ -241,7 +271,8 @@ def alerts_of(db, child, kind=None):
 
 
 def grant(db, child, seconds=900, at=None):
-	at = at or utc_naive(datetime.now(timezone.utc))
+	if at is None:
+		at = utc_naive(_clock.advance(1))
 	db.add(
 		VideoAccessEntitlement(
 			child_id=child.id, source_type="mission_reward", submission_id=uuid4(), granted_seconds=seconds,

@@ -34,7 +34,9 @@ def test_alembic_single_head_includes_0022():
 	cfg = Config("alembic.ini")
 	script = ScriptDirectory.from_config(cfg)
 	heads = script.get_heads()
-	assert heads == ["0022_production_readiness"]
+	assert len(heads) == 1
+	revisions = {rev.revision for rev in script.walk_revisions("base", heads[0])}
+	assert "0022_production_readiness" in revisions
 	rev_22 = script.get_revision("0022_production_readiness")
 	assert rev_22.down_revision == "0021_quiz_system"
 

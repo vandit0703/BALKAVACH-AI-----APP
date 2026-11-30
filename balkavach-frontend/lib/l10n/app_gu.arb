@@ -337,8 +337,9 @@
   "removeChildBody": "{name}ની પ્રોફાઇલ અને ચાઇલ્ડ મોડ બંધ થશે. મિશન, સ્ટાર અને પ્રગતિ સર્વર પર રહેશે; કાયમી ડિલીટ હજુ એપમાં ઉપલબ્ધ નથી.",
   "removeChildButton": "{name}ની પ્રોફાઇલ દૂર કરો",
   "removeChildConfirmTitle": "{name}ની પ્રોફાઇલ દૂર કરશો?",
-  "removeChildConfirmBody": "{name} હવે ચાઇલ્ડ મોડ વાપરી શકશે નહીં અને પ્રોફાઇલ પરિવારમાંથી દૂર થશે. મિશન અને સ્ટારના રેકોર્ડ સર્વર પર રહેશે.",
+  "removeChildConfirmBody": "{name}ની પ્રોફાઇલ, પ્રવૃત્તિ અને પુરાવાના ફોટા કાયમ માટે કાઢી નાખવામાં આવશે, અને {name} હવે ચાઇલ્ડ મોડ વાપરી શકશે નહીં.",
   "removeChildConfirm": "દૂર કરો",
+  "removeChildPasswordRequired": "કૃપા કરીને તમારો પાસવર્ડ દાખલ કરો.",
   "removeChildDone": "{name}ની પ્રોફાઇલ દૂર થઈ.",
   "settingsAppBar": "પેરેન્ટ સેટિંગ્સ",
   "settingsFamilyAccount": "પરિવાર એકાઉન્ટ",
@@ -837,6 +838,11 @@
   "pandaStateCurious": "તમારો વારો! જવાબ આપવા માઇક દબાવો.",
   "pandaStateSleepy": "પાંડાને થોડી ઊંઘ આવે છે",
   "pandaMicButton": "બોલો",
+  "pandaHoldToTalk": "બોલવા માટે દબાવી રાખો",
+  "pandaListeningReleaseToSend": "હું સાંભળું છું… મોકલવા માટે છોડી દો",
+  "pandaSlideToCancel": "રદ કરવા આંગળી બહાર ખસેડો",
+  "pandaHoldToTalkHint": "બોલતી વખતે માઇક બટન દબાવી રાખો, પછી છોડી દો.",
+  "pandaHoldToTalkA11yHint": "બે વાર ટૅપ કરીને દબાવી રાખો, પછી બોલો. મોકલવા માટે આંગળી ઉપાડો.",
   "pandaStopButton": "રોકો",
   "pandaTypeButton": "લખીને કહો",
   "pandaTypeHint": "પાંડાને લખો…",
@@ -1137,5 +1143,7 @@
   "missionVideoRewardHint": "તમે આ મિશન મંજૂર કરો ત્યારે તમારા બાળકના વિડિયો સમયમાં ઉમેરાય છે. દૈનિક વિડિયો મર્યાદા લાગુ રહે છે.",
   "missionVideoRewardStandard": "{duration} (સામાન્ય)",
   "rewardsMyRequestsEmpty": "તમે હજી કોઈ ઇનામ માટે પૂછ્યું નથી. પૂરતા સ્ટાર થાય ત્યારે ઉપરથી ઇનામ પસંદ કરો અને મોટાને પૂછો.",
-  "pandaOpenSettings": "સેટિંગ્સ ખોલો"
+  "pandaOpenSettings": "સેટિંગ્સ ખોલો",
+  "settingsPrivacyPolicy": "ગોપનીયતા નીતિ",
+  "settingsTermsOfService": "સેવાની શરતો"
 }

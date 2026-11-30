@@ -75,6 +75,7 @@ def api(isolated_test_session, monkeypatch):
         Fernet.generate_key().decode("ascii"),
     )
     import app.api.v1.auth as auth_api
+    import app.core.rate_limit as rate_limit_module
     from app.integrations import email as email_module
 
     for limiter_name in (
@@ -84,8 +85,14 @@ def api(isolated_test_session, monkeypatch):
         "verification_resend_limiter",
         "otp_verify_limiter",
         "login_code_request_limiter",
+        "parent_pin_limiter",
+        "parent_mode_limiter",
+        "password_change_limiter",
     ):
-        monkeypatch.setattr(auth_api, limiter_name, FixedWindowLimiter())
+        isolated_limiter = FixedWindowLimiter()
+        monkeypatch.setattr(rate_limit_module, limiter_name, isolated_limiter)
+        if hasattr(auth_api, limiter_name):
+            monkeypatch.setattr(auth_api, limiter_name, isolated_limiter)
     # Email counts as configured; the senders below capture codes instead of sending anything.
     monkeypatch.setattr(settings, "smtp_host", "smtp.test.invalid")
     monkeypatch.setattr(settings, "password_reset_from_email", "noreply@test.invalid")

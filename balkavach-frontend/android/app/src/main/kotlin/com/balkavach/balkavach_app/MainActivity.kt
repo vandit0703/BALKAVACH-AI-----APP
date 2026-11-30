@@ -1,5 +1,6 @@
 package com.balkavach.balkavach_app
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -24,6 +25,13 @@ class MainActivity : FlutterActivity() {
                     "isRecognitionAvailable" -> result.success(
                         runCatching { SpeechRecognizer.isRecognitionAvailable(this) }
                             .getOrDefault(false)
+                    )
+                    // After a refusal: false means Android will not show the
+                    // microphone prompt again (only App Info can grant it).
+                    "micPermissionRationale" -> result.success(
+                        runCatching {
+                            shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)
+                        }.getOrDefault(true)
                     )
                     "openAppSettings" -> {
                         val opened = runCatching {

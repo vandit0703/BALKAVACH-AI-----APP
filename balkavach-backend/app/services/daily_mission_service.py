@@ -20,7 +20,7 @@ from app.services.mission_instructions import instruction_status, structured_con
 from app.services.mission_rewards import MISSION_STAR_REWARD, MISSION_XP_REWARD
 from app.services.mission_rotation_service import POLICY, Candidate, load_child_history, rank_candidates
 from app.services.mission_titles import child_facing_title
-from app.services.timezone_service import family_timezone_name, local_today
+from app.services.timezone_service import local_today
 from app.utils import utc_naive
 
 logger = logging.getLogger(__name__)

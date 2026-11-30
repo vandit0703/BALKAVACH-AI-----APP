@@ -23,7 +23,6 @@ from app.schemas.task import TaskSubmissionCreate
 from app.services.display_locale import resolve_display_locale
 from app.services.mission_catalogue_service import assignment_counts, catalogue_health, missing_combinations
 from app.services.mission_instructions import (
-    AGE_BANDS,
     as_error_details,
     parse_numbered_steps,
     instruction_problems,

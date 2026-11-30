@@ -716,7 +716,7 @@
       }
     }
   },
-  "removeChildConfirmBody": "{name} will no longer be able to use child mode, and the profile disappears from your family. BALKAVACH keeps the mission and star records on the server.",
+  "removeChildConfirmBody": "{name}'s profile, activity, and proof photos will be permanently deleted, and {name} will no longer be able to use child mode.",
   "@removeChildConfirmBody": {
     "placeholders": {
       "name": {
@@ -725,6 +725,7 @@
     }
   },
   "removeChildConfirm": "Remove",
+  "removeChildPasswordRequired": "Please enter your password.",
   "removeChildDone": "{name}'s profile was removed.",
   "@removeChildDone": {
     "placeholders": {
@@ -1653,6 +1654,11 @@
   "pandaStateCurious": "Your turn! Tap the mic to answer.",
   "pandaStateSleepy": "Panda is a little sleepy",
   "pandaMicButton": "Talk",
+  "pandaHoldToTalk": "Hold to talk",
+  "pandaListeningReleaseToSend": "I’m listening… let go to send",
+  "pandaSlideToCancel": "Slide off to cancel",
+  "pandaHoldToTalkHint": "Press and hold the mic button while you talk, then let go.",
+  "pandaHoldToTalkA11yHint": "Double-tap and hold, then speak. Lift your finger to send.",
   "pandaStopButton": "Stop",
   "pandaTypeButton": "Type instead",
   "pandaTypeHint": "Type to Panda…",
@@ -1994,5 +2000,7 @@
   "missionVideoRewardStandard": "{duration} (standard)",
   "@missionVideoRewardStandard": {"placeholders": {"duration": {"type": "String"}}},
   "rewardsMyRequestsEmpty": "You haven't asked for a reward yet. When you have enough stars, choose a reward above and ask a grown-up.",
-  "pandaOpenSettings": "Open Settings"
+  "pandaOpenSettings": "Open Settings",
+  "settingsPrivacyPolicy": "Privacy Policy",
+  "settingsTermsOfService": "Terms of Service"
 }
