@@ -232,22 +232,15 @@ def test_one_failing_job_does_not_stop_the_batch(api, monkeypatch):
 	broken = _job(api, ["proofs/receipt.png"], age_seconds=20)
 	good = _job(api, ["proofs/good.png"], age_seconds=10)
 
+	broken_target = _load(api, broken).target_id
+	api.session.rollback()
 	real_receipt = svc._record_receipt
 
 	def receipt(session, actor_id, action, entity_type, entity_id, summary):
-		if entity_id == _load_target(api, broken):
+		if entity_id == broken_target:
 			raise KeyError("unexpected bug while writing the receipt")
 		return real_receipt(session, actor_id, action, entity_type, entity_id, summary)
 
-	targets: dict[UUID, UUID] = {}
-
-	def _load_target(api_, job_id):
-		if job_id not in targets:
-			targets[job_id] = api_.session.query(get_model("AccountDeletionJob").target_id).filter_by(id=job_id).scalar()
-		return targets[job_id]
-
-	_load_target(api, broken)
-	api.session.rollback()
 	monkeypatch.setattr(svc, "_record_receipt", receipt)
 
 	result = svc.process_pending_deletion_jobs(api.session)
@@ -348,15 +341,47 @@ def test_cli_exit_codes(api, monkeypatch, capsys):
 	assert "stuck.png" not in report  # keys are never printed
 
 
-def test_in_request_deletion_with_fatal_storage_error_is_terminal(api, monkeypatch):
-	"""The in-request attempt classifies errors too; the API still answers deletion_incomplete."""
+def test_in_request_fatal_storage_error_is_terminal_but_account_stays_deleted(api, monkeypatch):
+	"""The in-request attempt classifies errors too; the API still answers deletion_incomplete,
+	the account rows are gone and sessions are revoked."""
+	from tests.harness import PASSWORD
+
 	ctx = api.family_with_child()
-	ProofUpload = get_model("ProofUpload")
-	_job_keys_before = api.session.query(ProofUpload).count()
-	assert _job_keys_before >= 0
-	_use(monkeypatch, FakeStore())
-	result = svc.delete_parent_account(api.session, UUID(ctx["parent"]["id"]))
-	assert result["photos_deleted"] == 0
+	child_session = api.post(f"/auth/children/{ctx['child']['id']}/session", ctx["parent"]["token"]).json()
+	upload = api.client.post(
+		"/api/v1/uploads/task-proofs",
+		headers={"Authorization": f"Bearer {child_session['access_token']}"},
+		files={"file": ("proof.png", _png(), "image/png")},
+	)
+	assert upload.status_code == 201, upload.text
+
+	class DeniedStore:
+		def delete(self, key):
+			raise _S3Error("AccessDenied")
+
+	_use(monkeypatch, DeniedStore())
+	res = api.client.request(
+		"DELETE",
+		"/api/v1/auth/account",
+		headers={"Authorization": f"Bearer {ctx['parent']['token']}"},
+		json={"password": PASSWORD},
+	)
+	assert res.status_code == 503
+	assert res.json()["error"]["code"] == "deletion_incomplete"
+	api.session.expire_all()
 	Job = get_model("AccountDeletionJob")
 	job = api.session.query(Job).filter(Job.target_id == UUID(ctx["parent"]["id"])).one()
-	assert job.status == "completed"
+	assert job.status == "storage_failed"
+	assert len(job.pending_storage_keys) == 1
+	assert api.get("/auth/me", ctx["parent"]["token"]).status_code == 401
+	assert api.get("/auth/me", child_session["access_token"]).status_code == 401
+
+
+def _png() -> bytes:
+	import io
+
+	from PIL import Image
+
+	buf = io.BytesIO()
+	Image.new("RGB", (8, 8), color=(10, 20, 30)).save(buf, format="PNG")
+	return buf.getvalue()
