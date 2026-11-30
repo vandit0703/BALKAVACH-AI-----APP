@@ -1,6 +1,7 @@
 import 'package:balkavach_app/features/settings/presentation/parent_settings_screen.dart';
 import 'package:balkavach_app/features/settings/presentation/settings_providers.dart';
 import 'package:balkavach_app/shared/platform/device_time_zone.dart';
+import 'package:balkavach_app/shared/platform/link_opener.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -148,6 +149,7 @@ void main() {
       WidgetTester tester, {
       String? zone,
       String? device = 'Asia/Dubai',
+      LinkOpener? opener,
     }) async {
       final h = await Harness.create(
         session: Fx.parentSession(),
@@ -175,10 +177,28 @@ void main() {
         overrides: [
           ...h.overrides,
           deviceTimeZoneProvider.overrideWithValue(_FakeZone(device)),
+          if (opener != null) linkOpenerProvider.overrideWithValue(opener),
         ],
       );
       return h;
     }
+
+    testWidgets('policy links open the pages served by the API host', (
+      tester,
+    ) async {
+      final opener = _RecordingOpener();
+      await pump(tester, zone: 'Asia/Kolkata', opener: opener);
+      for (final key in ['settings.privacyPolicy', 'settings.termsOfService']) {
+        await tester.ensureVisible(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+      }
+      expect(opener.opened, [
+        Uri.parse('https://api.balkavach.tech/privacy-policy'),
+        Uri.parse('https://api.balkavach.tech/terms'),
+      ]);
+    });
 
     testWidgets('shows the family zone and lets the parent change it', (
       tester,
@@ -232,7 +252,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Saved on this phone only'), findsOneWidget);
       expect(find.textContaining('Saved to your account'), findsOneWidget);
-      expect(find.text('BALKAVACH shows no ads.'), findsOneWidget);
+      expect(
+        find.text('Stars, XP and rewards only change after a parent decides.'),
+        findsOneWidget,
+      );
+      // Both claims are false today and must never be shown.
+      expect(find.text('BALKAVACH shows no ads.'), findsNothing);
+      expect(
+        find.text(
+          "Notifications never show your child's name or mission details.",
+        ),
+        findsNothing,
+      );
     });
   });
 }
@@ -245,4 +276,14 @@ ProviderContainer containerWithZone(Harness h, DeviceTimeZone zone) {
   );
   addTearDown(container.dispose);
   return container;
+}
+
+class _RecordingOpener implements LinkOpener {
+  final opened = <Uri>[];
+
+  @override
+  Future<bool> open(Uri uri) async {
+    opened.add(uri);
+    return true;
+  }
 }

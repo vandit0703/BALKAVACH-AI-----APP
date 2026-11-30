@@ -3370,6 +3370,12 @@ abstract class AppLocalizations {
   /// **'We couldn\'t open that link.'**
   String get learnOpenFailed;
 
+  /// No description provided for @learnLinkNeedsGrownUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask a grown-up to open this link in parent mode.'**
+  String get learnLinkNeedsGrownUp;
+
   /// No description provided for @learnLocked.
   ///
   /// In en, this message translates to:
@@ -6321,6 +6327,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Frequently asked questions and safety guide'**
   String get settingsHelpSubtitle;
+
+  /// No description provided for @helpContactTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact support'**
+  String get helpContactTitle;
+
+  /// No description provided for @helpContactBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Questions, problems or privacy requests? Email us:'**
+  String get helpContactBody;
 
   /// No description provided for @settingsDeleteAccount.
   ///

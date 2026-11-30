@@ -217,6 +217,10 @@ class _LearningDetailScreenState extends ConsumerState<LearningDetailScreen> {
   /// A child tapped a YouTube link: it stays closed (see isChildSession).
   bool _blocked = false;
 
+  /// A child tapped a website link: it stays closed until a grown-up opens it
+  /// from parent mode (which needs the parent's sign-in).
+  bool _needsGrownUp = false;
+
   // A story counts as read once the child has been on it for a fraction of its
   // reading time AND scrolled to the end. That only decides when the Panda
   // cheers: nothing is recorded or paid for reading (no policy exists yet).
@@ -268,9 +272,17 @@ class _LearningDetailScreenState extends ConsumerState<LearningDetailScreen> {
   }
 
   Future<void> _open(Uri uri) async {
-    // Children never leave for YouTube (see isChildSession).
-    if (isYouTubeUri(uri) && await isChildSession(ref)) {
-      if (mounted) setState(() => _blocked = true);
+    // Children never leave the app on their own (see isChildSession): YouTube
+    // links stay closed, and any other website needs a grown-up in parent mode.
+    if (await isChildSession(ref)) {
+      final youTube = isYouTubeUri(uri);
+      if (mounted) {
+        setState(() {
+          _failed = false;
+          _blocked = youTube;
+          _needsGrownUp = !youTube;
+        });
+      }
       return;
     }
     final opened = await ref.read(linkOpenerProvider).open(uri);
@@ -388,12 +400,22 @@ class _LearningDetailScreenState extends ConsumerState<LearningDetailScreen> {
                   ),
                 ),
               ],
-              if (_failed || _blocked)
+              if (_failed || _blocked || _needsGrownUp)
                 Semantics(
                   liveRegion: true,
                   child: Text(
-                    _blocked ? l10n.youtubeLeaveBlocked : l10n.learnOpenFailed,
-                    key: Key(_blocked ? 'learn.blocked' : 'learn.failed'),
+                    _blocked
+                        ? l10n.youtubeLeaveBlocked
+                        : _needsGrownUp
+                        ? l10n.learnLinkNeedsGrownUp
+                        : l10n.learnOpenFailed,
+                    key: Key(
+                      _blocked
+                          ? 'learn.blocked'
+                          : _needsGrownUp
+                          ? 'learn.needsGrownUp'
+                          : 'learn.failed',
+                    ),
                     textAlign: TextAlign.center,
                     style: context.text.bodyMedium?.copyWith(
                       color: colors.error,

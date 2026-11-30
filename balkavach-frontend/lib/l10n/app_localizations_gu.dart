@@ -2017,6 +2017,10 @@ class AppLocalizationsGu extends AppLocalizations {
   String get learnOpenFailed => 'અમે તે લિંક ખોલી શક્યા નહીં.';
 
   @override
+  String get learnLinkNeedsGrownUp =>
+      'આ લિંક પેરેન્ટ મોડમાં ખોલવા માટે કોઈ મોટાને કહો.';
+
+  @override
   String get learnLocked => 'આને ઇનામથી અનલૉક કરાવવા માતા-પિતાને પૂછો.';
 
   @override
@@ -3772,6 +3776,13 @@ class AppLocalizationsGu extends AppLocalizations {
   @override
   String get settingsHelpSubtitle =>
       'વારંવાર પૂછાતા પ્રશ્નો અને સલામતી માર્ગદર્શિકા';
+
+  @override
+  String get helpContactTitle => 'સપોર્ટનો સંપર્ક કરો';
+
+  @override
+  String get helpContactBody =>
+      'પ્રશ્નો, સમસ્યાઓ કે ગોપનીયતા સંબંધિત વિનંતીઓ? અમને ઈમેલ કરો:';
 
   @override
   String get settingsDeleteAccount => 'એકાઉન્ટ ડિલીટ કરો';

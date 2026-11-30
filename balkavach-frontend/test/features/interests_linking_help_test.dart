@@ -183,7 +183,11 @@ void main() {
       expect(find.byKey(const Key('help.intro')), findsOneWidget);
       expect(find.byKey(const Key('help.faq.0')), findsOneWidget);
       expect(find.byKey(const Key('help.faq.6')), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('help.contact')));
+      expect(find.text('hello@balkavach.tech'), findsOneWidget);
     }
+    expect(find.text('Contact support'), findsNothing); // last pumped: hi
+    expect(find.text('सपोर्ट से संपर्क करें'), findsOneWidget);
   });
 
   testWidgets('parent child profile hides interests card and keeps linking card', (
