@@ -10,10 +10,14 @@ import '../../../shared/widgets/brand_header.dart';
 /// Localized Help & Support screen (DEC-07 / Workstream 5).
 ///
 /// Covers parent/child accounts, child linking, missions, Stars/XP/rewards,
-/// earned video time & carry-forward, video safety, and account deletion
-/// without fabricating unapproved support emails, phone numbers, or SLAs.
+/// earned video time & carry-forward, video safety, and account deletion.
+/// The only contact shown is the owner-approved support address
+/// ([supportEmail]); no phone numbers or response-time promises.
 class HelpSupportScreen extends StatelessWidget {
   const HelpSupportScreen({super.key});
+
+  /// Owner-approved support and help address.
+  static const supportEmail = 'hello@balkavach.tech';
 
   @override
   Widget build(BuildContext context) {
@@ -67,6 +71,31 @@ class HelpSupportScreen extends StatelessWidget {
                 ],
               ),
             ),
+          AppCard(
+            key: const Key('help.contact'),
+            color: context.colors.surfaceContainerLow,
+            elevated: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpacing.xs,
+              children: [
+                Text(l10n.helpContactTitle, style: context.text.titleMedium),
+                Text(
+                  l10n.helpContactBody,
+                  style: context.text.bodyMedium?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                ),
+                SelectableText(
+                  supportEmail,
+                  key: const Key('help.contactEmail'),
+                  style: context.text.bodyLarge?.copyWith(
+                    color: context.colors.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

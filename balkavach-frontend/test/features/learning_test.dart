@@ -220,10 +220,11 @@ void main() {
       WidgetTester tester,
       Map<String, Object?> json, {
       bool opens = true,
+      bool asParent = false,
     }) async {
       final opener = _FakeOpener(succeeds: opens);
       final h = await Harness.create(
-        session: Fx.childSession(),
+        session: asParent ? Fx.parentSession() : Fx.childSession(),
         prefs: onboardedPrefs,
       );
       await pumpScreen(
@@ -237,8 +238,8 @@ void main() {
       return opener;
     }
 
-    testWidgets('opens the link outside the app', (tester) async {
-      final opener = await pump(tester, _item());
+    testWidgets('a parent opens the link outside the app', (tester) async {
+      final opener = await pump(tester, _item(), asParent: true);
       expect(find.text('Sing along with numbers.'), findsOneWidget);
       expect(
         find.text('Opens in your browser or the video app.'),
@@ -246,8 +247,22 @@ void main() {
       );
       await _tap(tester, find.byKey(const Key('learn.open')));
       expect(opener.opened, [Uri.parse('https://example.com/song')]);
+      expect(find.byKey(const Key('learn.needsGrownUp')), findsNothing);
     });
 
+    testWidgets('a child needs a grown-up for a website link', (tester) async {
+      final opener = await pump(tester, _item());
+      await _tap(tester, find.byKey(const Key('learn.open')));
+      expect(opener.opened, isEmpty);
+      expect(find.byKey(const Key('learn.needsGrownUp')), findsOneWidget);
+      expect(
+        find.text('Ask a grown-up to open this link in parent mode.'),
+        findsOneWidget,
+      );
+      // Tapping again still opens nothing.
+      await _tap(tester, find.byKey(const Key('learn.open')));
+      expect(opener.opened, isEmpty);
+    });
     testWidgets('a child never leaves for a YouTube link', (tester) async {
       final opener = await pump(
         tester,
@@ -255,11 +270,12 @@ void main() {
       );
       await _tap(tester, find.byKey(const Key('learn.open')));
       expect(find.byKey(const Key('learn.blocked')), findsOneWidget);
+      expect(find.byKey(const Key('learn.needsGrownUp')), findsNothing);
       expect(opener.opened, isEmpty);
     });
 
     testWidgets('says so when nothing can open the link', (tester) async {
-      await pump(tester, _item(), opens: false);
+      await pump(tester, _item(), opens: false, asParent: true);
       await _tap(tester, find.byKey(const Key('learn.open')));
       expect(find.byKey(const Key('learn.failed')), findsOneWidget);
     });

@@ -2024,6 +2024,10 @@ class AppLocalizationsHi extends AppLocalizations {
   String get learnOpenFailed => 'हम वह लिंक नहीं खोल पाए।';
 
   @override
+  String get learnLinkNeedsGrownUp =>
+      'यह लिंक पेरेंट मोड में खोलने के लिए किसी बड़े से कहें।';
+
+  @override
   String get learnLocked => 'इसे इनाम से खुलवाने के लिए माता-पिता से पूछें।';
 
   @override
@@ -3787,6 +3791,13 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get settingsHelpSubtitle =>
       'अक्सर पूछे जाने वाले प्रश्न और सुरक्षा मार्गदर्शिका';
+
+  @override
+  String get helpContactTitle => 'सपोर्ट से संपर्क करें';
+
+  @override
+  String get helpContactBody =>
+      'सवाल, समस्याएँ या गोपनीयता से जुड़े अनुरोध? हमें ईमेल करें:';
 
   @override
   String get settingsDeleteAccount => 'खाता हटाएँ';

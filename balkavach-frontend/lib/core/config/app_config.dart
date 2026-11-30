@@ -22,6 +22,10 @@ class AppConfig {
 
   String get apiV1BaseUrl => '$apiBaseUrl/api/v1';
 
+  /// Public policy pages served by the backend (`app/api/legal_pages.py`).
+  Uri get privacyPolicyUri => Uri.parse('$apiBaseUrl/privacy-policy');
+  Uri get termsUri => Uri.parse('$apiBaseUrl/terms');
+
   /// Trims whitespace and trailing slashes and rejects non-http(s) URLs.
   static String normalizeBaseUrl(String raw) {
     var value = raw.trim();

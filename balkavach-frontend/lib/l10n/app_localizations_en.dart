@@ -2026,6 +2026,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get learnOpenFailed => 'We couldn\'t open that link.';
 
   @override
+  String get learnLinkNeedsGrownUp =>
+      'Ask a grown-up to open this link in parent mode.';
+
+  @override
   String get learnLocked => 'Ask your parent to unlock this with a reward.';
 
   @override
@@ -3788,6 +3792,13 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsHelpSubtitle =>
       'Frequently asked questions and safety guide';
+
+  @override
+  String get helpContactTitle => 'Contact support';
+
+  @override
+  String get helpContactBody =>
+      'Questions, problems or privacy requests? Email us:';
 
   @override
   String get settingsDeleteAccount => 'Delete account';

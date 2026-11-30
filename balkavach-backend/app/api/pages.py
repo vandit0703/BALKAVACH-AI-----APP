@@ -17,9 +17,11 @@ import secrets
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import HTMLResponse, JSONResponse
 
+from app.api.legal_pages import router as legal_router
 from app.core.config import settings
 
 router = APIRouter(include_in_schema=False)
+router.include_router(legal_router)
 
 MIN_PASSWORD_LENGTH = 12
 
@@ -240,8 +242,8 @@ footer{margin-top:20px;padding-top:12px;border-top:1px solid var(--line);font-si
 </form>
 <p id="msg" role="status" aria-live="polite"></p>
 <footer>
-<a href="https://balkavach.tech/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
-&middot; Contact: <a href="mailto:dhatripatel67@gmail.com">dhatripatel67@gmail.com</a>
+<a href="/privacy-policy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
+&middot; Contact: <a href="mailto:hello@balkavach.tech">hello@balkavach.tech</a>
 </footer>
 </main>
 <script nonce="__NONCE__">

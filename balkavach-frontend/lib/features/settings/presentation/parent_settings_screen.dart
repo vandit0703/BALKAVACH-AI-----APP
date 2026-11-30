@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/responsive/breakpoints.dart';
 import '../../../core/routing/app_routes.dart';
@@ -756,8 +757,9 @@ class _SafetyCard extends ConsumerWidget {
       l10n.safetyPointPhotos,
       l10n.safetyPointChildMode,
       l10n.safetyPointApprovals,
-      l10n.safetyPointNotifications,
-      l10n.safetyPointNoAds,
+      // Not shown: safetyPointNotifications ("never show your child's name")
+      // is false (task submissions name the child), and safetyPointNoAds is
+      // false (the YouTube player can show YouTube's ads).
     ];
     return AppCard(
       key: const Key('settings.safety'),
@@ -800,7 +802,7 @@ class _SafetyCard extends ConsumerWidget {
             trailing: const Icon(Icons.open_in_new_rounded, size: 18),
             onTap: () => ref
                 .read(linkOpenerProvider)
-                .open(Uri.parse('https://balkavach.tech/privacy-policy')),
+                .open(ref.read(appConfigProvider).privacyPolicyUri),
           ),
           ListTile(
             key: const Key('settings.termsOfService'),
@@ -811,7 +813,7 @@ class _SafetyCard extends ConsumerWidget {
             trailing: const Icon(Icons.open_in_new_rounded, size: 18),
             onTap: () => ref
                 .read(linkOpenerProvider)
-                .open(Uri.parse('https://balkavach.tech/terms')),
+                .open(ref.read(appConfigProvider).termsUri),
           ),
         ],
       ),
