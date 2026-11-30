@@ -16,6 +16,7 @@ enum PandaPerfEvent {
   release,
   finalResult,
   reply,
+  speakRequested,
   firstSpoken,
   cancelled,
   failed,
@@ -23,6 +24,8 @@ enum PandaPerfEvent {
 
 /// Times one voice turn, from the finger going down to Panda's first spoken
 /// word, and logs each step as `Panda[perf]: <step> +<total>ms (<step>ms)`.
+/// The `press` line also carries `lang=en|hi|gu`, and the `consent` line
+/// `mode=onDevice|cloud`, so device runs can be grouped (fixed values only).
 ///
 /// Uses wall-clock [Stopwatch] time on the device. In widget tests the clock
 /// is not the fake one, so the numbers there are not real latencies.
@@ -38,24 +41,29 @@ class PandaPerf {
   /// Whether a turn is being timed.
   bool get active => _clock.isRunning;
 
-  /// Starts timing a new turn (the finger went down).
-  void start() {
+  /// Starts timing a new turn (the finger went down) in app [language].
+  void start({String language = 'en'}) {
     _clock
       ..reset()
       ..start();
     _lastMs = 0;
     _sawPartial = false;
-    _emit(PandaPerfEvent.press);
+    final lang = const {'en', 'hi', 'gu'}.contains(language) ? language : 'en';
+    _emit(PandaPerfEvent.press, ' lang=$lang');
   }
 
   /// Records a step of the current turn. Ignored when no turn is timed.
-  void mark(PandaPerfEvent event) {
+  /// [onDevice] tags the recogniser mode (only meaningful on `consent`).
+  void mark(PandaPerfEvent event, {bool? onDevice}) {
     if (!_clock.isRunning) return;
     if (event == PandaPerfEvent.firstPartial) {
       if (_sawPartial) return;
       _sawPartial = true;
     }
-    _emit(event);
+    _emit(
+      event,
+      onDevice == null ? '' : ' mode=${onDevice ? 'onDevice' : 'cloud'}',
+    );
   }
 
   /// Records the last step and stops timing.
@@ -65,11 +73,11 @@ class PandaPerf {
     _clock.stop();
   }
 
-  void _emit(PandaPerfEvent event) {
+  void _emit(PandaPerfEvent event, [String tag = '']) {
     final total = _clock.elapsedMilliseconds;
     final step = total - _lastMs;
     _lastMs = total;
-    final line = 'Panda[perf]: ${event.name} +${total}ms (${step}ms)';
+    final line = 'Panda[perf]: ${event.name} +${total}ms (${step}ms)$tag';
     final sink = log;
     sink == null ? debugPrint(line) : sink(line);
   }

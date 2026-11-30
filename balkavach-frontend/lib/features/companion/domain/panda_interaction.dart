@@ -347,8 +347,11 @@ class PandaTalkController extends Notifier<PandaTalkState> {
   /// recogniser is on-device (no audio leaves the phone, so no grown-up step)
   /// or a parent agreed to the cloud recogniser. Throws [ApiException].
   Future<PandaVoiceConsent> _evaluateVoice() async {
-    final onDevice = await _input.onDeviceAvailable();
+    // Both answers are fresh on every call; asking them side by side saves
+    // a platform round trip before the server request leaves.
+    final onDeviceAsk = _input.onDeviceAvailable();
     final consent = await _chat.voiceConsentStatus();
+    final onDevice = await onDeviceAsk;
     final allowed = !consent.refused && (onDevice || consent.granted);
     debugPrint(
       'Panda[trace]: voiceEval onDevice=$onDevice granted=${consent.granted} refused=${consent.refused} allowed=$allowed',
@@ -494,12 +497,12 @@ class PandaTalkController extends Notifier<PandaTalkState> {
     // the recogniser is on-device, so a phone that lost its on-device
     // recogniser never falls back to the cloud one without consent.
     if (!consentFresh && !await _consentNow(epoch)) return;
-    _perf.mark(PandaPerfEvent.consent);
+    final onDevice = state.onDeviceSpeech == true;
+    _perf.mark(PandaPerfEvent.consent, onDevice: onDevice);
     if (hold && !_held) {
       _endUnheldStart(); // let go while consent was being checked
       return;
     }
-    final onDevice = state.onDeviceSpeech == true;
 
     if (!_go(PandaPhase.listening)) return;
     debugPrint(
@@ -596,7 +599,7 @@ class PandaTalkController extends Notifier<PandaTalkState> {
     _starting = true;
     _held = true;
     _holdCancelled = false;
-    _perf.start();
+    _perf.start(language: _language);
     try {
       if (_permanentlyDenied && await _input.hasPermission()) {
         // Granted in the phone's settings since.
@@ -844,6 +847,7 @@ class PandaTalkController extends Notifier<PandaTalkState> {
       unawaited(_output.stop());
     });
     lipSync.begin(text);
+    _perf.mark(PandaPerfEvent.speakRequested);
     final outcome = await _output.speak(
       text,
       languageCode: languageCode ?? _language,

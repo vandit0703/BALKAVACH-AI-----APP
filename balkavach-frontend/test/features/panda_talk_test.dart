@@ -2576,7 +2576,7 @@ void main() {
     });
 
     testWidgets('a lookup that never answers falls back after 2 s once; later '
-        'presses wait 300 ms on the same lookup, and its late answer is kept', (
+        'presses do not wait on that stuck lookup, and a late answer is kept', (
       tester,
     ) async {
       final input = build();
@@ -2598,13 +2598,22 @@ void main() {
       expect(done, isTrue);
       expect(first, 'hi_IN', reason: 'regional default');
 
-      done = false;
-      unawaited(input.localeFor('hi').then((_) => done = true));
-      await tester.pump(const Duration(milliseconds: 299));
-      expect(done, isFalse);
-      await tester.pump(const Duration(milliseconds: 1));
-      expect(done, isTrue, reason: 'a retry waits only 300 ms');
-      expect(localeCalls, 1, reason: 'the same lookup is shared, not repeated');
+      // Android 13+ phones without an on-device recogniser never answer:
+      // the next presses use the same default at once instead of waiting.
+      for (var press = 0; press < 3; press++) {
+        done = false;
+        String? again;
+        unawaited(
+          input.localeFor('hi').then((value) {
+            again = value;
+            done = true;
+          }),
+        );
+        await tester.pump(); // microtasks only: no timer wait
+        expect(done, isTrue, reason: 'press $press waited on a stuck lookup');
+        expect(again, 'hi_IN');
+      }
+      expect(localeCalls, 1, reason: 'the stuck lookup is not repeated');
 
       // The lookup finally answers: from now on no waiting at all.
       pending.complete([LocaleName('en_IN', 'English (India)')]);
@@ -2643,6 +2652,60 @@ void main() {
       answer = all;
       expect(await input.localeFor('hi'), 'hi_IN');
       expect(localeCalls, 2);
+    });
+
+    testWidgets('after an empty answer, a fresh lookup waits at most 300 ms', (
+      tester,
+    ) async {
+      final input = build();
+      var calls = 0;
+      final late = Completer<List<LocaleName>>();
+      answerLocales(() async {
+        calls++;
+        return calls == 1 ? <LocaleName>[] : late.future;
+      });
+      await input.prepare();
+      expect(await input.localeFor('gu'), 'gu_IN'); // empty: default
+      var done = false;
+      unawaited(input.localeFor('gu').then((_) => done = true));
+      await tester.pump(const Duration(milliseconds: 299));
+      expect(done, isFalse);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(done, isTrue);
+      expect(calls, 2);
+      late.complete(all);
+    });
+
+    test('a hold listens with a silence window as long as the whole listen '
+        '(a pause no longer ends it), on-device preference passed through', () async {
+      final input = build();
+      answerLocales(() async => all);
+      await input.prepare();
+      await input.listen(
+        localeId: 'gu_IN',
+        onPartial: (_) {},
+        onFinal: (_) {},
+        onError: (_) {},
+        onDevice: true,
+      );
+      final options =
+          verify(
+                () => stt.listen(
+                  onResult: any(named: 'onResult'),
+                  listenOptions: captureAny(named: 'listenOptions'),
+                ),
+              ).captured.single
+              as SpeechListenOptions;
+      expect(options.pauseFor, PlatformSpeechInput.holdPauseFor);
+      expect(options.pauseFor, const Duration(seconds: 15));
+      expect(
+        options.listenFor,
+        const Duration(seconds: 15),
+        reason: 'the listen cap is unchanged',
+      );
+      expect(options.localeId, 'gu_IN');
+      expect(options.onDevice, isTrue);
+      expect(options.partialResults, isTrue);
     });
 
     test('a recogniser that is set up again forgets the old language list', () async {
@@ -2901,9 +2964,21 @@ void main() {
         'release',
         'finalResult',
         'reply',
+        'speakRequested',
         'firstSpoken',
       ]);
-      final shape = RegExp(r'^Panda\[perf\]: (\w+ \+\d+ms \(\d+ms\)|warmup \w+ \d+ms)$');
+      expect(
+        perf.firstWhere((l) => l.contains(' press ')),
+        endsWith(' lang=en'),
+      );
+      expect(
+        perf.firstWhere((l) => l.contains(' consent ')),
+        endsWith(' mode=cloud'),
+      );
+      final shape = RegExp(
+        r'^Panda\[perf\]: (\w+ \+\d+ms \(\d+ms\)'
+        r'( lang=(en|hi|gu)| mode=(onDevice|cloud))?|warmup \w+ \d+ms)$',
+      );
       for (final l in perf) {
         expect(shape.hasMatch(l), isTrue, reason: l);
       }
@@ -2912,6 +2987,179 @@ void main() {
           expect(l.contains(secret), isFalse, reason: 'leaked in: $l');
         }
       }
+    });
+  });
+
+  group('speech accuracy (synthetic recogniser events)', () {
+    Future<void> press(WidgetTester tester, World w) async {
+      unawaited(w.controller.pressMic());
+      await flush(tester);
+    }
+
+    Future<void> settle(WidgetTester tester, World w) async {
+      w.output.finish();
+      await flush(tester);
+      await tester.pump(PandaTalkController.happyRest);
+    }
+
+    for (final (lang, locale, words) in [
+      ('en', 'en_IN', 'Hi, Panda! My name is Aarav Patel. Is it raining?'),
+      ('hi', 'hi_IN', 'मेरा नाम आरव है, क्या आज बारिश होगी?'),
+      ('gu', 'gu_IN', 'મારું નામ આરવ છે. આજે વરસાદ પડશે?'),
+    ]) {
+      pandaTest('$lang: names, punctuation and script reach Panda exactly as '
+          'recognised, with the $locale recogniser', (tester, w) async {
+        w.controller.setLanguage(lang);
+        await press(tester, w);
+        expect(w.input.lastLocale, locale);
+        w.input.partial!(words.substring(0, 6));
+        await w.controller.releaseMic();
+        w.input.done!('  $words  ');
+        await flush(tester);
+        expect(w.chat.calls.single.text, words, reason: 'only trimmed');
+        expect(w.chat.calls.single.locale, lang);
+        await settle(tester, w);
+      });
+    }
+
+    pandaTest('a partial result is never sent as if it were final', (
+      tester,
+      w,
+    ) async {
+      await press(tester, w);
+      w.input.partial!('tell me');
+      w.input.partial!('tell me about');
+      await w.controller.releaseMic();
+      await tester.pump(const Duration(milliseconds: 1500));
+      expect(w.chat.calls, isEmpty, reason: 'still waiting for the final');
+      expect(w.state.phase, PandaPhase.listening);
+      w.input.done!('tell me about elephants');
+      await flush(tester);
+      expect(w.chat.calls.single.text, 'tell me about elephants');
+      await settle(tester, w);
+    });
+
+    pandaTest('a final result arriving well after the release still wins '
+        'over the last partial', (tester, w) async {
+      await press(tester, w);
+      w.input.partial!('what do');
+      await w.controller.releaseMic();
+      await tester.pump(
+        PandaTalkController.releaseWatchdog - const Duration(milliseconds: 1),
+      );
+      w.input.done!('what do pandas eat');
+      await flush(tester);
+      expect(w.chat.calls.single.text, 'what do pandas eat');
+      await tester.pump(const Duration(seconds: 5)); // watchdog stays quiet
+      expect(w.chat.calls, hasLength(1));
+      await settle(tester, w);
+    });
+
+    pandaTest('a long pause while holding does not end the turn; words before '
+        'and after the pause are both sent', (tester, w) async {
+      await press(tester, w);
+      w.input.partial!('I want a story');
+      await tester.pump(const Duration(seconds: 6)); // child thinks, still holding
+      expect(w.state.phase, PandaPhase.listening);
+      expect(w.state.problem, isNull);
+      w.input.partial!('I want a story about a brave lion');
+      await w.controller.releaseMic();
+      w.input.done!('I want a story about a brave lion');
+      await flush(tester);
+      expect(w.chat.calls.single.text, 'I want a story about a brave lion');
+      await settle(tester, w);
+    });
+
+    pandaTest('late callbacks from an older, cancelled session cannot change '
+        'the newer conversation', (tester, w) async {
+      await press(tester, w);
+      final oldPartial = w.input.partial!;
+      final oldDone = w.input.done!;
+      final oldFailed = w.input.failed!;
+      await w.controller.cancelMic();
+
+      await press(tester, w);
+      oldPartial('old words');
+      oldDone('old words');
+      oldFailed(SpeechInputError.network);
+      await flush(tester);
+      expect(w.state.heard, isEmpty);
+      expect(w.state.phase, PandaPhase.listening);
+      expect(w.state.problem, isNull);
+
+      w.input.partial!('new words');
+      await w.controller.releaseMic();
+      w.input.done!('new words');
+      await flush(tester);
+      expect(w.chat.calls.single.text, 'new words');
+      await settle(tester, w);
+    });
+
+    pandaTest('the language stays the same across repeated sessions', (
+      tester,
+      w,
+    ) async {
+      w.controller.setLanguage('gu');
+      for (var turn = 0; turn < 3; turn++) {
+        await press(tester, w);
+        expect(w.input.lastLocale, 'gu_IN', reason: 'turn $turn');
+        await w.controller.releaseMic();
+        w.input.done!('નમસ્તે');
+        await flush(tester);
+        expect(w.chat.calls.last.locale, 'gu');
+        await settle(tester, w);
+      }
+      expect(w.chat.calls, hasLength(3));
+    });
+
+    pandaTest('after a recogniser error the next press recovers with exactly '
+        'one new session', (tester, w) async {
+      await press(tester, w);
+      w.input.failed!(SpeechInputError.failed);
+      await w.controller.releaseMic();
+      await flush(tester);
+      final listens = w.input.listens;
+      final prepares = w.input.prepares;
+      await press(tester, w);
+      await press(tester, w); // a second press while the first is live
+      expect(w.input.listens, listens + 1);
+      expect(w.input.prepares, prepares + 1, reason: 'set up again once');
+      await w.controller.releaseMic();
+      w.input.done!('hello');
+      await flush(tester);
+      expect(w.chat.calls.single.text, 'hello');
+      await settle(tester, w);
+    });
+
+    pandaTest('the on-device check and the server consent request run side '
+        'by side, and both decide', (tester, w) async {
+      final gate = Completer<void>();
+      final input = _SlowOnDeviceInput(gate)..onDevice = false;
+      final container = ProviderContainer(
+        overrides: [
+          speechInputProvider.overrideWithValue(input),
+          speechOutputProvider.overrideWithValue(w.output),
+          companionChatRepositoryProvider.overrideWithValue(w.chat),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.listen(pandaTalkControllerProvider, (_, _) {});
+      final ctrl = container.read(pandaTalkControllerProvider.notifier);
+      w.chat.consent = false;
+      final refreshing = ctrl.refreshVoiceConsent();
+      await flush(tester);
+      expect(
+        w.chat.consentChecks,
+        1,
+        reason: 'the server was asked before the platform answered',
+      );
+      gate.complete();
+      await refreshing;
+      expect(
+        container.read(pandaTalkControllerProvider).voiceAllowed,
+        isFalse,
+        reason: 'cloud without consent',
+      );
     });
   });
 }
@@ -2946,4 +3194,16 @@ class _FailingOutput implements SpeechOutput {
 
   @override
   Future<void> stop() async {}
+}
+
+class _SlowOnDeviceInput extends FakeInput {
+  _SlowOnDeviceInput(this.gate);
+  final Completer<void> gate;
+
+  @override
+  Future<bool> onDeviceAvailable() async {
+    onDeviceChecks++;
+    await gate.future;
+    return onDevice;
+  }
 }
