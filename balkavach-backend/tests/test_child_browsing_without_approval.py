@@ -124,7 +124,7 @@ def test_the_lock_is_not_a_way_around_the_other_safety_rules(api):
 	add_youtube(session, title="Mature", duration_seconds=200, content_rating="mature")
 	add_youtube(session, title="OldButApproved", duration_seconds=200, verified_hours_ago=300)
 	use_up_allowance(session, child)
-	assert set(titles_of(http.get("/api/v1/videos/feed"))) == {"Fine", "OldButApproved"}
+	assert set(titles_of(http.get("/api/v1/videos/feed"))) == {"Fine"}
 
 
 def test_playback_stays_refused_at_zero_allowance(api):
@@ -211,14 +211,14 @@ def test_a_child_who_finished_everything_still_sees_the_catalogue(feed_db):
 	assert [v.title for v in eligible_feed(feed_db, child, None, 20, 0, video_format="regular")] == ["Only one"]
 
 
-# ---- 7: verification age no longer hides approved videos -------------------------------------------------------
+# ---- 7: stale verification hides approved videos until recheck refreshes metadata -----------------------------
 
 
-def test_old_verification_does_not_hide_the_video_and_recheck_refreshes_metadata(api, caplog):
+def test_stale_verification_hides_video_until_recheck_refreshes_metadata(api, caplog):
 	http, child, session = api
 	stale = add_youtube(session, title="Stale", duration_seconds=200, verified_hours_ago=300, youtube_id="ttttttttttt")
 
-	assert titles_of(http.get("/api/v1/videos/feed")) == ["Stale"]
+	assert titles_of(http.get("/api/v1/videos/feed")) == []
 
 	counts = recheck(session, FakeYouTube({"ttttttttttt": good_item("ttttttttttt", title="Stale")}), 200)
 

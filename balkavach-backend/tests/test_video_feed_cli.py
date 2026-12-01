@@ -44,7 +44,7 @@ def test_the_recheck_job_refreshes_old_approved_videos_and_exits_zero(feed_db, f
 	child = make_child(feed_db)
 	add_youtube(feed_db, title="Stale", verified_hours_ago=300, youtube_id="aaaaaaaaaaa")
 	add_youtube(feed_db, title="Older stale", verified_hours_ago=500, youtube_id="bbbbbbbbbbb")
-	assert feed_titles(feed_db, child) == {"Stale", "Older stale"}
+	assert feed_titles(feed_db, child) == set()
 	monkeypatch.setattr(
 		"app.integrations.youtube.get_youtube_client",
 		lambda: FakeYouTube(

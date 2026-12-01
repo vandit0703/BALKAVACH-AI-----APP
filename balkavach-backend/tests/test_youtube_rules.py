@@ -549,7 +549,7 @@ def visible(session, now=None):
 	return {row[0] for row in rows}
 
 
-def test_feed_shows_approved_cleared_made_for_kids_youtube_videos_regardless_of_verification_age(stub_db):
+def test_feed_shows_only_recently_verified_approved_cleared_made_for_kids_youtube_videos(stub_db):
 	now = datetime(2026, 10, 23, 12, tzinfo=timezone.utc)
 	fresh = (now - timedelta(hours=1)).replace(tzinfo=None)
 	stale = (now - timedelta(hours=settings.youtube_reverify_hours + 1)).replace(tzinfo=None)
@@ -582,7 +582,45 @@ def test_feed_shows_approved_cleared_made_for_kids_youtube_videos_regardless_of_
 		)
 	stub_db.add(StubVideo(id="no_review", video_source="youtube"))
 	stub_db.commit()
-	assert visible(stub_db, now) == {"hosted", "approved", "stale", "never_verified"}
+	assert visible(stub_db, now) == {"hosted", "approved"}
+
+
+def test_youtube_visibility_cutoff_boundary_and_custom_reverify_hours(stub_db, monkeypatch):
+	now = datetime(2026, 10, 23, 12, 0, 0, tzinfo=timezone.utc)
+	exact_cutoff = (now - timedelta(hours=72)).replace(tzinfo=None)
+	just_past_cutoff = exact_cutoff - timedelta(seconds=1)
+	within_12h = (now - timedelta(hours=11)).replace(tzinfo=None)
+	beyond_12h = (now - timedelta(hours=13)).replace(tzinfo=None)
+
+	for name, verified in (
+		("at_cutoff", exact_cutoff),
+		("past_cutoff", just_past_cutoff),
+		("within_12h", within_12h),
+		("beyond_12h", beyond_12h),
+	):
+		stub_db.add(StubVideo(id=name, video_source="youtube"))
+		stub_db.add(
+			StubReview(
+				id=f"r-{name}",
+				video_id=name,
+				status="approved",
+				rights_status="cleared",
+				made_for_kids=True,
+				last_verified_at=verified,
+			)
+		)
+	stub_db.commit()
+
+	# Default 72h: exact boundary is eligible, 1s past cutoff is excluded.
+	assert visible(stub_db, now) == {"at_cutoff", "within_12h", "beyond_12h"}
+
+	# Non-UTC aware timestamp representing the same instant produces the exact same result.
+	ist_now = now.astimezone(timezone(timedelta(hours=5, minutes=30)))
+	assert visible(stub_db, ist_now) == {"at_cutoff", "within_12h", "beyond_12h"}
+
+	# Configured interval != 72h (e.g. 12h) is respected.
+	monkeypatch.setattr(reviews.settings, "youtube_reverify_hours", 12)
+	assert visible(stub_db, now) == {"within_12h"}
 
 
 def test_without_migration_0008_no_youtube_video_is_visible(stub_db, monkeypatch):

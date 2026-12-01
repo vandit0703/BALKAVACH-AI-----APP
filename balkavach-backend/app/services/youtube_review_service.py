@@ -155,7 +155,13 @@ def youtube_visibility_clause(Video, now: datetime | None = None):
 	if not has_model("YouTubeContentReview"):
 		return Video.video_source != "youtube"
 	Review = get_model("YouTubeContentReview")
-	now = now or utc_naive(datetime.now(timezone.utc))
+	if now is None:
+		now_naive = utc_naive(datetime.now(timezone.utc))
+	elif now.tzinfo is not None and now.utcoffset() is not None:
+		now_naive = utc_naive(now)
+	else:
+		now_naive = now
+	fresh_after = now_naive - timedelta(hours=settings.youtube_reverify_hours)
 	return or_(
 		Video.video_source != "youtube",
 		exists().where(
@@ -163,6 +169,8 @@ def youtube_visibility_clause(Video, now: datetime | None = None):
 			Review.status == "approved",
 			Review.rights_status == "cleared",
 			Review.made_for_kids.is_(True),
+			Review.last_verified_at.is_not(None),
+			Review.last_verified_at >= fresh_after,
 		),
 	)
 

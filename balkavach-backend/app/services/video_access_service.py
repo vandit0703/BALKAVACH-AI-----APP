@@ -11,6 +11,7 @@ from app.integrations import get_video_playback_provider
 from app.schemas.video import PlaybackHeartbeatPublic, PlaybackSessionPublic, PlaybackStartRequest
 from app.services.video_entitlement_service import entitlement_expiry_for_playback, get_child_video_allowance_today
 from app.services.video_service import child_age
+from app.services.youtube_review_service import youtube_visibility_clause
 from app.utils import utc_aware, utc_naive
 
 logger = logging.getLogger(__name__)
@@ -103,6 +104,7 @@ def start_playback(session: Session, child, request: PlaybackStartRequest) -> Pl
 		Video.id == request.video_id,
 		Video.is_published.is_(True),
 		Video.content_rating.in_(["general", "educational"]),
+		youtube_visibility_clause(Video),
 	).one_or_none()
 	if video is None:
 		raise HTTPException(status_code=404, detail="Video not found")

@@ -66,16 +66,16 @@ def test_hosted_curated_videos_do_not_need_youtube_freshness(feed_db):
 
 
 @pytest.mark.parametrize("hours", [73, 200, 24 * 17])
-def test_an_approved_video_not_re_verified_within_the_window_still_appears(feed_db, hours):
+def test_an_approved_video_not_re_verified_within_the_window_is_excluded(feed_db, hours):
 	child = make_child(feed_db)
-	add_youtube(feed_db, title="StaleOk", verified_hours_ago=hours)
-	assert titles(feed_db, child, "regular") == {"StaleOk"}
+	add_youtube(feed_db, title="Stale", verified_hours_ago=hours)
+	assert titles(feed_db, child, "regular") == set()
 
 
-def test_an_approved_video_that_was_never_verified_still_appears(feed_db):
+def test_an_approved_video_that_was_never_verified_is_excluded(feed_db):
 	child = make_child(feed_db)
 	add_youtube(feed_db, title="Never", verified_hours_ago=None)
-	assert titles(feed_db, child, "regular") == {"Never"}
+	assert titles(feed_db, child, "regular") == set()
 
 
 def test_a_video_just_inside_the_window_is_still_shown(feed_db):
@@ -84,10 +84,10 @@ def test_a_video_just_inside_the_window_is_still_shown(feed_db):
 	assert titles(feed_db, child, "regular") == {"Edge"}
 
 
-def test_recheck_refreshes_an_old_approved_video_without_re_approving_it(feed_db):
+def test_recheck_restores_a_stale_approved_video_without_re_approving_it(feed_db):
 	child = make_child(feed_db)
 	stale = add_youtube(feed_db, title="Stale", verified_hours_ago=200, youtube_id="aaaaaaaaaaa")
-	assert titles(feed_db, child, "regular") == {"Stale"}
+	assert titles(feed_db, child, "regular") == set()
 
 	counts = recheck(feed_db, FakeYouTube({"aaaaaaaaaaa": good_item("aaaaaaaaaaa", title="Stale")}), 200)
 
@@ -95,6 +95,24 @@ def test_recheck_refreshes_an_old_approved_video_without_re_approving_it(feed_db
 	feed_db.refresh(stale.review)
 	assert stale.review.status == "approved"  # unchanged: recheck never approves anything new
 	assert titles(feed_db, child, "regular") == {"Stale"}
+
+
+def test_stale_video_that_fails_recheck_stays_hidden(feed_db):
+	child = make_child(feed_db)
+	missing = add_youtube(feed_db, title="Gone", verified_hours_ago=200, youtube_id="ggggggggggg")
+	not_kids = add_youtube(feed_db, title="AdultNow", verified_hours_ago=200, youtube_id="nnnnnnnnnnn")
+	assert titles(feed_db, child, "regular") == set()
+
+	bad_item = good_item("nnnnnnnnnnn", title="AdultNow")
+	bad_item["status"]["madeForKids"] = False
+	counts = recheck(feed_db, FakeYouTube({"nnnnnnnnnnn": bad_item}), 200)
+
+	assert counts == {"checked": 2, "verified": 0, "quarantined": 1, "unavailable": 1, "returned_to_review": 0}
+	feed_db.refresh(missing.review)
+	feed_db.refresh(not_kids.review)
+	assert missing.review.status == "unavailable"
+	assert not_kids.review.status == "quarantined"
+	assert titles(feed_db, child, "regular") == set()
 
 
 # ---- never shown --------------------------------------------------------------------------------------------
@@ -379,7 +397,7 @@ def test_home_route_returns_the_eligible_videos_with_a_playable_id(api):
 
 	body = http.get("/api/v1/videos/feed").json()
 
-	assert {item["title"] for item in body} == {"Counting", "Stale"}
+	assert {item["title"] for item in body} == {"Counting"}
 	counting = next(item for item in body if item["title"] == "Counting")
 	assert counting["youtube_video_id"] == "jjjjjjjjjjj"
 	assert all(item["video_format"] == "regular" and item["video_source"] == "youtube" for item in body)
@@ -395,7 +413,7 @@ def test_shorts_route_returns_only_eligible_shorts(api):
 
 	body = http.get("/api/v1/videos/shorts").json()
 
-	assert {item["title"] for item in body} == {"Quick", "Stale quick"}
+	assert {item["title"] for item in body} == {"Quick"}
 	assert all(item["video_format"] == "short" for item in body)
 
 
@@ -461,12 +479,37 @@ def test_a_stale_or_unapproved_video_cannot_be_played_even_by_id(api):
 	stale_response = http.post(
 		f"/api/v1/videos/watch-history/{stale.id}/progress", json={"position_seconds": 1, "is_playing": True}
 	)
-	assert stale_response.status_code == 200, stale_response.text
+	assert stale_response.status_code == 404
 
 	pending_response = http.post(
 		f"/api/v1/videos/watch-history/{pending.id}/progress", json={"position_seconds": 1, "is_playing": True}
 	)
 	assert pending_response.status_code == 404
+
+
+def test_start_playback_rejects_stale_or_unverified_youtube_video(feed_db, monkeypatch):
+	from uuid import uuid4
+	from fastapi import HTTPException
+	from app.schemas.video import PlaybackStartRequest
+	from app.services import video_access_service, video_service
+
+	monkeypatch.setattr(video_access_service, "get_model", video_service.get_model)
+	child = make_child(feed_db)
+	stale = add_youtube(feed_db, title="Stale", verified_hours_ago=200).video
+	unverified = add_youtube(feed_db, title="Never", verified_hours_ago=None).video
+
+	for bad_video in (stale, unverified):
+		with pytest.raises(HTTPException) as exc_info:
+			video_access_service.start_playback(
+				feed_db,
+				child,
+				PlaybackStartRequest(
+					video_id=bad_video.id,
+					entitlement_id=uuid4(),
+					device_session_id="device-session-1",
+				),
+			)
+		assert exc_info.value.status_code == 404
 
 
 def test_an_age_ineligible_video_cannot_be_played_by_id(api):
@@ -556,6 +599,6 @@ def test_diagnose_counts_each_hidden_video_once_not_once_per_feed(feed_db):
 	add_youtube(feed_db, title="A", verified_hours_ago=400, duration_seconds=240)
 	add_youtube(feed_db, title="B", verified_hours_ago=300, duration_seconds=30)
 	report = diagnose(feed_db, child_id=child.id)
-	assert report["feeds"]["regular"]["eligible"] == 1
-	assert report["feeds"]["short"]["eligible"] == 1
-	assert any("not been re-verified recently" in line and "remain eligible" in line for line in report["findings"])
+	assert report["feeds"]["regular"]["eligible"] == 0
+	assert report["feeds"]["short"]["eligible"] == 0
+	assert any("not been re-verified recently" in line for line in report["findings"])
