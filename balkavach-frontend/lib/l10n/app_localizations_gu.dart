@@ -4295,5 +4295,13 @@ class AppLocalizationsGu extends AppLocalizations {
       'ટેસ્ટ નોન-ફેટલ મોકલો (ફક્ત ટેસ્ટ બિલ્ડ)';
 
   @override
-  String get crashReportsTestNonFatalSent => 'ટેસ્ટ નોન-ફેટલ રિપોર્ટ નોંધાયો.';
+  String get crashReportsTestNonFatalSent => 'ટેસ્ટ નોન-फેટલ રિપોર્ટ નોંધાયો.';
+
+  @override
+  String get childYouTubeDisabledTitle =>
+      'ચાઇલ્ડ મોડમાં YouTube વિડિયો બંધ રાખેલા છે';
+
+  @override
+  String get childYouTubeDisabledBody =>
+      'આ વિડિયો જોવા માટે મોટાની મદદ લો. YouTube પ્લેયરમાં જાહેરાતો દેખાઈ શકે છે, તેથી ચાઇલ્ડ મોડમાં તે બંધ રહે છે.';
 }

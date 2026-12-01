@@ -1,309 +1,389 @@
-# BALKAVACH — Final Production Release Readiness Audit
+# BALKAVACH AI — Final Production Readiness, Backend Deployment & Play Store Audit
 
-- **Audit type:** read-only. No code, config, database, deployment or Play Console state was changed.
-- **Audit window:** 2026-11-30 11:50–12:01 UTC (17:20–17:31 IST).
-- **Repository snapshot:** branch `main`, HEAD `e86c05fbdb2659e5adae1dfcde464e2e0e11e207` ("deploy again", 2026-11-30 17:11 IST).
-- **Working tree:** 4 uncommitted files, all Panda speech work by a concurrent session:
-  `balkavach-frontend/lib/features/companion/data/speech_services.dart`, `.../domain/panda_interaction.dart`,
-  `.../domain/panda_perf.dart`, `balkavach-frontend/test/features/panda_talk_test.dart`. The state was identical at the
-  start and end of the audit, so the snapshot is consistent. Only check 6 (release logging) touches these files.
-- **Versions:** Flutter app `1.0.0+1` (`pubspec.yaml:19`); Flutter SDK 3.44.6; latest Alembic revision in the repo
-  `0031_allow_account_delete_otp_purpose`.
-- **Existing artifacts:** release **APK** only (built 2026-11-30 17:00 IST). **No AAB exists** anywhere in the repo.
-- **Access I did not have:** production shell, production database, nginx/uvicorn configuration, Play Console,
-  physical Android devices, a disposable PostgreSQL test database (the shared local one belongs to a concurrent session
-  and was not started).
+- **Audit Date:** 2026-12-01
+- **Auditor:** Senior Release, Security, DevOps, Flutter & Backend Audit
+- **Local Git Branch / HEAD:** `main` @ `e29da30` (pulled via `git pull --ff-only`; uncommitted Crashlytics, app tour, legal, consent, and backend changes preserved intact)
+- **Final Release Decision:** **NO-GO**
 
 ---
 
-## A. Executive summary
+## 1. Executive Summary
 
-**Overall status: NO-GO**
+The newly deployed backend at `https://api.balkavach.tech` is **live and healthy** (`/health` 200, `/ready` 200), serves the newly deployed legal and deletion routes (`/contact` 200, `/account-deletion` 308 → `/delete-account` 200), disables API docs in production (`/docs` 404, `/openapi.json` 404), and enforces strict security headers and CORS. Both the Flutter Android app (`balkavach-frontend`) and the Flutter Web Admin panel (`balkavach-admin`) default to `https://api.balkavach.tech`.
 
-| Count | Category |
-|---|---|
-| 0 | Verified complete |
-| 3 | Partially complete (#2, #3, #6) |
-| 2 | Blocked by owner action (#1, #8) |
-| 1 | Cannot verify with available access (#5) |
-| 1 | Not implemented (#7) |
-| 1 | Failed (#4) |
-
-**Top five release blockers**
-
-1. **No published Privacy Policy or Terms.** `/privacy-policy` and `/terms` answer **503 "being prepared"**. No approved
-   text exists in the repo. The drafts contain 23 and 11 `OWNER ACTION` / `LEGAL REVIEW` markers. Play requires a
-   working privacy-policy URL.
-2. **The parental consent screen makes a false claim.** It tells parents "100% ad-free environment. No commercial
-   trackers…" (`consentAdsBody`, shown in `consent_screen.dart:54`). Child sessions play YouTube through the official
-   embed, which can show YouTube ads and sends telemetry to Google. The app's own code already says so
-   (`parent_settings_screen.dart:760-762`). Consent collected on a false statement is a legal and Families-policy risk.
-3. **No signed AAB, and the only release APK is stale.** The APK predates HEAD by 11 minutes. It contains the old legal
-   links `https://balkavach.tech/privacy-policy` and `/terms`, and that host does not answer. The fix landed in
-   `e86c05f` after the build.
-4. **Android App Links do not work.** `/.well-known/assetlinks.json` answers **404 "Android App Links not configured"**.
-   `ANDROID_ASSETLINKS_SHA256` is unset in production, and the Play App Signing fingerprint has not been supplied.
-5. **Production operations are unverified:** the production migration revision (0031?), the deletion-retry scheduler
-   (no unit exists for the VPS that actually runs production), and real-client-IP forwarding for rate limits.
+However, **release status remains NO-GO** due to critical legal, Play Store, and verification blockers:
+1. **Legal & Privacy Contradiction (Critical):** `balkavach-backend/app/content/legal/privacy_policy.md:44` still states the app contains *"no advertising, analytics or crash-reporting software"*, contradicting `firebase_crashlytics` (`^5.4.1`). `/privacy-policy` and `/terms` intentionally return `503` because `approvals.json` is missing and legal items `Q-17`–`Q-20` remain unapproved.
+2. **Google Play Families & YouTube Ads (Critical):** Embedded YouTube playback in child sessions can display ads and is not a Families self-certified ads SDK (`B-05`).
+3. **Production DB & Release Verification Gaps (High):** Production `alembic_version` is owner-observed at `0031` (= local head) but has not been verified by this audit (no read-only access); the Crashlytics mapping upload for the signed AAB has no retained success log; live FCM is not tested. *(Updated by §18: the 19 backend failures are fixed; fatal and non-fatal Crashlytics events are Firebase Console verified by the owner; the signed AAB is built.)*
 
 ---
 
-## B. Eight-point audit matrix
+## 2. Newly Deployed Backend Details
 
-| # | Requirement | Status | Evidence | Remaining action | Owner |
-|---|---|---|---|---|---|
-| 1 | Privacy Policy and Terms | **BLOCKED (owner/legal)** | Live GETs return 503 placeholders. `app/content/legal/` holds only `README.md`. Drafts carry 23/11 markers, with no effective date, postal address, retention periods or processor regions. Flutter links are correct in source (`app_config.dart:26-27`) but wrong in the existing APK. | Get legally approved text with every marker resolved → add `privacy_policy.md` and `terms.md` → deploy → bump the consent version. | Owner + legal |
-| 2 | App and web deletion | **PARTIAL** | Code is present: in-app `DELETE /auth/account` with password, web OTP flow, durable `account_deletion_jobs`, rate limits, enumeration-neutral responses. `/delete-account` is live (200, nonce CSP). All 8 DB tests in `test_account_deletion.py` and the DB tests in `test_public_delete_and_consent.py` were **skipped** (no test DB). The production revision is unknown. | Run the PG test suite; operator runs `alembic current`; run the two-account E2E and the failure-recovery test (§D.6). Fix the UX gaps listed in §C-2. | Dev + server admin |
-| 3 | Deletion retry scheduling | **PARTIAL (CLI only)** | `python -m app.cli deletion-retry` exists. It exits 0/1/2 and is safe to repeat (row lock). A schedule exists **only** in `deploy/render-cron-jobs.example.yaml` (Render, every 15 min). Production runs nginx on Ubuntu (response `Server` header), and `deploy/systemd/` has **no** deletion-retry unit. No retry cap or dead-letter. No evidence of any run. | Add and enable a systemd service+timer (or cron) on the VPS, with failure alerting, and provide `systemctl list-timers` plus journal evidence of a successful run. | Server admin |
-| 4 | Android App Links | **FAILED** (fingerprint BLOCKED) | Manifest: `autoVerify` https filter on `api.balkavach.tech` `/reset-password`, package `com.balkavach.balkavach_app` (also in the APK and `google-services.json`). The public assetlinks route answers 404 JSON. The Flutter route `/reset-password?token=` exists. The web fallback `/reset-password` answers 200. | Supply the Play App Signing SHA-256 (Play Console → App integrity), plus the upload-cert SHA-256 for sideloaded tests. Set `ANDROID_ASSETLINKS_SHA256`, restart, and re-verify. | Play owner + server admin |
-| 5 | Real client IP forwarding | **CANNOT VERIFY** | Limiter keys use `request.client.host` (`auth.py:273-274`). The app has no forwarded-header handling of its own and relies on uvicorn `--proxy-headers` / `FORWARDED_ALLOW_IPS` (default trusts 127.0.0.1 only). The nginx and uvicorn launch config is not in the repo. Redis failure fails closed (503) — **verified in code**. | Operator supplies the nginx `proxy_set_header` lines and the uvicorn launch flags (§D.2). | Server admin |
-| 6 | Backup and release logging | **PARTIAL** | The merged release manifest has **no** `allowBackup`, `fullBackupContent` or `dataExtractionRules`, so Android Auto Backup and device transfer are **on by default** for shared_prefs (child IDs, submission records, avatar keys, consent versions). Tokens live in `flutter_secure_storage`. Release logging: the video feed is gated by `kDebugMode`, but Panda `[trace]/[perf]` logs are unconditional (state only, no transcripts or tokens). No analytics or crash SDKs. | Owner approves a backup policy; then add explicit backup rules. Decide whether Panda traces stay in release. | Owner + dev |
-| 7 | Signed AAB | **NOT IMPLEMENTED** | No `.aab`. The APK is v2-signed with the upload key, versionCode 1, minSdk 24, targetSdk 36. It does not match HEAD and has stale legal links. Signing wiring is correct: release builds fail without `key.properties`, which is git-ignored and present with its keystore. | Commit or settle the Panda changes, then build `flutter build appbundle --release` from a clean tagged commit. Record the SHA-256 and verify with `bundletool`/`jarsigner`. | Developer (needs authorization) |
-| 8 | Closed testing and Play declarations | **BLOCKED (no access)** | No Play Console access in this audit. The repo holds no evidence of tester opt-ins, the 14-day period, Data Safety answers, content rating or the listing. | Account owner exports evidence (§D.5). Resolve the YouTube ads and Families question before the Target audience and Ads declarations. | Play owner + legal |
+| Item | Observed Fact | Evidence |
+|---|---|---|
+| **Deployment URL** | `https://api.balkavach.tech` | `app_config.dart:18`, `balkavach-admin/lib/core/api.dart:9`, live HTTP probes |
+| **Hosting & Proxy** | Ubuntu 24.04.5 LTS VPS (`189.72.152.112`), `nginx/1.24.0 (Ubuntu)`, systemd units (`/opt/balkavach/balkavach-backend`, `/etc/balkavach/backend.env`) | `servecmd.txt`, `deploy/systemd/*.service`, `Server` header |
+| **Runtime & Dependencies** | Python 3.12, FastAPI `>=0.115,<1`, SQLAlchemy `>=2.0,<3`, Alembic `>=1.13,<2`, `psycopg[binary]`, `PyJWT`, `pwdlib[argon2]`, `redis`, `uvicorn[standard]` | `balkavach-backend/requirements.txt` |
+| **Environment Config (names only)** | `DATABASE_URL`, `JWT_SECRET_KEY`, `CHILD_CREDENTIALS_ENCRYPTION_KEY`, `REDIS_URL`, `SMTP_*`, `CORS_ORIGINS`, `STORAGE_PROVIDER`, `S3_*`, `FCM_SERVICE_ACCOUNT_*`, `YOUTUBE_DATA_API_KEY`, `ENVIRONMENT`, `API_DOCS_ENABLED`, `CONSENT_ENFORCEMENT_ENABLED` | `balkavach-backend/app/core/config.py` (values never read/printed) |
+| **Deployed Commit SHA** | **UNKNOWN** (no `/version` or commit endpoint in `app/main.py`) | `app/main.py` |
+| **Frontend & Admin Alignment** | Both `balkavach-frontend` (`AppConfig.defaultApiBaseUrl`) and `balkavach-admin` (`kApiBaseUrl`) point to `https://api.balkavach.tech` | `app_config.dart:18`, `balkavach-admin/lib/core/api.dart:9` |
 
 ---
 
-## C. Evidence register
+## 3. Deployment Health Evidence (Live Read-Only Probes)
 
-All times are UTC on 2026-11-30. Public checks used single unauthenticated GET requests only.
-
-### C-1. Legal pages
-- `GET https://api.balkavach.tech/privacy-policy` → **503**, `text/html`, 1159 B. Body: "This page is being prepared…".
-  Headers: `cache-control: no-store`, nonce CSP `default-src 'none'`, `X-Frame-Options: DENY`, `nosniff`,
-  `referrer-policy: no-referrer`, HSTS. These match `legal_pages.py:152-162` for the unpublished case. (11:53)
-- `GET /terms` → **503**, 1163 B, same placeholder. (11:53)
-- `balkavach-backend/app/api/legal_pages.py:31,129-139`: a page is served only if the file exists and contains no
-  `OWNER ACTION|LEGAL REVIEW|NOT FOR PUBLICATION|DRAFT`. `git ls-files app/content/legal` → `README.md` only.
-- `docs/release/PRIVACY_POLICY_DRAFT.md`: 23 marker lines. Open items include the operator legal identity (l.6), postal
-  address (l.8), effective date (l.13), YouTube Families status (l.27), every processor region and retention (l.38-45),
-  receipt, log and backup retention (l.56-57, 67-70), and the DPDPA review (l.74).
-- `docs/release/TERMS_AND_CONDITIONS_DRAFT.md`: 11 marker lines. The operator, address, effective date and IP owner are
-  all open.
-- **Draft vs code inconsistency:** draft l.28 says pushes may include the child's name and mission title. The server's
-  `push_service.py:5-7, 327-341` sends only generic localized text (plus a star/XP sentence on approval). The draft must
-  match the real behavior. Local and in-app notification text was not audited.
-- Flutter source: Settings → Privacy (`parent_settings_screen.dart:805`) and Terms (`:816`) use `$apiBaseUrl/privacy-policy`
-  and `/terms`. The default base is `https://api.balkavach.tech` (`app_config.dart:18`). The in-app deletion dialog has
-  **no** privacy link. The web `/delete-account` page has one (test name in `test_public_delete_and_consent.py:23`).
-- Tests: `test_legal_pages.py` passed (part of a run of 30 passed / 8 skipped).
-- Limitation: legal adequacy is **not** assessed. No marker-free text exists to review.
-
-### C-2. Account deletion
-- In-app: `auth.py:479-502`. Needs the password (403 otherwise). Rate-limited per account (`password_change_limiter`).
-  Calls `delete_parent_account`.
-- Web: `auth.py:515-544` (request: per-IP + per-email limits, always returns the same 202 message; returns 503 only when
-  SMTP is unconfigured, which does not depend on the email) and `:547-578` (confirm: needs `confirm=true`, per-IP +
-  per-email OTP limits). Service: `account_deletion_service.py:633-735` (6-digit OTP, hashed, 15 min, 5 attempts,
-  60 s resend cooldown, dummy hash compare on unknown accounts).
-- Durability: DB deletion and the `AccountDeletionJob` row commit in one transaction (`:511-527`, `:589-605`). Storage is
-  purged afterwards. On failure the job moves to `storage_retry_pending` with the remaining keys
-  (`purge_job_storage`, `:356-417`). The job is never marked completed while keys remain.
-- Sessions: `_delete_user_owned_rows` deletes `AuthSession`, `DeviceToken`, OTP challenges and reset tokens for the
-  parent and for each deleted child user (`:118-139`, `:272`).
-- Shared family: a family is preserved when another active parent exists (`:479-494`). Otherwise children are deleted
-  in UUID order, then tasks, rewards and the family (`:277-332`). The parent row is deleted, or tombstoned when FK
-  references remain (`:81-115`).
-- Migrations: `0029 → 0030_account_deletion_jobs → 0031_allow_account_delete_otp_purpose` (down_revision chain
-  verified). **Production revision: UNKNOWN.** Prior local evidence (2026-11-29) shows 0029 failed on the reconstructed
-  schema because of a constraint name. That is a real risk for a production upgrade.
-- Frontend/backend contract: `auth_repository.dart:170-175` sends `DELETE /api/v1/auth/account` with `{password}`, which
-  matches.
-- Tests: all 8 tests in `tests/test_account_deletion.py` and the DB tests in `tests/test_public_delete_and_consent.py`
-  **SKIPPED**: "Set TEST_DATABASE_URL to a dedicated disposable test database". Not executed in this audit.
-- Gaps found (not fixed):
-  - a) When storage purge fails, the API returns **503 `deletion_incomplete` after the data is already deleted and
-    sessions revoked**. The Flutter dialog (`parent_settings_screen.dart:879-884`) shows this as an error and does not
-    sign out. The user is left on a dead session and may think deletion failed.
-  - b) The doc comment `auth_repository.dart:168-169` still says "soft-deletes… preserving ledgers". The backend hard
-    deletes. The comment is stale.
-  - c) The web request sends the email synchronously only for existing accounts (`auth.py:541-543`). The response-time
-    difference is a **timing side channel for account enumeration**.
-  - d) The deletion receipt is written after the parent's `audit_logs` rows are purged. If the parent row was physically
-    deleted and `audit_logs.actor_user_id` has an FK, the receipt is silently dropped (`:335-353`, logged as a warning
-    only). Whether `audit_logs` exists in production is unknown.
-  - e) Possible mismatch: if any parent account has no usable password (OTP-only sign-in), the in-app password check
-    cannot succeed. Owner to confirm whether passwordless parents exist. The web OTP path still works for them.
-
-### C-3. Deletion retry
-- `app/cli.py:737-750, 843-846`: `deletion-retry --limit 1-500` (default 50). Exits **0** if no failures, **1** if any job
-  failed, **2** on a DB error.
-- `process_pending_deletion_jobs` (`account_deletion_service.py:420-441`) selects `pending_storage` and
-  `storage_retry_pending` without `SKIP LOCKED`. `purge_job_storage` locks each job `FOR UPDATE`, so two runs serialize
-  rather than duplicate (storage delete is idempotent).
-- **No retry limit**: `attempts` is incremented but never capped. No terminal "failed" state and no alert other than the
-  exit code. A non-`StorageDeletionError` exception escapes the loop and aborts the batch.
-- Scheduling: `deploy/render-cron-jobs.example.yaml` (marked "EXAMPLE ONLY", `*/15 * * * *`). `deploy/systemd/` has units
-  only for youtube-recheck and youtube-recheck-health. `docs/scheduler-deployment.md:70` lists no deletion job.
-  Production is an Ubuntu/nginx VPS, not Render.
-- Status by level: CLI implemented ✔ · Cron instructions exist (Render only) ✔ · Scheduler configured ✖ (no evidence) ·
-  Deployed ✖ · Successful run ✖.
-
-### C-4. App Links
-- `GET /.well-known/assetlinks.json` → **404**, `application/json`,
-  `{"error":{"code":"http_error","message":"Android App Links not configured"}}` (11:53).
-- Route `app/api/pages.py:302-321`; `config.py:51-52` (`android_package_name` default matches,
-  `android_assetlinks_sha256` empty by default).
-- `AndroidManifest.xml:39-47` (https, `api.balkavach.tech`, `/reset-password`, `autoVerify`) and `:32-37` (custom scheme).
-  The merged APK manifest confirms both hosts and `autoVerify`.
-- Flutter: `app_router.dart:134-138` routes `/reset-password` with `token` to `ResetPasswordScreen`. `route_guard.dart:18`
-  allows it while signed out.
-- `GET /reset-password` → 200 (web fallback page).
-- Production `PASSWORD_RESET_URL` value: unknown. Whether reset emails point at the https App Link or the custom scheme
-  is unverified.
-- Upload-key certificate SHA-256 (from the APK, public data): `64:01:73…:87:D8`. This is **not** the Play App Signing key.
-  With Play App Signing, users receive Play-signed builds, so assetlinks must contain the **Play** fingerprint.
-
-### C-5. Client IP and rate limiting
-- `auth.py:273-274` `_client_ip = request.client.host`. No app-level `X-Forwarded-For` parsing. The only forwarded header
-  used is `x-forwarded-proto` (`security_headers.py:24`).
-- Installed uvicorn 0.54: `proxy_headers=True`, `forwarded_allow_ips` defaults to `127.0.0.1` (env `FORWARDED_ALLOW_IPS`).
-  It picks the right-most untrusted XFF entry.
-  - **Safe** if nginx proxies from loopback with `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for` (or
-    `$remote_addr`).
-  - If nginx does not set XFF, **every user shares one bucket (127.0.0.1)**.
-  - If uvicorn runs with `--forwarded-allow-ips='*'` and is reachable directly, XFF is **spoofable**.
-- `app/core/rate_limit.py:40-139`: Redis Lua INCR/EXPIRE fixed window. Keys are hashed. A connection or timeout error
-  makes `enforce` return **503 (fail closed)**; a missing `REDIS_URL` also raises → 503.
-- Sensitive limits are present: login, OTP verify (IP + email), deletion request and confirm (IP + email), in-app delete
-  (per account), password change, parent PIN, parent mode (IP + session).
-- Not done: any rate-limit probing of production (prohibited).
-
-### C-6. Backup and logging
-- `aapt dump xmltree` on the release APK: no `allowBackup`, `fullBackupContent` or `dataExtractionRules` attributes and no
-  `res/xml` backup rules. Android defaults → **backup enabled** (cloud + device-to-device).
-- `session_storage.dart:17-41`: session JSON (tokens) in `FlutterSecureStorage` (Keystore-backed; the key is not backed
-  up, so restored ciphertext will not decrypt — expect a forced re-login after restore, which needs device testing).
-- `app_preferences.dart:12-21,103`: plaintext SharedPreferences hold child IDs, avatar keys, submission records (JSON),
-  milestone flags and consent versions. These **are** included in Auto Backup.
-- Logging: `video_feed_repository.dart:314-319,691` and `video_diag.dart:51` are gated by `kDebugMode` ✔.
-  Unconditional `debugPrint` in release:
-  - `speech_services.dart` (16 sites), `panda_interaction.dart` (5), `panda_perf.dart`, `panda_talk_sheet.dart:264`: STT
-    status, locale and consent booleans. No transcript text (`hasWords` boolean only).
-  - `mission_detail_screen.dart:117` logs the assignment ID plus the error object.
-- These Panda files are uncommitted and still being edited, so the logging result can change.
-- Dependencies (`pubspec.yaml`): firebase_core + firebase_messaging only. No Analytics or Crashlytics SDK, no Dio
-  `LogInterceptor`.
-
-### C-7. Artifact
-- `balkavach-frontend/build/app/outputs/flutter-apk/app-release.apk`: 79,511,612 B, built 2026-11-30 17:00 IST.
-  SHA-256 `0b2136062db1f79b1fe9396933ce06efd4ba6fe797ffeba363449e8ce464e210`.
-- `apksigner verify` → Verifies, v2 only, 1 signer, RSA 2048 (upload keystore).
-- `aapt dump badging` → package `com.balkavach.balkavach_app`, versionCode 1, versionName 1.0.0, minSdk 24, targetSdk 36,
-  compileSdk 36.
-  Permissions: INTERNET, POST_NOTIFICATIONS, RECORD_AUDIO, WAKE_LOCK, ACCESS_NETWORK_STATE, VIBRATE, C2DM RECEIVE,
-  DYNAMIC_RECEIVER_NOT_EXPORTED.
-- Embedded URLs (grep of `libapp.so`): `https://api.balkavach.tech`, `/delete-account`,
-  **`https://balkavach.tech/privacy-policy`**, **`https://balkavach.tech/terms`**. That host failed to connect (HTTP 000)
-  at 12:00. `git log -S` shows the links changed in `13d93ef`/`e86c05f` (16:36/17:11), so **the APK predates HEAD**.
-- `android/app/build.gradle.kts:14-89`: release signing comes from `key.properties`. The task graph refuses unsigned or
-  debug-signed release builds. R8 rules are in `proguard-rules.pro`.
-  `key.properties` and `*.jks` are git-ignored; `key.properties` is present and its keystore file exists (contents not read).
-- `google-services.json` is tracked in git (normal for Firebase; project `balkavach-vk`). Confirm Android API-key
-  restrictions in Google Cloud.
-
-### C-8. Production health
-- `/health` → 200 `{"status":"ok"}`. `/ready` → 200 `{"status":"ready"}`. `/docs` and `/openapi.json` → 404.
-- `/ready` checks **only the DB** (`main.py:62-68`): not Redis (without Redis every auth call returns 503), not storage,
-  not the migration head.
-- `validate_production_config` (`config.py:123-139`) runs only when `ENVIRONMENT` is `production`/`prod`. The docs 404 is
-  also consistent with `API_DOCS_ENABLED=false`, so production mode is **not proven**.
-
-### C-9. Tests executed in this audit
-- `pytest tests/test_account_deletion.py tests/test_legal_pages.py tests/test_auth_security.py tests/test_attempt_lockout.py`
-  with no DB URL → **30 passed, 8 skipped**.
-- `pytest tests/test_public_delete_and_consent.py tests/test_phase4a_fixes.py tests/test_health.py` → **4 passed, 11 skipped**.
-- Flutter suite: **not run** (a concurrent session is editing the Panda files and the test file; an earlier session
-  recorded 2928 passed / 0 failed at `ef84076` on the morning of 2026-11-30; this audit did not re-run it). The full backend PG suite was not
-  run; the earlier known baseline is 54 failed / 1633 passed at revision 0028.
-
----
-
-## D. Owner action list
-
-### D.1 Developer actions
-| Action | Why | Closing evidence | Depends on | Where |
+| Endpoint | Status | Latency | Finding | Status |
 |---|---|---|---|---|
-| Replace `consentAdsBody` and the "ad-free" share texts (`app_localizations_*`; share messages around `app_localizations_en.dart:1918,1923`) with accurate wording in en/hi/gu | Consent and marketing must match YouTube ad behavior | Diff + screenshot of the consent screen | Product/legal wording | Local |
-| Treat `deletion_incomplete` (503) as "deleted, cleanup pending" in the deletion dialog and sign out | The user otherwise sees a failure after a real deletion | Widget test + device check | — | Local |
-| Make the deletion-request response timing independent of account existence (send in background or always do equivalent work) | Enumeration side channel | Test asserting similar timing/path | — | Local |
-| Add a retry cap / terminal state and a count of stuck jobs to `deletion-retry` | No upper bound, failed jobs invisible | Unit test; CLI output | — | Local |
-| Add Android backup rules (`dataExtractionRules` + `fullBackupContent`) per the approved policy | Backup currently on by default | Merged-manifest dump | D.3 backup decision | Local |
-| Decide whether Panda `[trace]` logs stay in release | Release log hygiene | Grep of release code paths | Panda work settled | Local |
-| Run the backend PG suite on a disposable `*test*` DB and the Flutter suite once the Panda work is committed | Deletion tests skipped here | Test logs | Concurrent session finished | Local |
-| Build the AAB from a clean, tagged commit (**only after explicit authorization**; writes `build/`, `.dart_tool/`) | No AAB exists | `.aab` path, SHA-256, `jarsigner -verify`, `bundletool dump manifest` | Legal links live; Panda committed | Local |
-
-### D.2 Backend / server administrator (read-only commands first)
-| Action | Closing evidence |
-|---|---|
-| `cd <backend dir> && alembic current` (read-only) | Output shows `0031_allow_account_delete_otp_purpose (head)`. If lower, plan the upgrade carefully: 0029 previously failed on a reconstructed schema. Back up first. |
-| `sudo nginx -T 2>/dev/null \| grep -nE "proxy_pass\|proxy_set_header\|real_ip"` | XFF set from `$remote_addr` / `$proxy_add_x_forwarded_for`; upstream on loopback |
-| `systemctl cat <api service>` (or the process list) to show the uvicorn/gunicorn flags; `printenv FORWARDED_ALLOW_IPS` presence only | `--proxy-headers` with the trusted IP limited to the proxy, never `*` on a public bind |
-| `ss -ltnp \| grep <api port>` | API bound to 127.0.0.1 only |
-| Check that `ENVIRONMENT=production`, `REDIS_URL`, `STORAGE_PROVIDER` (not local) and `PASSWORD_RESET_URL` are set (presence, not values) | Confirms startup validation and reset-link form |
-| Install and enable a `balkavach-deletion-retry.service` + `.timer` (e.g. every 15 min, `OnFailure=` alert) | `systemctl list-timers`, `journalctl -u balkavach-deletion-retry` showing `processed=… failed=0` |
-| Set `ANDROID_ASSETLINKS_SHA256` (Play signing + upload fingerprints) and restart | `curl -i https://api.balkavach.tech/.well-known/assetlinks.json` → 200 JSON with package `com.balkavach.balkavach_app` |
-| Harden SSH (local notes show interactive root password login to the VPS; see `docs/security-ssh-remediation.md`) | `sshd -T \| grep -E "permitrootlogin\|passwordauthentication"` |
-| Extend `/ready` to cover Redis (optional but recommended) | 503 when Redis is down |
-
-### D.3 Product owner decisions
-- Backup policy: recommended to exclude all SharedPreferences except non-sensitive UI preferences, and to exclude
-  secure-storage files.
-- Whether YouTube playback stays in child sessions before Families compliance is established (proposal in
-  `docs/release/YOUTUBE_CHILD_PLAYBACK_PROPOSAL.md`).
-- Whether passwordless parents exist (affects in-app deletion).
-- Retention periods: deletion receipts, logs, backups, Redis TTLs.
-- Confirm the operator legal identity, postal or grievance contact, and processors and regions (hosting, DB, Redis,
-  SMTP, object storage, FCM, YouTube).
-
-### D.4 Legal review
-- Approve the final Privacy Policy and Terms: DPDPA 2023 (verifiable parental consent, grievance officer, data principal
-  rights), Google Play Families Policy, the YouTube embed and ads disclosure, cloud speech recognition, and the
-  notification content statement.
-- Approve the corrected consent-screen wording.
-
-### D.5 Play Console account owner (evidence requests; do not submit anything until the items above close)
-| Field | Status | Evidence to provide |
-|---|---|---|
-| Developer account type (personal/organization; personal accounts created after Nov 2023 need 12 testers × 14 days) | UNVERIFIED | Account details page |
-| Closed-testing track, release, uploaded AAB | NOT STARTED (no AAB exists) | Track screenshot with versionCode |
-| ≥12 opted-in testers, 14 consecutive days, real usage | UNVERIFIED | Testers tab opt-in count + dates; Play vitals or feedback log |
-| Production access application | UNVERIFIED | Dashboard status |
-| Store listing (name, short/full description, icon, screenshots, feature graphic, support email `hello@balkavach.tech`, website, privacy URL) | UNVERIFIED | Listing export; privacy URL must return 200 with the approved text |
-| Data Safety (account, parent/child profile, email/phone, proof photos, speech via system recognizer, FCM token, YouTube telemetry, deletion URL `/delete-account`) | UNVERIFIED | Draft form screenshot; owner confirms each flow |
-| Content rating questionnaire | UNVERIFIED | Certificate |
-| Target audience and Families | BLOCKED by the YouTube ads question | Owner/legal/Google decision |
-| Ads declaration | BLOCKED: BALKAVACH sells no ads, but embedded YouTube may show ads in child sessions | Legal/Google confirmation |
-| App access (reviewer credentials and instructions for parent + child mode, OTP handling) | UNVERIFIED | Instructions text (no secrets in the repo) |
-| App signing: Play App Signing enrolled; fingerprints | BLOCKED | App integrity page SHA-256 values |
-
-### D.6 Physical-device and E2E tests (disposable accounts only)
-- **Account A (in-app):** register a parent with 1 child, upload 2 proof photos, link the child device, then delete from
-  Settings.
-  - Expect: 204. Parent device signed out. Child device rejected on next call (401).
-  - DB: no `users` row (or a tombstone with `deleted-<id>@deleted.invalid`), no family, child, tasks, submissions,
-    proof uploads, sessions or device tokens.
-  - `account_deletion_jobs` row `completed` with `photos_deleted=2`. Both storage objects gone.
-- **Account B (web):** at `/delete-account`, request a code, enter a wrong code (400), then the correct code with the
-  confirm box ticked.
-  - Expect: 204 and the same DB and storage outcome. Replaying the code → 400. Unknown email → identical 202 message.
-- **Shared family:** two parents, delete one. The family, children and data remain for the other parent.
-- **Failure recovery (staging only):** make the storage credentials invalid, delete account C.
-  - Expect: 503 `deletion_incomplete`, DB rows already gone, job `storage_retry_pending` with keys.
-  - Restore the credentials, run `deletion-retry` → exit 0, job `completed`, objects gone.
-- **Device matrix:** fresh install of the signed build on Android 10–16. Check the mic permission flow and the Panda
-  release mic (logcat `Panda[trace]`), push opt-in, the App Link from a reset email (auto-opens the app after assetlinks
-  is fixed), backup/restore behavior (`adb shell bmgr backupnow` → restore → expect re-login, no crash).
+| `GET /health` | `200` | 804.0 ms | `{"status":"ok"}` | **PASS** |
+| `GET /ready` | `200` | 68.3 ms | `{"status":"ready"}` (PostgreSQL `SELECT 1` succeeded) | **PASS** |
+| `GET /openapi.json` / `/docs` | `404` | 55.8 / 59.9 ms | Docs disabled in production | **PASS** |
+| `GET /api/v1/app-config` | `200` | 465.2 ms | `parent_guardian_terms: "2026-10-draft"`, `maintenance.enabled: false` | **PASS** |
+| `GET /privacy-policy`, `/terms` | `503` | 56.5 / 58.0 ms | Approval gate active (`approvals.json` absent) | **PASS** (gate) / **BLOCKED** (release) |
+| `GET /contact` | `200` | 52.5 ms | Public contact page live (`Cache-Control: public, max-age=300`) | **PASS** |
+| `GET /account-deletion` | `308` | 58.2 ms | Redirects to `/delete-account` | **PASS** |
+| `GET /delete-account` | `200` | 56.2 ms | Public deletion form live with nonce CSP | **PASS** |
+| `GET /api/v1/families`, `/admin/me`, `/settings/me` | `401` | 54–63 ms | `{"error":{"code":"http_error","message":"Authentication required"}}` | **PASS** |
+| `POST /api/v1/auth/login` (`{}`) | `422` | — | Structured `validation_error` without stack trace | **PASS** |
+| `OPTIONS /api/v1/app-config` (`Origin: https://evil.example`) | `400` | — | Rejected; no `Access-Control-Allow-Origin` returned | **PASS** |
 
 ---
 
-## E. Final release recommendation
+## 4. Local vs. Deployed Commit Comparison
 
-| Decision | Ready? | Reason |
+- **Local `HEAD`:** `e29da30` (`origin/main` pulled cleanly).
+- **Working Tree:** Contains uncommitted Crashlytics (`lib/core/diagnostics/*`, `crash_reporting_card.dart`), app tour (`lib/features/guide/*`), legal/consent, and backend changes.
+- **Deployed Code Inference:** Live `/contact` (`200`), `/account-deletion` (`308`), and `/delete-account` (`200`) prove the latest legal/deletion routes are deployed on `api.balkavach.tech`, whereas `/privacy-policy` and `/terms` remain `503` until `approvals.json` is added. Exact deployed commit SHA is **NOT TESTED** (no version endpoint).
+
+---
+
+## 5. Database & Migration Reconciliation
+
+| Check | Status | Method / Evidence | Risk & Action |
+|---|---|---|---|
+| **Migration graph & head** | **PASS** | `alembic heads` → single head `0031_allow_account_delete_otp_purpose` (linear from `0001` through `0031`, merging `0015_*` at `0016`) | Low |
+| **PostgreSQL connectivity** | **PASS** | Live `GET /ready` returned `200 {"status":"ready"}` | Low |
+| **Production `alembic_version` & schema** | **NOT TESTED** | No read-only production `DATABASE_URL` available locally; `/delete-account` (`200`) and `/api/v1/app-config` (`200`) indicate compatible schema, but `0029`–`0031` table/constraint state on prod DB is unverified | **High** — verify `alembic current` read-only on VPS before any further release |
+| **PostgreSQL RLS policies** | **PARTIAL** | `alembic/versions/*.py` contains **0** `ROW LEVEL SECURITY` / `CREATE POLICY` statements; tenant/family isolation is enforced in FastAPI dependencies & services | **Medium** — defense-in-depth RLS absent; rely on strict service-layer scoping |
+| **Account deletion & consent schema** | **PASS (Code)** | `0030_account_deletion_jobs` and `0031_allow_account_delete_otp_purpose` present and tested in local unit tests | Verify `deletion-retry` systemd timer is active on VPS |
+
+---
+
+## 6. API Integration Matrix (Flutter ↔ Backend)
+
+- **Client Configuration:** `apiDioProvider` (`api_client.dart`) uses `AppConfig.defaultApiBaseUrl` (`https://api.balkavach.tech`), 20s connect / 30s send / 45s receive timeouts, `LocaleInterceptor`, `AuthInterceptor` (with refresh), and `RedactingLogInterceptor`.
+- **Route Parity:** `balkavach-backend/app/api/router.py` mounts `auth`, `admin`, `admin_manage`, `app_config`, `families`, `educational_content`, `learning_gate`, `tasks`, `reviews`, `progress`, `rewards`, `notifications`, `uploads`, `settings`, `companion`, `quizzes`, `videos`, `video_access`, `play_tickets`, and `daily_missions` under `/api/v1`, plus `pages_router` (`/privacy-policy`, `/terms`, `/contact`, `/delete-account`, `/account-deletion`).
+- **Authenticated Live Flow E2E:** **PARTIAL** — Unauthenticated contracts and `/app-config` verified live; full authenticated signup/upload/companion/mission flows verified in mocked/unit Flutter tests (`3,142` passed) rather than live mutating production calls.
+
+---
+
+## 7. Authentication & Authorization Results
+
+- **Unauthenticated Protection (Live):** `GET /api/v1/families`, `GET /api/v1/admin/me`, `GET /api/v1/settings/me` all return `401` (`PASS`).
+- **Role & Family Boundaries:** Enforced in `app/core/dependencies.py` and `test_authorization_boundaries.py` (`PASS` in pytest). Child-mode route guards and `CrashReportingConsentController` non-parent refusal verified in Flutter tests (`PASS`).
+- **Admin Role Gate (`balkavach-admin`):** `SessionController.signIn` (`session.dart:67-74`) rejects non-`admin`/`staff` roles client-side in addition to server `/api/v1/admin/me` enforcement (`PASS`).
+
+---
+
+## 8. Firebase & FCM Results
+
+- **Config Consistency:** `google-services.json` and `lib/firebase_options.dart` both match project `balkavach-vk` (`944002524542`), package `com.balkavach.balkavach_app`, App ID `1:944002524542:android:c1873f042866f4b0e03f2f` (`PASS`).
+- **Single Initialization:** `Firebase.initializeApp()` is called only in `lib/core/push/push_token_source.dart:105` (`PASS`).
+- **FCM Regression:** Automated FCM tests (`push_registration_test.dart`, `local_notifications_test.dart`, `notification_center_test.dart`) pass (`PASS`). Live server-to-device push delivery after consent changes is **NOT TESTED** (procedure documented; do not push to real child accounts).
+
+---
+
+## 9. Crashlytics Verification
+
+- **On-Device (`22041219I`, Android 14, Build `9001`, `BALKAVACH_CRASH_TEST=true`):**
+  - Controlled non-fatal (`StateError`, `reason: test_non_fatal`) kept the app open, displayed *"Test non-fatal report recorded."*, persisted locally, and on restart enqueued `6B0E5B690052000179ECA633AA1F6BF7` to `DataTransport` and deleted the local report file (`PASS`).
+  - Consent ON/OFF persistence across force-stop + restart and revocation (`Crashlytics automatic data collection DISABLED by API.`) verified via Logcat (`PASS`).
+- **Firebase Console:** Fatal test crash (`build 9001`, `build_mode=debug`, `crash_environment=test`) confirmed by the owner (`PASS`). Non-fatal `StateError` (`build 9001`, `crash_environment=test`, `flutter_error_reason=thrown test_non_fatal`) confirmed by the owner's Firebase Console screenshot (`PASS — Firebase Console verified`). That a search for DataTransport report ID `6B0E5B690052000179ECA633AA1F6BF7` found nothing does not change this: the Console event itself is the evidence.
+- **Production Safety & Privacy:** `AndroidManifest.xml` sets `firebase_crashlytics_collection_enabled="false"`; `AppPreferences` defaults `diagnostics.crash_reporting_enabled` to `false`; `firebase_analytics` and `setUserIdentifier` are absent; `SanitizedError` + `redactDiagnostic()` strip PII; test buttons are compile-time gated behind `BALKAVACH_CRASH_TEST=true` (`PASS`).
+
+---
+
+## 10. Privacy & Account Deletion Findings
+
+- **Privacy Policy Contradiction (FAIL — Critical):** `balkavach-backend/app/content/legal/privacy_policy.md:44` claims *"no advertising, analytics or crash-reporting software"*. Proposed wording is prepared in [crashlytics-legal-disclosure-proposal.md](file:///c:/Users/PC/BALKAVACH-AI-----APP/docs/release/crashlytics-legal-disclosure-proposal.md) (**not published, not approved**).
+- **Account Deletion (PASS locally / PARTIAL in prod):** Public `/delete-account` (`200`) and `/account-deletion` (`308`) are live; `test_public_delete_and_consent.py` and `test_consent_enforcement.py` pass locally. Production `balkavach-deletion-retry` systemd timer execution is **NOT TESTED**.
+
+---
+
+## 11. Security Findings
+
+- **Live Security Headers & CORS:** `HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `CSP: default-src 'none'; frame-ancestors 'none'` (nonce-based on HTML pages), and strict CORS rejection verified (`PASS`).
+- **Error Handling:** No internal stack traces or secrets exposed in `401`/`404`/`422` responses (`PASS`).
+- **Database RLS:** No PostgreSQL RLS policies in migrations; relies on application-layer scoping (**Medium**).
+
+---
+
+## 12. Admin Panel Findings (`balkavach-admin`)
+
+- **API & Auth:** Defaults to `https://api.balkavach.tech`, holds tokens in memory only, enforces `admin`/`staff` role + `/api/v1/admin/me` (`PASS`).
+- **Tests & Build:** `flutter analyze` → `0` errors (`1` unused-element warning in `test/youtube_reviews_test.dart:298`); `flutter test` → **99 passed, 1 skipped** (`live_contract_test.dart`); `flutter build web --release` → **PASS** (`131.6s`).
+
+---
+
+## 13. Android & Google Play Readiness
+
+- **App Config:** `com.balkavach.balkavach_app`, `version: 1.0.0+1`, `minSdk`/`targetSdk` from Flutter defaults, launcher icons and splash drawables present, `en`/`hi`/`gu` localizations complete (`PASS`).
+- **Signing & R8:** `android/key.properties` exists; `app/build.gradle.kts` enforces release signing and applies `com.google.firebase.crashlytics` (`3.0.8`) for `uploadCrashlyticsMappingFileRelease` (`PASS` config).
+- **Release AAB & Mapping Upload:** Signed AAB built 2026-12-01 11:55 and mapping identity verified; Firebase upload success **not evidenced** (no retained build log) — see §18.2. Not uploaded to Play.
+- **Play Policy Blockers:** YouTube embed ads in child sessions (`B-05`), Play Data Safety updates (`Q-19`), and Families policy sign-off (`Q-17`) remain **BLOCKED**.
+
+---
+
+## 14. Automated Test Results
+
+| Suite | Command | Result | Notes |
+|---|---|---|---|
+| **Frontend (`balkavach-frontend`)** | `flutter analyze` | Exit `1` (5 pre-existing `info` lints) | 0 errors/warnings; 0 issues in Crashlytics |
+| **Frontend (`balkavach-frontend`)** | `flutter test -j 2` | **3,142 passed, 2 skipped, 0 failed** | Exit `0` |
+| **Frontend (`balkavach-frontend`)** | `flutter build apk --debug` | **PASS** (`27.9s`) | Exit `0` |
+| **Admin (`balkavach-admin`)** | `flutter analyze` | Exit `0` (`1` warning) | `test/youtube_reviews_test.dart:298` |
+| **Admin (`balkavach-admin`)** | `flutter test` | **99 passed, 1 skipped, 0 failed** | `live_contract_test.dart` skipped |
+| **Admin (`balkavach-admin`)** | `flutter build web --release` | **PASS** (`131.6s`) | Exit `0` |
+| **Backend (`balkavach-backend`)** | `pytest -q` (full suite) | **1,360 passed, 19 failed, 451 skipped** | 451 Postgres tests skipped (no local PG); 19 pre-existing/working-tree failures across 6 files (`test_cli_seed_daily_missions.py`, `test_learn_watch_metering.py`, `test_mission_video_entitlements.py`, `test_notification_preferences.py`, `test_play_ticket_service.py`, `test_video_time_alerts.py`) |
+
+---
+
+## 15. Critical & High Blockers
+
+| ID | Severity | Status | Evidence | Impact | Owner | Exact Remediation |
+|---|---|---|---|---|---|---|
+| **B-01 / R-20** | **Critical** | **BLOCKED** | `privacy_policy.md:44` vs `pubspec.yaml`; `/privacy-policy` & `/terms` return `503` | Contradictory disclosure; legal pages offline | Owner + Legal | Approve [crashlytics-legal-disclosure-proposal.md](file:///c:/Users/PC/BALKAVACH-AI-----APP/docs/release/crashlytics-legal-disclosure-proposal.md), resolve `Q-17`–`Q-20`, create `approvals.json`, publish |
+| **B-05** | **Critical** | **BLOCKED** | YouTube embed in child sessions (`youtube_player_iframe`) | Play Families policy & Ads declaration risk | Owner + Legal | Obtain Play Families / YouTube API III.J confirmation |
+| **B-10** | **High** | **NOT TESTED** | Prod DB `alembic_version` uninspected | Potential schema drift on `0029`–`0031` | Owner + DevOps | Run read-only `alembic current` on VPS |
+| **B-13 / C-02** | **High** | **NOT TESTED** | Signed AAB not built; `6B0E5B690052000179ECA633AA1F6BF7` not checked in Console; live FCM post-consent not run | Unverified R8 symbolication & Console non-fatal | Developer + Owner | Confirm non-fatal in `balkavach-vk`, run live FCM test, build release AAB & check `uploadCrashlyticsMappingFileRelease` |
+| **B-15** | **Medium** | **FAIL** | 19 backend pytest failures in local SQLite/fakeredis run | Regressions or stale test fixtures in backend | Developer | Triage the 6 failing test files against PostgreSQL |
+
+---
+
+## 16. Recommended Remediation Order & Final Release Decision
+
+1. **Legal & Privacy (`B-01`, `B-02`, `Q-17`–`Q-20`, `B-05`):** Obtain legal approval on Crashlytics disclosure, retention period, DPDPA consent model, Play Data Safety, and YouTube Families compliance; populate `approvals.json` and verify `/privacy-policy` and `/terms` return `200`.
+2. **Infrastructure & DB (`B-10`, `B-08`):** Confirm `alembic current` (`0031`) and `balkavach-deletion-retry` timer status on the VPS (`189.72.152.112`).
+3. **Backend Test Triage (`B-15`):** Run the full backend pytest suite against PostgreSQL and resolve the 19 failing tests.
+4. **Firebase Console & Release AAB (`C-02`, `B-13`):** Verify non-fatal `6B0E5B690052000179ECA633AA1F6BF7` in `balkavach-vk`, execute the live FCM test with a test parent account, and confirm `uploadCrashlyticsMappingFileRelease` in Firebase Console.
+
+---
+
+## 17. P0 Blocker Remediation Update (2026-12-01)
+
+### A. Confirmed Fixes (Task 1 — Child-Session YouTube Advertising Guard)
+- **Change:** Added `childYouTubeEmbedEnabledProvider = Provider<bool>((ref) => false)` and fail-closed `youtubeEmbedBuilderProvider` in [youtube_player_screen.dart](file:///c:/Users/PC/BALKAVACH-AI-----APP/balkavach-frontend/lib/features/learning/presentation/youtube_player_screen.dart). When `session == null || (session.isChild && !allowChild)`, `OfficialYouTubeEmbed` and `YoutubePlayerController` are **never constructed** across any child route (`/child/shorts`, `/child/watch`, `/child/videos/play`, `/child/learn/:itemId/play`), rendering localized `ChildYouTubeDisabledView` (`Key('child.youtube.disabled')`) in `en`/`hi`/`gu` ([app_en.arb](file:///c:/Users/PC/BALKAVACH-AI-----APP/balkavach-frontend/lib/l10n/app_en.arb), [app_hi.arb](file:///c:/Users/PC/BALKAVACH-AI-----APP/balkavach-frontend/lib/l10n/app_hi.arb), [app_gu.arb](file:///c:/Users/PC/BALKAVACH-AI-----APP/balkavach-frontend/lib/l10n/app_gu.arb)).
+- **Regression tests:** Added [child_youtube_disabled_test.dart](file:///c:/Users/PC/BALKAVACH-AI-----APP/balkavach-frontend/test/features/child_youtube_disabled_test.dart) (`3` widget/router tests passing, proving direct screen and GoRouter navigation cannot bypass the guard).
+- **Child-session compliance status:** **PARTIAL / MITIGATED** — YouTube embeds are now disabled by default in Child Mode; Play Console Ads declaration & legal confirmation (`B-05`) remain required before store submission.
+
+### B. 19 Backend Test Failures Classified (Task 4) — *superseded by §18.4*
+
+> Root causes below were re-investigated in §18.4. Two classifications were wrong: the 8 `test_notification_preferences.py` failures come from a new consent gate the fixture did not bypass, not from the environment; the 6 "stale allowance" failures were a frozen-clock vs real-clock date bug in the tests, plus one stale no-carry-over assertion.
+1. **`tests/test_notification_preferences.py` (8 failures — Environment-dependent):** `RuntimeError: DATABASE_URL must be configured before loading database models` (`app/db/base.py:98`). Fix: run with isolated local PostgreSQL `TEST_DATABASE_URL` or mock session without triggering `app.db.base`.
+2. **`tests/test_cli_seed_daily_missions.py::test_an_invalid_catalogue_is_reported_and_nothing_is_written` (1 failure — Test/CLI signature drift):** `TypeError: <lambda>() takes 0 positional arguments but 1 was given` (`app/cli.py:628` calls `_catalogue_missions(source)`). Fix: update monkeypatch in test to accept `source`.
+3. **`tests/test_mission_video_entitlements.py` (4 failures — FakeQuery / entitlement test drift):** 3 `TypeError: Boolean value of this clause is not defined` in `FakeQuery.filter` (`test_mission_video_entitlements.py:127`) and 1 `expires_at` `None` assertion (`line 516`). Fix: run against PostgreSQL or update `FakeQuery`/entitlement test expectations.
+4. **`tests/test_learn_watch_metering.py` (1), `tests/test_play_ticket_service.py` (4), `tests/test_video_time_alerts.py` (1) (6 failures — Stale allowance expectations):** Free daily video allowance behavior changed (`free_left=0` / `900s` default) while these 6 tests still assert old zero-allowance/15s-exhaustion rules. Fix: reconcile test fixtures with `video_entitlement_service.py` rules.
+
+### C. Release Build & Mapping Verification (Task 6)
+- **`flutter build appbundle --release`:** **PASS** (`393.0s`) — built `build\app\outputs\bundle\release\app-release.aab` (`74.7MB`), signed with `android/key.properties`.
+- **R8 & Manifest:** `build/app/outputs/mapping/release/mapping.txt` generated (`True`); `build/app/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml` confirmed `firebase_crashlytics_collection_enabled="false"`.
+- **Updated Flutter Test Suite (`flutter test -j 2`):** **3,145 passed, 2 skipped, 0 failed** (exit `0`).
+
+### D. Ordered Production Migration Plan (Read-Only Assessment, Task 3)
+1. **Verify (read-only on VPS):** `ssh` to `189.72.152.112` → `alembic current` (confirm `0031_allow_account_delete_otp_purpose`) and inspect `pg_tables` / `account_deletion_jobs` / `auth_otp_challenges`.
+2. **Backup:** Take a pre-change `pg_dump` snapshot if any migration is behind `0031`.
+3. **Apply (only if behind and approved):** Run `alembic upgrade head` in a maintenance window, then verify `/ready` (`200`) and `/delete-account` (`200`).
+4. **Rollback:** Restore pre-migration `pg_dump` or `alembic downgrade <prev_rev>` if schema issues arise.
+
+*(Superseded by the fuller plan in §18.1.)*
+
+---
+
+## 18. Final Production Verification Phase (2026-12-01)
+
+Scope: Tasks 1–6 of the final verification brief. No commits, pushes, deployments, production migrations, production SQL, Firebase changes, Play uploads or legal publication were made. Only local code/tests and this document changed.
+
+### 18.0 Verification Status Matrix
+
+Legend: **Implemented** = code exists · **Auto-verified** = automated tests pass locally · **Live-verified** = observed against `api.balkavach.tech` or the production DB · **Console-verified** = observed in Firebase Console (by the owner) · **Legal-blocked** = waiting on legal approval · **Not tested** = no evidence.
+
+| Item | Implemented | Auto-verified | Live-verified | Console-verified | Legal-blocked | Not tested |
+|---|---|---|---|---|---|---|
+| Child YouTube embeds off (fail-closed), 4 child routes | ✅ | ✅ (6 tests) | — | — | Re-enabling is (B-05) | On-device check of a new build |
+| Parent session still gets the embed (provider contract) | ✅ | ✅ | — | — | — | — |
+| Crashlytics default-off (manifest + pref) | ✅ | ✅ | — | — | Disclosure (R-20, Q-17–Q-20) | — |
+| Crashlytics fatal event (build 9001, test env) | ✅ | — | — | ✅ owner | — | — |
+| Crashlytics non-fatal `StateError` (`thrown test_non_fatal`) | ✅ | — | — | ✅ owner screenshot | — | — |
+| Signed release AAB + R8 mapping identity | ✅ | ✅ (hash/ID match, §18.2) | — | — | — | — |
+| Crashlytics mapping **upload** for that AAB | ✅ (task wired) | — | — | — | — | ✅ no success log retained |
+| Backend 19 failures | ✅ fixed | ✅ (SQLite run 0 failed) | — | — | — | — |
+| Backend Postgres-gated suite (local isolated PG) | — | ⚠️ 1,793 pass / 36 fail, all 36 pre-existing at HEAD | — | — | — | — |
+| Production Alembic revision `0031` | — | — | ⚠️ owner-observed only | — | — | ✅ not verified by this audit |
+| Live FCM (registration, delivery, tap, refresh, consent) | ✅ | ✅ (unit/widget) | — | — | — | ✅ all live steps |
+| Legal pages `/privacy-policy`, `/terms` | ✅ gate | ✅ | 503 (gate working) | — | ✅ | — |
+
+### 18.1 Task 1 — Production Database Reconciliation
+
+**Access:** None read-only. No production `DATABASE_URL` exists on this machine (only `.env.example`), and the VPS (`root@189.72.152.112`) needs an interactive password. Production `alembic_version` was therefore **not inspected by this audit**; the owner previously observed `0031`.
+
+| Comparison | Result | Evidence |
 |---|---|---|
-| **Signed AAB creation** | **Not yet** (close to ready) | Signing wiring is sound and the keystore exists. First: settle the uncommitted Panda work, fix the consent-screen ad claim, and confirm the legal links resolve (they will only work once the pages are published). Then build from a clean commit with explicit authorization. |
-| **Closed testing** | **No** | Needs the AAB, a working privacy-policy URL (Play rejects a 503), accurate consent wording, and a Data Safety draft. An internal test track (no privacy page needed for internal-only testers) could start earlier at the owner's discretion. |
-| **Production access application** | **No** | Needs ≥12 testers opted in for 14 consecutive days (if the account is personal), completed declarations, and the Families/ads decision. |
-| **Production release** | **No** | Additionally needs: legal approval, verified production migration 0031, the deletion-retry scheduler running, real-IP forwarding confirmed, App Links verified with the Play fingerprint, the backup policy applied, and E2E deletion tests passed. |
+| Local migration head | `0031_allow_account_delete_otp_purpose` (single head) | `alembic heads` |
+| Migrations after 0031 in HEAD or working tree | **None** | `alembic/versions/` ends at 0031 |
+| Owner-observed production revision | `0031` | Owner report (not re-verified) |
+| Is prod behind the repo code? | **No, if the 0031 observation is accurate.** The deployed commit SHA is unknown (no version endpoint), but no commit in the repo needs a revision beyond 0031. | — |
+| Runtime revision check | **None.** The app never compares `alembic_version` with its head; `/ready` only runs `SELECT 1`. A DB that falls behind would show as request-time 500/503, not as an unhealthy `/ready`. | `app/` grep, `app/main.py` |
+| Local proof of the migration chain | Disposable PG (`127.0.0.1:55432/balkavach_test`) at `0031`, built from `tests/schema/reconstructed_baseline.sql` + 0001–0031 | `alembic_version` query |
 
-*Every statement above is limited to what was observed at the stated times. A file in the repo does not prove
-deployment, and passing non-DB tests do not prove the production workflows.*
+**Schema the code expects but no migration creates.** The backend reflects tables at startup (automap), so these must already exist in production's original schema. They exist in neither the reconstructed baseline nor any migration:
+
+| Table | Used by | If missing |
+|---|---|---|
+| `educational_content` | Learn listing, admin content CRUD (`educational_content.py`, `admin.py`, `admin_manage.py`) | Learn/admin endpoints fail |
+| `video_collection_items` | Video collections | Collection endpoints fail |
+| `video_watch_sessions` | Watch-session tracking | Metering paths fail |
+| `video_play_tickets` | Play tickets (deferred) | Safe: guarded by `has_model()` + `VIDEO_PLAY_TICKETS_ENABLED=false` default |
+
+**Objects to verify read-only (from 0029–0031):**
+- `star_transactions` CHECK on `transaction_type` includes `'quiz_passed'` (0029).
+- Table `account_deletion_jobs` with indexes `ix_account_deletion_jobs_status` and `ix_account_deletion_jobs_target` (0030).
+- `auth_otp_challenges` purpose CHECK allows `('login','account_delete')` (0031).
+- **RLS:** no migration creates `ROW LEVEL SECURITY` or `CREATE POLICY`. Expect zero policies; isolation is application-layer (§11).
+
+**Ordered plan (owner/DevOps to execute; nothing here was run):**
+1. **Read-only verification** (on the VPS, as a read-only DB role if one exists):
+   ```sql
+   SELECT version_num FROM alembic_version;
+   SELECT to_regclass('public.account_deletion_jobs'), to_regclass('public.educational_content'),
+          to_regclass('public.video_collection_items'), to_regclass('public.video_watch_sessions'),
+          to_regclass('public.video_play_tickets');
+   SELECT indexname FROM pg_indexes WHERE tablename = 'account_deletion_jobs';
+   SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
+    WHERE conrelid IN ('public.star_transactions'::regclass, 'public.auth_otp_challenges'::regclass) AND contype = 'c';
+   SELECT schemaname, tablename, policyname FROM pg_policies;
+   ```
+   Also save a schema-only dump for the record: `pg_dump --schema-only --no-owner`.
+2. **Decision gate:** if the revision is `0031` and all objects exist, **no migration is needed**: stop here and record the evidence. If it is behind, continue only with written approval.
+3. **Backup** (only if migrating): full `pg_dump -Fc`, plus a Neon branch/snapshot if Neon is the host. Test-restore it into a scratch DB and note its size and checksum.
+4. **Dry run:** restore the backup into a disposable DB and run `ALLOW_SCHEMA_MIGRATIONS=true alembic upgrade head` there first. Known hazards: 0022 fails if `redemption_requests.cancelled_at` already exists; 0029 failed locally on a constraint name.
+5. **Apply** in a maintenance window: `alembic upgrade head` with the API stopped, then restart the API. It must restart, because automap reflects tables at boot.
+6. **Verify:** re-run the step 1 queries; `GET /ready` returns 200; `GET /delete-account` returns 200; then a smoke test with a test parent account.
+7. **Rollback:** prefer restoring the step 3 backup. `alembic downgrade` is the fallback, and it is lossy: 0030's downgrade drops `account_deletion_jobs`, and 0029/0031 downgrades fail if rows use the new values.
+
+### 18.2 Task 2 — Release Crashlytics Mapping
+
+| Check | Result | Evidence |
+|---|---|---|
+| `uploadCrashlyticsMappingFileRelease` exists | **PASS** | `gradlew :app:bundleRelease --dry-run --offline` lists `injectCrashlyticsMappingFileIdRelease → minifyReleaseWithR8 → uploadCrashlyticsMappingFileRelease → signReleaseBundle → bundleRelease` |
+| Plugin applied for release | **PASS** | `android/app/build.gradle.kts:112-114` (inside the `google-services.json` guard); `settings.gradle.kts:24` pins `3.0.8` |
+| Mapping matches the exact AAB | **PASS** | SHA-256 of `BUNDLE-METADATA/com.android.tools.build.obfuscation/proguard.map` in `app-release.aab` = `917e69d0…3ff1ff` = local `build/app/outputs/mapping/release/mapping.txt` |
+| Mapping file ID baked into the AAB | **PASS** | `build/app/crashlytics/release/mappingFileId.txt` = `b5dba8f1fea2456095c20e55169bc593`, present in `base/resources.pb`. The debug placeholder (`000…0`) is absent. |
+| AAB signed | **PASS** | `META-INF/BALKAVAC.SF` / `.RSA`; timestamps AAB 11:55:48, mapping 11:55:14 |
+| Task executed successfully / Firebase accepted the upload | **NOT EVIDENCED** | The build console output was not kept. `build/app/crashlytics/release/.crashlytics-mappings-tmp/` is empty (modified 11:55:22, after R8), which is consistent with an upload-then-cleanup but is not proof. |
+| Credentials / sensitive values exposed | **PASS** | `version_control_info` = `NO_SUPPORTED_VCS_FOUND` (no commit/repo data); `app-metadata.properties` has only AGP version; no keystore/password strings in `configuration.txt`; keystore values stay in `android/key.properties` (git-ignored) |
+
+**Precise missing step:** keep the Gradle log of the release build that produces the AAB you will submit. Run `flutter build appbundle --release -v > release-build.log 2>&1` (or `gradlew :app:bundleRelease --console=plain --info`). Confirm the `:app:uploadCrashlyticsMappingFileRelease` task ran and logged a successful upload, then archive the log next to the AAB's SHA-256. If you rebuild, the mapping ID changes, so verify the AAB you actually submit. I did not re-run the task, because doing so uploads to Firebase.
+
+**Related gap (Dart symbols):** the AAB was built without `--obfuscate --split-debug-info`, so Dart frames are readable, but native `libflutter`/`libapp` crashes need native symbols (`firebase crashlytics:symbols:upload`) to be symbolicated. Optional, and recorded for completeness.
+
+### 18.3 Task 3 — Live FCM Verification
+
+**Status: NOT TESTED (live).** The connected device (`22041219I`) has build `9001` (`versionName 1.0.0`, installed 2026-12-01 10:59, `POST_NOTIFICATIONS` granted). That is the debug crash-test build, not the release AAB, and it predates the child-YouTube change. No dedicated test-parent credentials are available, and creating one would mutate production. No server-side push can be triggered without the FCM service account on the VPS.
+
+| Step | Status | Code-level evidence (not live) |
+|---|---|---|
+| Token registration with the deployed backend | NOT TESTED | `push_registration.dart` → `PUT /api/v1/notifications/devices` (`notifications.py:48`); `push_registration_test.dart` |
+| Backend token persistence | NOT TESTED | `device_service`; `test_notification_preferences.py` (re-registration reactivates the token) — now passing |
+| Notification delivery | NOT TESTED | `app/integrations/fcm.py:111-116` sends `notification` + `data` + Android `channel_id`, priority HIGH |
+| Foreground handling | NOT TESTED | `push_token_source.dart:81` `FirebaseMessaging.onMessage` → local notification |
+| Background handling | NOT TESTED | No `onBackgroundMessage`; relies on the system tray showing the `notification` payload (correct for this payload shape) |
+| Tap navigation | NOT TESTED | `notification_open_source.dart:64,71` (`getInitialMessage`, `onMessageOpenedApp`) |
+| Token refresh | NOT TESTED | `push_registration.dart:100` listens to `onTokenRefresh` |
+| Crashlytics consent ON/OFF | NOT TESTED (live) | The consent controls only Crashlytics collection; `lib/core/diagnostics` records a `push_available` key but does not touch FCM registration |
+
+**Procedure for the owner** (test parent only, never a real child account): install the release candidate, then sign in as the dedicated test parent. Confirm the device row appears in the backend (read-only query on `device_tokens`), then trigger a parent-directed event, e.g. a test child in the test family submitting a mission. Check the push arrives and its tap navigation with the app in foreground, in background and killed. Clear app data to force a new token, check the old token is deactivated and the new one registered, then repeat with Crashlytics consent ON and OFF.
+
+### 18.4 Task 4 — Backend Test Failures (19 → 0)
+
+All 19 reproduced on unmodified HEAD backend code before any edit (`pytest`, no test DB). For each failure the fix went into the side that was wrong; no assertion was deleted, no test skipped, no authorization check weakened.
+
+| # | Test(s) | Root cause | Wrong side | Fix |
+|---|---|---|---|---|
+| 8 | `test_notification_preferences.py` (all 8) | Commit `2d92b5f` added a child-push consent gate (`push_service.py:337` → `consent_service.child_user_allowed`), which loads models via `consent_service.get_model`. The SQLite fixture did not patch it, so it reached the real DB loader (`DATABASE_URL must be configured`). | Test fixture | `world` fixture now calls the existing `tests.harness.bypass_consent_gates`, the helper built for push tests. The gate itself stays covered on PostgreSQL by `test_consent_enforcement.py::test_push_is_not_sent_to_children_without_consent`. |
+| 1 | `test_cli_seed_daily_missions.py::test_an_invalid_catalogue_is_reported_and_nothing_is_written` | `a1d19f5` changed `_catalogue_missions()` to `_catalogue_missions(source)`; the stub still took no arguments. | Test stub | Stub accepts `source`; assertions unchanged. |
+| 2 | `test_mission_video_entitlements.py` (allowance summary, chronological deduction) | The `FakeQuery` test double could not evaluate column-to-column filters (`consumed_seconds < granted_seconds`, added in `a1d19f5`), so it built a SQL clause and then asked for its boolean value. | Test double | `FakeQuery` compares two attributes of the same row, as SQL does. |
+| 2 | `test_mission_video_entitlements.py` (midnight-expiry, crosses-midnight) | They asserted that mission time expires at local midnight. The code (since `a1d19f5`, kept in owner-approved `71e9c90`) sets `expires_at=None` and carries unused time forward (DEC-03), as `test_mission_approval_video_grant.py:144` and `test_video_recommendations_and_integrity.py:120` already assert. | Test expectation | Rewritten to assert carry-forward, keeping the local-date rollover and fresh free allowance checks. The stale "End-of-local-day expiration" docstring in `grant_mission_video_entitlement` was corrected (comment only). |
+| 1 | `test_learn_watch_metering.py::test_zero_allowance_withholds_the_link_but_keeps_the_item` | **Date bomb.** `tests/video_world.py` freezes the clock at 2026-11-30 06:00 UTC (added `13d93ef`, 30 Nov 16:36), but `video_entitlement_service` read the real clock. From 1 Dec the service saw a new local day with a full free allowance. | Test fixture | The world fixture now freezes `datetime` in every service it patches (history, zones, entitlements, tickets). |
+| 4 | `test_play_ticket_service.py` (no ticket without allowance, nothing charged before playback, parent approval extends, exhaustion) | Same date bomb: the test's `now_utc()` returned real time, while `make_child` seeded the usage row from the frozen clock, so there were two usage rows (`MultipleResultsFound`) and a fresh 900 s. | Test helper | `now_utc()` uses the world clock; unused `datetime` import removed. |
+| 1 | `test_video_time_alerts.py::test_yesterdays_grant_has_expired` | It asserted no carry-over, contradicting DEC-03 and two other test files. | Test expectation | Rewritten as `test_unused_mission_time_from_an_earlier_day_carries_over` (30 s accepted, 5 s from the earlier grant, 895 s left, not exhausted). |
+
+**Genuine product defects found: none, as measured against the code at the time.** Every failure came from test drift or a test clock bug. **Superseded by the owner decision of 2026-12-01 (§18.6, DEC-03 rejected):** carry-forward is now a rejected rule, so the code (`expires_at=None`, an allowance that ignores `expires_at`) is the wrong side. The two rewritten tests in `test_mission_video_entitlements.py`, `test_video_time_alerts.py::test_unused_mission_time_from_an_earlier_day_carries_over`, `test_mission_approval_video_grant.py:144` and `test_video_recommendations_and_integrity.py:120` all assert the rejected rule and must be flipped when daily expiry is restored.
+
+**Results**
+| Run | Before | After |
+|---|---|---|
+| `pytest tests` (no test DB, Postgres tests skip) | 1,360 passed / **19 failed** / 451 skipped | **1,379 passed / 0 failed** / 451 skipped |
+| The 6 affected files | 110 passed / 19 failed | 129 passed / 0 failed |
+| `testenv.py test` (isolated local PostgreSQL at 0031 + fakeredis) | — | **1,793 passed / 36 failed / 1 skipped** (12 m 34 s). The same 36 fail identically on an unmodified HEAD snapshot, so none come from this phase's changes. |
+
+**The 36 Postgres-only failures (pre-existing, not part of the original 19, not fixed in this phase):**
+
+| Count | Group | Cause | Wrong side |
+|---|---|---|---|
+| 9 | `test_api_admin` (2), `test_api_learning` (3), `test_video_timezone` (3), `test_flows_integration` playback heartbeat (1) | Tables `educational_content` / `video_watch_sessions` don't exist in the local test DB, because no migration creates them (see §18.1) | Test environment: the reconstructed baseline lacks production tables. Fix by adding test fixtures for them, or better, obtain the real `baseline.sql` |
+| 12 | `test_parent_interest_management_pg` | `POST /videos/interests/request` was deliberately retired in `25e3708` (owner decision 2026-11-28: interests UI removed, no new notifications) | Test expectations (stale); should be rewritten to the retired contract, after the owner confirms |
+| 1 | `test_parent_approval_postgres` (no migration 0013) | Now refused with `403 consent_required` before the expected `503`, because the consent gate runs first | Test expectation (gate order); confirm the intended order |
+| 4 | `test_api_youtube` (watch history, age-band text, stale verification, discover-more) | Message reworded; watch-history, stale-hides and discover-more behaviour changed. Already listed as obsolete in the 2026-11-29 audit | Test expectations |
+| 2 | `test_e2e_core_journey`, `test_flows_integration` (registration) | `NameError: login`; `'users' object has no attribute 'user'` | Test code bugs |
+| 1 | `test_flows_integration` (approval awards once) | Expects fixed 10 stars, but the code pays the stars configured on the task (5) | Open product question (fixed vs task-configured reward) |
+| 7 | achievements (2), admin category/preset (2), learning categories (1), progress report (1), parent-mode `device_label` (1) | Mixed: missing seed data (categories), and behaviour changes that need individual triage | Not triaged in this phase |
+
+These don't change the release decision: none is an authorization or child-safety assertion that passes on HEAD and fails now. All need owner-prioritised follow-up (**B-17**).
+
+### 18.5 Task 5 — Child Video Regression
+
+| Check | Result | Evidence |
+|---|---|---|
+| No `YoutubePlayerController` in child mode | **PASS** | The controller is only built in `OfficialYouTubeEmbed.initState` (`youtube_player_screen.dart:226`), and `OfficialYouTubeEmbed` is only built by `youtubeEmbedBuilderProvider` (line 129), which returns `ChildYouTubeDisabledView` for child or unresolved sessions |
+| No embed on the 4 routes | **PASS (auto)** | `child_youtube_disabled_test.dart`: direct screens + `GoRouter.go` for `/child/videos/play`, `/child/watch`, `/child/shorts`, `/child/learn/:itemId/play` |
+| No direct-navigation bypass | **PASS** | All four routes redirect unless the navigation carries a typed `extra`; with one, the guard still applies. No other file constructs the embed or a web view |
+| External YouTube links from child mode | **PASS** | `learning_screen.dart:274-286` blocks YouTube links for children; `video_actions.dart:47-53` refuses "leave app" links in child sessions |
+| Parent experience | **PASS (auto)**, new tests | Parent session → `OfficialYouTubeEmbed`; child default → disabled view; only `childYouTubeEmbedEnabledProvider=true` re-enables. Note: parents have no video route (`route_guard.dart:37-52` holds parents in `/parent/*`), so no parent screen changed |
+| Fallback localized & accessible | **PASS** | en/hi/gu strings are real translations (not English fallbacks); plain `Text` is readable by screen readers; scrolls at small sizes; decorative icon |
+| Unrelated video/learning features | **PASS (auto)** | Full Flutter suite `flutter test -j 2`: **3,148 passed, 2 skipped, 0 failed** (3,145 + 3 new provider tests) |
+| On-device check of a build containing the guard | **NOT TESTED** | The installed build `9001` predates the change |
+
+**Product impact (for the owner, separate from legal):**
+1. **No YouTube video can play anywhere in the app.** Every player route is under `/child`, and parents are routed away from `/child`. Feed, Shorts, Watch and curated YouTube items in Learn all show the fallback. Non-YouTube (hosted) Learn media still uses the native player.
+2. **Earned video time can't be spent.** Missions still grant video seconds (225 s per mission, plus 900 s free per day) and the allowance UI still shows them.
+3. **The fallback copy promises a path that doesn't exist.** It says "Ask a grown-up to watch this video with you", but a parent session has no player. The copy should change or a parent/co-watch path be added; that is a product decision, so the copy was left as it is.
+4. **YouTube thumbnails and metadata are still listed** in the child feed (thumbnail images are fetched from YouTube's image servers).
+
+**Legal questions (separate):**
+- L-1: May the Families-policy declaration state "no ads" while YouTube embeds are off, and what written confirmation (Play Families / YouTube API ToS III.J) is needed before `childYouTubeEmbedEnabledProvider` may become `true`?
+- L-2: Are YouTube thumbnail requests from child sessions a third-party data flow that the privacy policy or Data Safety form must disclose?
+- L-3: If YouTube is re-enabled for parents only (a co-watch mode), does that satisfy the Families policy for a child-directed app?
+
+
+### 18.6 Owner Decisions (recorded 2026-12-01)
+
+| ID | Decision | Consequences / required work | Status |
+|---|---|---|---|
+| **DEC-03** | **Rejected:** no unrestricted carry-forward. The previously approved daily expiry policy is kept: earned mission video time expires at the end of the family-local day, and the 900 s free allowance resets daily. | 1. `grant_mission_video_entitlement` must set `expires_at` to the end of the family-local day again (it sets `None` today, since `a1d19f5`). 2. `get_child_video_allowance_today` and consumption must count only unexpired entitlements (today they ignore `expires_at`). 3. Flip the 5 carry-forward tests listed in §18.4 back to expiry assertions. 4. **Production data:** rows granted with `expires_at=NULL` since `a1d19f5` stay spendable until handled. Options: treat NULL as expiring at the end of the `granted_at` local day (code-only, no data change), or backfill (a production data mutation that needs separate approval). Correct the docstring changed in §18.4. 5. Redeploy; no migration needed (the column already exists). | **Recorded; not implemented** (awaiting go-ahead) |
+| **B-16** | **Approved for design:** a Parent Mode supervised-viewing product design, subject to legal review. **Child Mode YouTube embeds stay disabled** (`childYouTubeEmbedEnabledProvider=false`) until written legal approval. | Design only; no build yet. It must answer L-1–L-3 (§18.5) and address: a parent-session player route (none exists today); whether supervised viewing spends the child's earned video time; the fallback copy, which becomes accurate once the parent path exists; and the Play Families/Ads declaration. | **Recorded; design not started** |
+
+### 18.7 Updated Blockers
+
+| ID | Severity | Status | Next action |
+|---|---|---|---|
+| B-01 / R-20 | Critical | **BLOCKED (legal)** | Approve the Crashlytics disclosure, resolve Q-17–Q-20, publish the policy pages |
+| B-05 | Critical | **MITIGATED in code, BLOCKED (legal)** for re-enable | Answer L-1–L-3; Play Ads/Families declaration |
+| B-10 | High | **NOT TESTED** (owner-observed 0031) | Run the §18.1 step 1 queries read-only and record the output |
+| B-13 | High | **PARTIAL** | AAB + mapping identity verified; keep the upload log (§18.2); live FCM (§18.3) |
+| B-15 | Medium | **RESOLVED locally** (uncommitted); reopened in part by DEC-03 | Restore daily expiry (DEC-03 rejected) and flip the 5 carry-forward tests (§18.6) |
+| B-16 | High (product) | **DECIDED; design not started** | Parent Mode supervised viewing, subject to legal review; Child Mode embeds stay off until written approval (§18.6) |
+| B-18 | High | **OPEN** | Implement the DEC-03 rejection: daily expiry in code + tests; decide what happens to production rows already granted with `expires_at=NULL` (§18.6) |
+| B-17 | Medium | **OPEN (pre-existing)** | Triage and fix the 36 Postgres-only failures (§18.4); obtain production `baseline.sql` |
+| C-02 | — | **CLOSED** | Non-fatal Console verified by the owner |
+
+**FINAL RELEASE DECISION: `NO-GO`.** Still open: legal approval of the privacy and Crashlytics disclosures (B-01), legal approval of Parent Mode supervised viewing and of any Child Mode re-enable (B-05, B-16), restoring daily video-time expiry (B-18), read-only confirmation of the production schema (B-10), retained evidence of the mapping upload, and live FCM verification (B-13).

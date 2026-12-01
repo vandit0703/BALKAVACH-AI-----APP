@@ -92,7 +92,7 @@ def test_an_invalid_catalogue_is_reported_and_nothing_is_written(world_session, 
 
 	broken = copy.deepcopy(list(MISSIONS))
 	broken[0]["ages"]["4_6"]["locales"]["hi"]["title"] = "romanised"
-	monkeypatch.setattr(cli, "_catalogue_missions", lambda: broken)
+	monkeypatch.setattr(cli, "_catalogue_missions", lambda source="core": broken)
 	factory = _Factory(world_session)
 	assert cli._seed_daily_missions(factory, apply=True, publish=False, retire=False) == 1
 	assert "invalid" in capsys.readouterr().err.lower()

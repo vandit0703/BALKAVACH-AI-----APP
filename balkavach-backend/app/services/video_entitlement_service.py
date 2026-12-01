@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 import logging
 from typing import Any
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
@@ -46,6 +47,101 @@ FREE_DAILY_ALLOWANCE_SECONDS = 900  # Decision B: zero free daily allowance; ear
 DEFAULT_DAILY_ALLOWANCE_SECONDS = 3600  # 60 minutes default cap
 MIN_DAILY_ALLOWANCE_SECONDS = 900  # 15 minutes minimum cap
 MAX_DAILY_ALLOWANCE_SECONDS = 14400  # 4 hours maximum allowed cap
+
+# A legacy grant without any timestamp has no day it belongs to: it is treated as already expired (fail closed).
+_UNKNOWN_GRANT_EXPIRY = datetime.min
+
+
+# --------------------------------------------------------------------------- daily expiry (B-18)
+#
+# Mission video time expires at the end of the family-local calendar day on which it was granted.
+# - New grants persist that instant in ``expires_at`` (UTC, naive), computed once at grant time from the
+#   family's IANA time zone (``family_settings.mission_settings["timezone"]``, UTC when unset). The stored
+#   value is authoritative: a later change of the family zone (or of any device zone, which the server never
+#   reads) cannot move it.
+# - Legacy grants made while expiry was disabled have ``expires_at`` NULL. Their expiry is *derived* (never
+#   written back) as the end of the local day of ``granted_at`` in the family's current zone. The zone in force
+#   at grant time was never recorded, so this is the best available source; whichever zone applies, the
+#   derived end lies at most one local day after ``granted_at``.
+
+
+def as_utc_naive(value: datetime | None) -> datetime | None:
+    """Stored timestamps are UTC: naive values are kept, aware ones converted (PostgreSQL may return either)."""
+    if value is None or value.tzinfo is None:
+        return value
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def end_of_local_day_utc_naive(zone: ZoneInfo, moment_utc_naive: datetime) -> datetime:
+    """The UTC instant (naive) at which the local calendar day containing ``moment_utc_naive`` ends in ``zone``.
+
+    Uses the zone's real midnight, so 23- and 25-hour days around daylight-saving changes are handled.
+    """
+    local_day = moment_utc_naive.replace(tzinfo=timezone.utc).astimezone(zone).date()
+    return local_day_bounds_utc_naive(zone, local_day, 1)[1]
+
+
+def mission_grant_expiry(entitlement, zone: ZoneInfo) -> datetime:
+    """Effective UTC-naive expiry of a mission-reward grant: stored ``expires_at``, else derived (legacy)."""
+    stored = as_utc_naive(getattr(entitlement, "expires_at", None))
+    if stored is not None:
+        return stored
+    granted = as_utc_naive(getattr(entitlement, "granted_at", None) or getattr(entitlement, "valid_from", None))
+    if granted is None:
+        return _UNKNOWN_GRANT_EXPIRY
+    return end_of_local_day_utc_naive(zone, granted)
+
+
+def mission_grant_is_spendable(entitlement, zone: ZoneInfo, now_naive: datetime) -> bool:
+    """Whether a mission-reward grant may pay for watch time at ``now_naive`` (UTC, naive)."""
+    if getattr(entitlement, "status", None) != "active":
+        return False
+    if int(entitlement.consumed_seconds or 0) >= int(entitlement.granted_seconds or 0):
+        return False
+    starts = as_utc_naive(getattr(entitlement, "valid_from", None) or getattr(entitlement, "granted_at", None))
+    if starts is not None and starts > now_naive:
+        return False
+    return now_naive < mission_grant_expiry(entitlement, zone)
+
+
+def entitlement_expiry_for_playback(session: Session, family_id: UUID, entitlement) -> datetime | None:
+    """Expiry used by playback authorisation: the daily rule for mission grants, the stored value otherwise.
+
+    Non-mission entitlements (reward redemptions) keep their own ``access_validity_seconds`` rule, where
+    NULL means no expiry.
+    """
+    stored = as_utc_naive(getattr(entitlement, "expires_at", None))
+    if stored is not None or getattr(entitlement, "source_type", None) != "mission_reward":
+        return stored
+    # Legacy mission grant without a stored expiry: derive it (the zone is only needed here).
+    zone = parse_timezone(family_timezone_name(session, family_id))
+    return mission_grant_expiry(entitlement, zone)
+
+
+def _spendable_mission_grants(
+    session: Session,
+    child_id: UUID,
+    zone: ZoneInfo,
+    now_naive: datetime,
+    *,
+    lock: bool = False,
+) -> list:
+    """Unexpired, unspent mission grants, oldest first. SQL narrows; the daily rule decides per row."""
+    VideoAccessEntitlement = get_model("VideoAccessEntitlement")
+    query = (
+        session.query(VideoAccessEntitlement)
+        .filter(
+            VideoAccessEntitlement.child_id == child_id,
+            VideoAccessEntitlement.source_type == "mission_reward",
+            VideoAccessEntitlement.status == "active",
+            VideoAccessEntitlement.consumed_seconds < VideoAccessEntitlement.granted_seconds,
+            VideoAccessEntitlement.expires_at.is_(None) | (VideoAccessEntitlement.expires_at > now_naive),
+        )
+        .order_by(VideoAccessEntitlement.granted_at.asc())
+    )
+    if lock:
+        query = query.with_for_update()
+    return [row for row in query.all() if mission_grant_is_spendable(row, zone, now_naive)]
 
 
 def get_daily_cap_seconds(session: Session, family_id: UUID) -> int:
@@ -98,17 +194,8 @@ def get_child_video_allowance_today(
         .order_by(VideoAccessEntitlement.granted_at.asc())
         .all()
     )
-    active_entitlements = (
-        session.query(VideoAccessEntitlement)
-        .filter(
-            VideoAccessEntitlement.child_id == child_id,
-            VideoAccessEntitlement.source_type == "mission_reward",
-            VideoAccessEntitlement.status == "active",
-            VideoAccessEntitlement.consumed_seconds < VideoAccessEntitlement.granted_seconds,
-        )
-        .order_by(VideoAccessEntitlement.granted_at.asc())
-        .all()
-    )
+    # Only grants still inside the local day they were granted on (B-18 daily expiry).
+    active_entitlements = _spendable_mission_grants(session, child_id, zone, now_naive)
 
     total_earned = sum(int(e.granted_seconds or 0) for e in today_entitlements)
     total_consumed = sum(int(e.consumed_seconds or 0) for e in today_entitlements)
@@ -125,7 +212,7 @@ def get_child_video_allowance_today(
     free_consumed = min(FREE_DAILY_ALLOWANCE_SECONDS, free_consumed)
     total_earned += FREE_DAILY_ALLOWANCE_SECONDS
     total_consumed += free_consumed
-    # DEC-03: Unused earned video time carries forward across days without resetting at midnight.
+    # Unused mission time does not carry over: an expired grant is not in active_entitlements (DEC-03 rejected).
     mission_remaining = max(
         0,
         sum(int(e.granted_seconds or 0) - int(e.consumed_seconds or 0) for e in active_entitlements),
@@ -236,7 +323,7 @@ def grant_mission_video_entitlement(
     - Option B: parent approval check is verified by the caller.
     - Idempotency via submission_id.
     - Daily stacking cap against total mission allowance granted today.
-    - End-of-local-day expiration.
+    - End-of-local-day expiry: ``expires_at`` is the end of the family-local day of the grant (B-18).
     """
     if now_utc is None:
         now_utc = datetime.now(timezone.utc)
@@ -319,7 +406,7 @@ def grant_mission_video_entitlement(
         )
         return None
 
-    # 5. Create new universal mission-earned entitlement (expires_at=None so unused time carries forward per DEC-03)
+    # 5. Create the mission-earned entitlement; it expires when this family-local day ends (``end``, UTC).
     entitlement = VideoAccessEntitlement(
         id=uuid4(),
         child_id=child.id,
@@ -332,7 +419,7 @@ def grant_mission_video_entitlement(
         consumed_seconds=0,
         granted_at=now_naive,
         valid_from=now_naive,
-        expires_at=None,
+        expires_at=end,
         status="active",
     )
     if repeat_day is not None:
@@ -355,8 +442,9 @@ def consume_video_allowance(
     seconds_to_consume: int,
     now_utc: datetime | None = None,
 ) -> int:
-    """Consume watch time against today's active mission-reward entitlements.
+    """Consume watch time against the child's unexpired mission-reward entitlements, oldest first.
 
+    Expired grants (past the end of their local day, B-18) are never charged and never revived.
     Returns the actual number of seconds deducted.
     """
     if seconds_to_consume <= 0:
@@ -366,24 +454,8 @@ def consume_video_allowance(
         now_utc = datetime.now(timezone.utc)
     now_naive = utc_naive(now_utc)
 
-    tz_name = family_timezone_name(session, family_id)
-    zone = parse_timezone(tz_name)
-    today = local_today(session, family_id, now_utc)
-    start, end = local_day_bounds_utc_naive(zone, today, 1)
-
-    VideoAccessEntitlement = get_model("VideoAccessEntitlement")
-    active_entitlements = (
-        session.query(VideoAccessEntitlement)
-        .filter(
-            VideoAccessEntitlement.child_id == child_id,
-            VideoAccessEntitlement.source_type == "mission_reward",
-            VideoAccessEntitlement.status == "active",
-            VideoAccessEntitlement.consumed_seconds < VideoAccessEntitlement.granted_seconds,
-        )
-        .order_by(VideoAccessEntitlement.granted_at.asc())
-        .with_for_update()
-        .all()
-    )
+    zone = parse_timezone(family_timezone_name(session, family_id))
+    active_entitlements = _spendable_mission_grants(session, child_id, zone, now_naive, lock=True)
 
     remaining_to_consume = seconds_to_consume
     total_consumed = 0

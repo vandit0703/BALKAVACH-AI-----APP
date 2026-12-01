@@ -1237,5 +1237,7 @@
   "crashReportsSaveFailed": "यह सेटिंग नहीं बदली जा सकी। कृपया फिर से कोशिश करें।",
   "crashReportsTestCrash": "टेस्ट क्रैश भेजें (केवल टेस्ट बिल्ड)",
   "crashReportsTestNonFatal": "टेस्ट नॉन-फैटल भेजें (केवल टेस्ट बिल्ड)",
-  "crashReportsTestNonFatalSent": "टेस्ट नॉन-फैटल रिपोर्ट दर्ज की गई।"
+  "crashReportsTestNonFatalSent": "टेस्ट नॉन-फैटल रिपोर्ट दर्ज की गई।",
+  "childYouTubeDisabledTitle": "चाइल्ड मोड में YouTube वीडियो रुके हुए हैं",
+  "childYouTubeDisabledBody": "यह वीडियो देखने के लिए किसी बड़े की मदद लें। YouTube प्लेयर में विज्ञापन दिख सकते हैं, इसलिए चाइल्ड मोड में यह बंद रहता है।"
 }

@@ -25,6 +25,7 @@ from unittest.mock import MagicMock, patch
 from app.core.exceptions import APIError
 from app.services.video_entitlement_service import (
     DEFAULT_DAILY_ALLOWANCE_SECONDS,
+    FREE_DAILY_ALLOWANCE_SECONDS,
     MAX_DAILY_ALLOWANCE_SECONDS,
     MIN_DAILY_ALLOWANCE_SECONDS,
     MISSION_REWARD_ALLOWANCE_SECONDS,
@@ -37,6 +38,7 @@ from app.utils import utc_naive
 
 
 import sqlalchemy as sa
+from sqlalchemy.sql.elements import ColumnElement
 
 TEST_NOW = datetime(2026, 11, 13, 12, tzinfo=timezone.utc)
 
@@ -103,11 +105,14 @@ class FakeQuery:
         for crit in criterion:
             if hasattr(crit, "left") and hasattr(crit, "right"):
                 col_name = getattr(crit.left, "name", None) or getattr(crit.left, "key", None)
+                # Column-to-column comparisons (e.g. consumed_seconds < granted_seconds) compare two
+                # attributes of the same row, as SQL does; otherwise compare against the bound value.
+                right_col = getattr(crit.right, "name", None) if isinstance(crit.right, ColumnElement) and not hasattr(crit.right, "value") else None
                 val = getattr(crit.right, "value", crit.right)
                 op = getattr(crit, "operator", None)
                 op_name = getattr(op, "__name__", "")
                 if col_name and val is not None:
-                    def matches(i):
+                    def matches(i, col_name=col_name, val=val, op_name=op_name, right_col=right_col):
                         if isinstance(i, tuple):
                             return True
                         if isinstance(i, (int, float)):
@@ -115,6 +120,10 @@ class FakeQuery:
                         attr_val = getattr(i, col_name, None)
                         if attr_val is None:
                             return False
+                        if right_col is not None:
+                            val = getattr(i, right_col, None)
+                            if val is None:
+                                return False
                         if op_name in ("eq", "__eq__"):
                             return attr_val == val
                         elif op_name in ("ge", "__ge__"):
@@ -492,10 +501,7 @@ def test_migration_0013_structure_and_chain():
 
 
 def test_mission_approved_before_midnight_expires_at_local_midnight():
-    """Entitlement granted before local midnight has expires_at set to local midnight."""
-    from zoneinfo import ZoneInfo
-    from app.services.timezone_service import local_day_bounds_utc_naive
-
+    """Entitlement granted before local midnight has expires_at set to local midnight (B-18; DEC-03 rejected)."""
     child_id = uuid4()
     family_id = uuid4()
     child = MagicMock(id=child_id, family_id=family_id)
@@ -503,7 +509,6 @@ def test_mission_approved_before_midnight_expires_at_local_midnight():
     sub = MagicMock(id=uuid4())
 
     session = FakeSession()
-    kolkata = ZoneInfo("Asia/Kolkata")
     # 23:50 IST on 2026-11-13 is 18:20 UTC
     now_utc = datetime(2026, 11, 13, 18, 20, 0, tzinfo=timezone.utc)
 
@@ -511,26 +516,25 @@ def test_mission_approved_before_midnight_expires_at_local_midnight():
         ent = grant_mission_video_entitlement(session, child, task, sub, now_utc=now_utc)
 
     assert ent is not None
+    assert ent.granted_seconds > 0
+    assert ent.granted_at == datetime(2026, 11, 13, 18, 20, 0)
     # End of day 2026-11-13 in Asia/Kolkata is 2026-11-14 00:00:00 IST = 2026-11-13 18:30:00 UTC
-    expected_start, expected_end = local_day_bounds_utc_naive(kolkata, date(2026, 11, 13), 1)
-    assert ent.expires_at == expected_end
     assert ent.expires_at == datetime(2026, 11, 13, 18, 30, 0)
 
 
 def test_allowance_expires_when_clock_crosses_midnight():
-    """The next family-local day starts with a fresh free allowance."""
+    """The next family-local day starts with a fresh free allowance; yesterday's mission time is gone (B-18)."""
     child_id = uuid4()
     family_id = uuid4()
 
-    # Entitlement granted on 2026-11-13
+    # Mission time granted on 2026-11-13 (IST), 300 of 900 seconds used; it expired at 00:00 IST.
     granted_at = datetime(2026, 11, 13, 10, 0, 0)
-    expires_at = datetime(2026, 11, 13, 18, 30, 0) # 00:00 IST next day
     ent = FakeEntitlement(
         child_id=child_id,
         granted_seconds=900,
         consumed_seconds=300,
         granted_at=granted_at,
-        expires_at=expires_at,
+        expires_at=datetime(2026, 11, 13, 18, 30, 0),
         status="active",
     )
     session = FakeSession(entitlements=[ent])
@@ -542,9 +546,12 @@ def test_allowance_expires_when_clock_crosses_midnight():
          patch("app.services.video_entitlement_service.family_timezone_name", return_value="Asia/Kolkata"):
         allowance = get_child_video_allowance_today(session, child_id, family_id, now_utc=after_midnight)
 
-    # In local today (2026-11-14), no entitlements were granted yet today
+    # Local today is 2026-11-14: only today's free allowance remains; the 600 unused seconds expired.
     assert allowance["local_date"] == date(2026, 11, 14)
-    assert allowance["remaining_seconds"] == 900
+    assert allowance["total_earned_today_seconds"] == FREE_DAILY_ALLOWANCE_SECONDS
+    assert allowance["consumed_today_seconds"] == 0
+    assert allowance["mission_remaining_seconds"] == 0
+    assert allowance["remaining_seconds"] == FREE_DAILY_ALLOWANCE_SECONDS
     assert allowance["is_exhausted"] is False
 
 

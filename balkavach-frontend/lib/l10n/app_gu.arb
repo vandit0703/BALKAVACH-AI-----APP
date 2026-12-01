@@ -1237,5 +1237,7 @@
   "crashReportsSaveFailed": "આ સેટિંગ બદલી શકાઈ નહીં. કૃપા કરીને ફરી પ્રયાસ કરો.",
   "crashReportsTestCrash": "ટેસ્ટ ક્રેશ મોકલો (ફક્ત ટેસ્ટ બિલ્ડ)",
   "crashReportsTestNonFatal": "ટેસ્ટ નોન-ફેટલ મોકલો (ફક્ત ટેસ્ટ બિલ્ડ)",
-  "crashReportsTestNonFatalSent": "ટેસ્ટ નોન-ફેટલ રિપોર્ટ નોંધાયો."
+  "crashReportsTestNonFatalSent": "ટેસ્ટ નોન-फેટલ રિપોર્ટ નોંધાયો.",
+  "childYouTubeDisabledTitle": "ચાઇલ્ડ મોડમાં YouTube વિડિયો બંધ રાખેલા છે",
+  "childYouTubeDisabledBody": "આ વિડિયો જોવા માટે મોટાની મદદ લો. YouTube પ્લેયરમાં જાહેરાતો દેખાઈ શકે છે, તેથી ચાઇલ્ડ મોડમાં તે બંધ રહે છે."
 }

@@ -22,6 +22,7 @@ from tests.video_world import (  # noqa: F401 - db is a fixture
 	Notification,
 	Video,
 	VideoAccessEntitlement,
+	_clock,
 	alerts_of,
 	db,
 	grant,
@@ -177,10 +178,14 @@ def test_alerts_are_in_the_childs_language(db):
 
 
 def test_yesterdays_grant_has_expired(db):
+	"""Last day's mission time does not carry over (B-18; DEC-03 rejected)."""
 	child, video = make_child(db, free_left=25)
-	grant(db, child, 900, at=utc_naive(datetime.now(timezone.utc)) - timedelta(days=2))
-	result = report(db, child, video)
-	assert result["is_exhausted"] is True  # last day's mission time does not carry over
+	grant(db, child, 900, at=utc_naive(_clock.now()) - timedelta(days=2))
+	result = report(db, child, video)  # 30 s of playback, but only 25 s of free time is left
+	assert result["accepted_seconds"] == 25
+	assert result["is_exhausted"] is True
+	db.expire_all()
+	assert db.query(VideoAccessEntitlement).one().consumed_seconds == 0  # the expired grant pays nothing
 
 
 def test_an_alert_failure_never_undoes_the_charge(db, monkeypatch):

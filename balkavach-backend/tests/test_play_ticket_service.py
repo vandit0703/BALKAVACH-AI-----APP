@@ -15,7 +15,7 @@ LABELS
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 import logging
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -36,6 +36,7 @@ from tests.video_world import (  # noqa: F401 - db is a fixture
 	Video,
 	VideoAccessEntitlement,
 	VideoPlayTicket,
+	_clock,
 	db,
 	grant,
 	make_child,
@@ -87,7 +88,8 @@ class RacingRepository(OneActiveRepository):
 
 
 def now_utc():
-	return datetime.now(timezone.utc)
+	# The world's frozen clock, not the real one: make_child seeds today's usage row from it.
+	return _clock.now()
 
 
 def start(db, child, video, *, repo=None, at=None):

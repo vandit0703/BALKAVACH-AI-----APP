@@ -117,7 +117,8 @@ def test_create_task_ignores_client_reward_overrides(monkeypatch):
 		app.dependency_overrides.clear()
 
 
-def test_unused_video_allowance_carries_forward_across_midnight(monkeypatch):
+def test_unused_video_allowance_expires_at_midnight(monkeypatch):
+	"""B-18 (DEC-03 rejected): yesterday's unused mission time is gone; only today's free time remains."""
 	from datetime import datetime, timedelta, timezone
 	from unittest.mock import MagicMock
 
@@ -160,13 +161,16 @@ def test_unused_video_allowance_carries_forward_across_midnight(monkeypatch):
 			if idx == 0:
 				return FakeQuery([])  # today_entitlements
 			if idx == 1:
-				return FakeQuery([entitlement])  # active_entitlements (carry-forward)
+				return FakeQuery([entitlement])  # candidate grants; the daily rule must drop this one
 			return FakeQuery([])
 
 	class _Col:
 		def __ge__(self, other): return self
 		def __lt__(self, other): return self
 		def __eq__(self, other): return self
+		def __gt__(self, other): return self
+		def __or__(self, other): return self
+		def is_(self, other): return self
 		def asc(self): return self
 
 	class _FakeModel:
@@ -176,6 +180,7 @@ def test_unused_video_allowance_carries_forward_across_midnight(monkeypatch):
 		status = _Col()
 		consumed_seconds = _Col()
 		granted_seconds = _Col()
+		expires_at = _Col()
 		local_date = _Col()
 		free_watched_seconds = _Col()
 
@@ -185,9 +190,9 @@ def test_unused_video_allowance_carries_forward_across_midnight(monkeypatch):
 	monkeypatch.setattr(ves, "get_model", lambda name: _FakeModel)
 
 	summary = ves.get_child_video_allowance_today(FakeSession(), child_id, family_id)
-	# Yesterday's unused 600 mission seconds carry forward, next to today's untouched free allowance.
-	assert summary["remaining_seconds"] == ves.FREE_DAILY_ALLOWANCE_SECONDS + 600
-	assert summary["mission_remaining_seconds"] == 600
+	# Yesterday's unused 600 mission seconds expired at midnight (a legacy NULL expiry is derived, not extended).
+	assert summary["remaining_seconds"] == ves.FREE_DAILY_ALLOWANCE_SECONDS
+	assert summary["mission_remaining_seconds"] == 0
 	assert summary["free_remaining_seconds"] == ves.FREE_DAILY_ALLOWANCE_SECONDS
 	assert summary["is_exhausted"] is False
 

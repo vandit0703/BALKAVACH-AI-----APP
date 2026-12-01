@@ -14,6 +14,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../shared/diag/video_diag.dart';
 import '../../../shared/widgets/buttons.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../../authentication/presentation/session_controller.dart';
 import '../data/learning_repository.dart';
 import '../data/play_ticket_client.dart' show TicketStop;
 import '../data/playback_guard.dart';
@@ -108,11 +109,77 @@ class YouTubeEmbedConfig {
 
 typedef YouTubeEmbedBuilder = Widget Function(YouTubeEmbedConfig config);
 
+/// Whether child sessions may construct the embedded YouTube player.
+///
+/// Kept `false` by default until Google Play Families Policy compliance for
+/// ad-capable YouTube embeds in child sessions (`B-05`) is established.
+final childYouTubeEmbedEnabledProvider = Provider<bool>((ref) => false);
+
 /// Seam so widget tests can replace the web view with a stand-in.
-final youtubeEmbedBuilderProvider = Provider<YouTubeEmbedBuilder>(
-  (ref) =>
-      (config) => OfficialYouTubeEmbed(config: config),
-);
+///
+/// In child sessions, unless [childYouTubeEmbedEnabledProvider] is `true`,
+/// this returns [ChildYouTubeDisabledView] so [OfficialYouTubeEmbed] and
+/// [YoutubePlayerController] are never constructed.
+final youtubeEmbedBuilderProvider = Provider<YouTubeEmbedBuilder>((ref) {
+  final session = ref.watch(sessionControllerProvider).value;
+  final allowChild = ref.watch(childYouTubeEmbedEnabledProvider);
+  if (session == null || (session.isChild && !allowChild)) {
+    return (_) => const ChildYouTubeDisabledView();
+  }
+  return (config) => OfficialYouTubeEmbed(config: config);
+});
+
+/// Safe explanatory view shown when a child session reaches a YouTube embed
+/// while [childYouTubeEmbedEnabledProvider] is `false`.
+class ChildYouTubeDisabledView extends StatelessWidget {
+  const ChildYouTubeDisabledView({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final colors = context.colors;
+    return Container(
+      key: const Key('child.youtube.disabled'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Center(
+        child: SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.pause_circle_outline_rounded,
+                  size: 40,
+                  color: colors.primary,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  l10n.childYouTubeDisabledTitle,
+                  textAlign: TextAlign.center,
+                  style: context.text.titleMedium,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  l10n.childYouTubeDisabledBody,
+                  textAlign: TextAlign.center,
+                  style: context.text.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// The official YouTube IFrame player, unmodified: YouTube's controls,
 /// branding, links and ads are all left in place (Shorts hide the control

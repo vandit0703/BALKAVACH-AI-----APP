@@ -12,6 +12,8 @@ exercised here; tests/test_parent_approval_postgres.py covers those against Post
 TEST_DATABASE_URL is set.
 """
 
+from datetime import timedelta
+
 import pytest
 
 from app.services.video_entitlement_service import FREE_DAILY_ALLOWANCE_SECONDS as FREE
@@ -93,7 +95,9 @@ def test_entitlement_belongs_to_the_submitting_child_and_submission(world):
 	assert row.source_type == "mission_reward"
 	assert row.status == "active"
 	assert row.consumed_seconds == 0
-	assert row.expires_at is None  # carries forward across days
+	# B-18: it expires at the end of the family-local day it was granted on (no carry-forward).
+	assert row.expires_at is not None
+	assert row.granted_at < row.expires_at <= row.granted_at + timedelta(days=1)
 
 
 def test_two_approved_missions_accumulate_two_missions_time(world):
@@ -141,8 +145,8 @@ def test_a_rejected_then_conflicting_approval_grants_nothing(world):
 	assert _granted(session) == []
 
 
-def test_unused_earned_time_carries_forward_to_later_days(world):
-	from datetime import datetime, timedelta, timezone
+def test_unused_earned_time_does_not_carry_forward_to_later_days(world):
+	from datetime import datetime, timezone
 
 	from app.services.video_entitlement_service import get_child_video_allowance_today
 
@@ -152,8 +156,8 @@ def test_unused_earned_time_carries_forward_to_later_days(world):
 	later = datetime.now(timezone.utc) + timedelta(days=3)
 	allowance = get_child_video_allowance_today(session, family.child.id, family.family_id, now_utc=later)
 	assert allowance["total_earned_today_seconds"] == FREE  # only that day's free time is earned that day...
-	assert allowance["mission_remaining_seconds"] == STD  # ...but the earlier grant is still there
-	assert allowance["remaining_seconds"] == FREE + STD
+	assert allowance["mission_remaining_seconds"] == 0  # ...and the earlier grant expired with its own day (B-18)
+	assert allowance["remaining_seconds"] == FREE
 	assert allowance["free_allowance_seconds"] == FREE
 
 

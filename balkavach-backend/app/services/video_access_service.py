@@ -9,7 +9,7 @@ from app.core.exceptions import APIError
 from app.db.base import get_model
 from app.integrations import get_video_playback_provider
 from app.schemas.video import PlaybackHeartbeatPublic, PlaybackSessionPublic, PlaybackStartRequest
-from app.services.video_entitlement_service import get_child_video_allowance_today
+from app.services.video_entitlement_service import entitlement_expiry_for_playback, get_child_video_allowance_today
 from app.services.video_service import child_age
 from app.utils import utc_aware, utc_naive
 
@@ -31,6 +31,22 @@ def accepted_heartbeat_seconds(previous: datetime, now: datetime, remaining: int
 	if elapsed < 0:
 		raise APIError(409, "invalid_heartbeat", "Playback heartbeat timestamp is invalid")
 	return min(int(elapsed), MAX_HEARTBEAT_ELAPSED_SECONDS, max(0, remaining))
+
+
+def _expiry(session: Session, child, entitlement) -> datetime | None:
+	"""Effective expiry: mission grants end with their family-local day (B-18), even when ``expires_at`` is NULL."""
+	return entitlement_expiry_for_playback(session, child.family_id, entitlement)
+
+
+def _is_expired(session: Session, child, entitlement, now: datetime) -> bool:
+	expiry = _expiry(session, child, entitlement)
+	return expiry is not None and expiry <= now
+
+
+def _mark_expired(entitlement) -> None:
+	"""Record expiry only where it is stored; a legacy row whose expiry is derived is left untouched."""
+	if entitlement.expires_at is not None:
+		entitlement.status = "expired"
 
 
 def _mission_allowance_remaining(session: Session, child) -> int:
@@ -118,8 +134,8 @@ def start_playback(session: Session, child, request: PlaybackStartRequest) -> Pl
 			raise APIError(403, "entitlement_unavailable", "Video access is no longer available")
 		if _naive(entitlement.valid_from) > now:
 			raise APIError(403, "entitlement_unavailable", "Video access is not valid yet")
-		if entitlement.expires_at is not None and _naive(entitlement.expires_at) <= now:
-			entitlement.status = "expired"
+		if _is_expired(session, child, entitlement, now):
+			_mark_expired(entitlement)
 			active_session.status = "expired"
 			active_session.ended_at = now
 			session.commit()
@@ -142,7 +158,7 @@ def start_playback(session: Session, child, request: PlaybackStartRequest) -> Pl
 				raise APIError(403, "entitlement_unavailable", "Video access is no longer available")
 			else:
 				provider = get_video_playback_provider()
-				url = _issue_url(provider, video, active_session.id, now, remaining, entitlement.expires_at)
+				url = _issue_url(provider, video, active_session.id, now, remaining, _expiry(session, child, entitlement))
 				return PlaybackSessionPublic(session_id=active_session.id, playback_url=url, remaining_seconds=remaining)
 
 	VideoAccessEntitlement = get_model("VideoAccessEntitlement")
@@ -154,7 +170,11 @@ def start_playback(session: Session, child, request: PlaybackStartRequest) -> Pl
 		(VideoAccessEntitlement.expires_at.is_(None)) | (VideoAccessEntitlement.expires_at > now),
 	).with_for_update().all()
 	entitlement = next(
-		(item for item in entitlements if _matches_entitlement(session, item, video.id)),
+		(
+			item
+			for item in entitlements
+			if not _is_expired(session, child, item, now) and _matches_entitlement(session, item, video.id)
+		),
 		None,
 	)
 	if entitlement is None:
@@ -172,7 +192,7 @@ def start_playback(session: Session, child, request: PlaybackStartRequest) -> Pl
 
 	provider = get_video_playback_provider()
 	session_id = uuid4()
-	url = _issue_url(provider, video, session_id, now, remaining, entitlement.expires_at)
+	url = _issue_url(provider, video, session_id, now, remaining, _expiry(session, child, entitlement))
 	watch = VideoWatchSession(
 		id=session_id,
 		child_id=child.id,
@@ -217,8 +237,8 @@ def record_heartbeat(session: Session, child, session_id: UUID) -> PlaybackHeart
 		watch.ended_at = now
 		session.commit()
 		raise HTTPException(status_code=403, detail="Video entitlement is no longer active")
-	if entitlement.expires_at is not None and _naive(entitlement.expires_at) <= now:
-		entitlement.status = "expired"
+	if _is_expired(session, child, entitlement, now):
+		_mark_expired(entitlement)
 		watch.status = "expired"
 		watch.ended_at = now
 		session.commit()

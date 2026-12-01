@@ -7208,6 +7208,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Test non-fatal report recorded.'**
   String get crashReportsTestNonFatalSent;
+
+  /// No description provided for @childYouTubeDisabledTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'YouTube videos are paused in Child Mode'**
+  String get childYouTubeDisabledTitle;
+
+  /// No description provided for @childYouTubeDisabledBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask a grown-up to watch this video with you. YouTube\'s player can show ads, so it stays off when you are using Child Mode.'**
+  String get childYouTubeDisabledBody;
 }
 
 class _AppLocalizationsDelegate

@@ -187,8 +187,10 @@ def db(monkeypatch) -> Session:
 	_clock.reset()
 	for module in (history, entitlements, alerts, notifications, zones, tickets):
 		monkeypatch.setattr(module, "get_model", MODELS.__getitem__)
-	monkeypatch.setattr(history, "datetime", _FrozenDateTime)
-	monkeypatch.setattr(zones, "datetime", _FrozenDateTime)
+	# Every service that reads "now" uses the same frozen clock, so the seeded usage row's local date
+	# matches the date the services compute (otherwise results depend on the real calendar day).
+	for module in (history, zones, entitlements, tickets):
+		monkeypatch.setattr(module, "datetime", _FrozenDateTime)
 	monkeypatch.setattr(history, "_eligible_video", lambda session, child, video_id: session.get(Video, video_id))
 	monkeypatch.setattr(tickets, "_eligible_video", lambda session, child, video_id: _eligible(session, video_id))
 	# One shared connection: FastAPI test routes run in another thread.

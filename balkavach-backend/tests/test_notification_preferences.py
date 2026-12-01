@@ -26,6 +26,7 @@ import app.services.timezone_service as zones
 from app.core.dependencies import get_current_user
 from app.db.session import get_db
 from app.main import app
+from tests.harness import bypass_consent_gates
 from tests.sqlite_world import (
 	ChildProfile,
 	Family,
@@ -49,6 +50,9 @@ def world(monkeypatch):
 	"""Like ``world_session`` but on one shared connection, so TestClient's worker thread sees the same data."""
 	for module in (prefs, push_service, settings_api, notification_service, zones, device_service):
 		monkeypatch.setattr(module, "get_model", _get_model)
+	# This world has no consent tables; the child-push consent gate is covered on PostgreSQL by
+	# tests/test_consent_enforcement.py::test_push_is_not_sent_to_children_without_consent.
+	bypass_consent_gates(monkeypatch)
 	engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
 	World.metadata.create_all(engine)
 	session = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)()

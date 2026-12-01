@@ -4311,4 +4311,12 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get crashReportsTestNonFatalSent =>
       'टेस्ट नॉन-फैटल रिपोर्ट दर्ज की गई।';
+
+  @override
+  String get childYouTubeDisabledTitle =>
+      'चाइल्ड मोड में YouTube वीडियो रुके हुए हैं';
+
+  @override
+  String get childYouTubeDisabledBody =>
+      'यह वीडियो देखने के लिए किसी बड़े की मदद लें। YouTube प्लेयर में विज्ञापन दिख सकते हैं, इसलिए चाइल्ड मोड में यह बंद रहता है।';
 }
