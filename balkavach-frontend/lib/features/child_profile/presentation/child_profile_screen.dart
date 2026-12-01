@@ -33,6 +33,7 @@ import 'child_interests_and_link_cards.dart';
 import 'child_mode_launcher.dart';
 import 'create_child_screen.dart';
 import 'family_providers.dart';
+import 'permission_safety_section.dart';
 
 /// Child profile & family management (Stitch
 /// `child_profile_family_management`).
@@ -229,6 +230,7 @@ class _Profile extends ConsumerWidget {
                     ],
                   ),
                 ),
+                PermissionSafetySection(familyId: familyId, child: child),
                 ParentChildLinkCard(familyId: familyId, childId: child.id),
                 ParentAchievementsSection(childId: child.id),
                 ParentQuizHistorySection(childId: child.id),
@@ -807,10 +809,7 @@ class _RemoveCardState extends ConsumerState<_RemoveCard> {
 }
 
 class _RemoveChildDialog extends StatefulWidget {
-  const _RemoveChildDialog({
-    required this.childName,
-    required this.onConfirm,
-  });
+  const _RemoveChildDialog({required this.childName, required this.onConfirm});
 
   final String childName;
   final Future<void> Function(String password) onConfirm;

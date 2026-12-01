@@ -12,6 +12,7 @@ import '../../../shared/models/app_assets.dart';
 import '../../authentication/presentation/session_controller.dart';
 import '../../learning/data/video_feed_repository.dart';
 import '../data/companion_chat_repository.dart';
+import '../data/panda_access_repository.dart';
 import '../data/panda_chat_access_repository.dart';
 import '../data/speech_services.dart';
 import '../domain/companion_director.dart';
@@ -20,11 +21,17 @@ import 'panda_character.dart';
 
 /// Small Panda button for the child app bar. Opens the talk panel; takes no
 /// room on the screens themselves.
-class PandaTalkButton extends StatelessWidget {
+class PandaTalkButton extends ConsumerWidget {
   const PandaTalkButton({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionControllerProvider).value;
+    if (session?.isChild != true || session?.childId == null) {
+      return const SizedBox.shrink();
+    }
+    final access = ref.watch(childPandaAccessSettingsProvider);
+    if (access.value?.chatEnabled != true) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
     return Tooltip(
@@ -117,6 +124,8 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
   final _micHoldKey = GlobalKey(debugLabel: 'panda.talk.micHold');
   bool _greeted = false;
   PandaChatAccessStatus? _chatAccess;
+  PandaAccessSettings? _accessSettings;
+  bool _accessSettingsLoading = true;
   bool _chatAccessLoading = true;
   bool _requestingChatAccess = false;
   bool _chatAccessFailed = false;
@@ -140,8 +149,8 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
         if (!mounted) return;
         unawaited(_greet());
         // Greys the mic when no parent has agreed; typing always works.
-        unawaited(_refreshVoice());
         unawaited(_refreshChatAccess());
+        unawaited(_refreshAccessSettings());
       });
     }
   }
@@ -190,8 +199,8 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
       unawaited(_controller.stop());
     } else {
       // A parent may have changed the microphone consent meanwhile.
-      unawaited(_refreshVoice());
       unawaited(_refreshChatAccess());
+      unawaited(_refreshAccessSettings());
     }
   }
 
@@ -201,7 +210,11 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
   /// granted: no prompt, no listening.
   Future<void> _refreshVoice() async {
     await _controller.refreshVoiceConsent();
-    if (mounted && _chatAccess?.approved == true) {
+    if (mounted &&
+        _chatAccess?.approved == true &&
+        _accessSettings?.chatEnabled == true &&
+        _accessSettings?.voiceEnabled == true &&
+        _accessSettings?.speechRecognitionEnabled == true) {
       unawaited(_controller.warmUp());
     }
   }
@@ -217,13 +230,40 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
         _chatAccessFailed = false;
         _chatAccessLoading = false;
       });
-      if (status.approved) unawaited(_controller.warmUp());
+      if (status.approved &&
+          _accessSettings?.chatEnabled == true &&
+          _accessSettings?.voiceEnabled == true &&
+          _accessSettings?.speechRecognitionEnabled == true) {
+        unawaited(_refreshVoice());
+      }
     } on ApiException {
       if (!mounted) return;
       setState(() {
         _chatAccessFailed = true;
         _chatAccessLoading = false;
       });
+    }
+  }
+
+  Future<void> _refreshAccessSettings() async {
+    try {
+      final settings = await ref
+          .read(pandaAccessRepositoryProvider)
+          .childSettings();
+      if (!mounted) return;
+      setState(() {
+        _accessSettings = settings;
+        _accessSettingsLoading = false;
+      });
+      if (settings.chatEnabled &&
+          settings.voiceEnabled &&
+          settings.speechRecognitionEnabled &&
+          _chatAccess?.approved == true) {
+        unawaited(_refreshVoice());
+      }
+    } on ApiException {
+      if (!mounted) return;
+      setState(() => _accessSettingsLoading = false);
     }
   }
 
@@ -264,7 +304,12 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
     debugPrint(
       'Panda[trace]: micDown phase=${state.phase.name} busy=${state.busy} chatApproved=${_chatAccess?.approved} voiceAllowed=${state.voiceAllowed}',
     );
-    if (_chatAccess?.approved != true) return;
+    if (_chatAccess?.approved != true ||
+        _accessSettings?.chatEnabled != true ||
+        _accessSettings?.voiceEnabled != true ||
+        _accessSettings?.speechRecognitionEnabled != true) {
+      return;
+    }
     await _controller.pressMic(confirmMic: _confirmMic);
   }
 
@@ -320,7 +365,11 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
   }
 
   void _send([String? value]) {
-    if (_chatAccess?.approved != true) return;
+    if (_chatAccess?.approved != true ||
+        _accessSettings?.chatEnabled != true ||
+        _accessSettings?.textEnabled != true) {
+      return;
+    }
     final text = (value ?? _text.text).trim();
     if (text.isEmpty) return;
     _text.clear();
@@ -373,9 +422,19 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
       PandaProblem.voiceNeedsParent => l10n.pandaVoiceNeedsParent,
       PandaProblem.voiceTurnedOff => l10n.pandaVoiceTurnedOff,
       PandaProblem.chatNeedsParent => l10n.pandaChatAccessAskChild,
+      PandaProblem.chatDisabled => l10n.pandaChatDisabledMessage,
+      PandaProblem.textDisabled => l10n.pandaTextDisabledMessage,
+      PandaProblem.voiceDisabled => l10n.pandaVoiceDisabledMessage,
+      PandaProblem.speechRecognitionDisabled => l10n.pandaSpeechDisabledMessage,
       PandaProblem.holdToTalk => l10n.pandaHoldToTalkHint,
     };
-    final chatAllowed = _chatAccess?.approved == true;
+    final chatFeatureEnabled = _accessSettings?.chatEnabled == true;
+    final textEnabled = _accessSettings?.textEnabled == true;
+    final conversationEnabled = _accessSettings?.voiceEnabled == true;
+    final speechRecognitionEnabled =
+        _accessSettings?.speechRecognitionEnabled == true;
+    final voiceEnabled = conversationEnabled && speechRecognitionEnabled;
+    final chatAllowed = _chatAccess?.approved == true && chatFeatureEnabled;
     final childSaid = state.phase == PandaPhase.listening
         ? state.heard
         : state.childText;
@@ -421,7 +480,7 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
                     phase: state.phase,
                     lipSync: _controller.lipSync,
                     // Talking is hold-to-talk on the mic button only.
-                    onTap: state.busy || !chatAllowed
+                    onTap: state.busy || !chatAllowed || !voiceEnabled
                         ? null
                         : _controller.showHoldHint,
                   ),
@@ -507,16 +566,35 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
             ],
             if (!chatAllowed) ...[
               const SizedBox(height: AppSpacing.md),
-              _ChatAccessPrompt(
-                status: _chatAccess?.status,
-                loading: _chatAccessLoading,
-                requesting: _requestingChatAccess,
-                failed: _chatAccessFailed,
-                onRequest: _requestChatAccess,
-                onRefresh: _refreshChatAccess,
-              ),
+              if (!chatFeatureEnabled)
+                _Notice(text: l10n.pandaChatDisabledMessage)
+              else if (_accessSettingsLoading)
+                const Center(child: CircularProgressIndicator())
+              else
+                _ChatAccessPrompt(
+                  status: _chatAccess?.status,
+                  loading: _chatAccessLoading,
+                  requesting: _requestingChatAccess,
+                  failed: _chatAccessFailed,
+                  onRequest: _requestChatAccess,
+                  onRefresh: _refreshChatAccess,
+                ),
             ],
-            if (chatAllowed && !state.busy) ...[
+            if (chatAllowed && !textEnabled) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _Notice(text: l10n.pandaTextDisabledMessage),
+            ],
+            if (chatAllowed && !conversationEnabled) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _Notice(text: l10n.pandaVoiceDisabledMessage),
+            ],
+            if (chatAllowed &&
+                conversationEnabled &&
+                !speechRecognitionEnabled) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _Notice(text: l10n.pandaSpeechDisabledMessage),
+            ],
+            if (chatAllowed && textEnabled && !state.busy) ...[
               const SizedBox(height: AppSpacing.md),
               Wrap(
                 spacing: AppSpacing.sm,
@@ -540,7 +618,7 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
               ),
             ],
             const SizedBox(height: AppSpacing.md),
-            if (chatAllowed && state.typing)
+            if (chatAllowed && textEnabled && state.typing)
               Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                 child: Row(
@@ -569,7 +647,7 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
                   ],
                 ),
               ),
-            if (chatAllowed)
+            if (chatAllowed && (textEnabled || voiceEnabled))
               Wrap(
                 alignment: WrapAlignment.center,
                 spacing: AppSpacing.sm,
@@ -582,7 +660,7 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
                       icon: const Icon(Icons.stop_rounded),
                       label: Text(l10n.pandaStopButton),
                     ),
-                  if (state.phase != PandaPhase.thinking)
+                  if (voiceEnabled && state.phase != PandaPhase.thinking)
                     HoldToTalkButton(
                       key: _micHoldKey,
                       // While listening the finger is on it; otherwise only
@@ -641,12 +719,13 @@ class _PandaTalkSheetState extends ConsumerState<PandaTalkSheet>
                         ),
                       ),
                     ),
-                  TextButton.icon(
-                    key: const Key('panda.talk.type'),
-                    onPressed: _controller.toggleTyping,
-                    icon: const Icon(Icons.keyboard_rounded),
-                    label: Text(l10n.pandaTypeButton),
-                  ),
+                  if (textEnabled)
+                    TextButton.icon(
+                      key: const Key('panda.talk.type'),
+                      onPressed: _controller.toggleTyping,
+                      icon: const Icon(Icons.keyboard_rounded),
+                      label: Text(l10n.pandaTypeButton),
+                    ),
                 ],
               ),
           ],

@@ -4313,6 +4313,96 @@ class AppLocalizationsHi extends AppLocalizations {
       'टेस्ट नॉन-फैटल रिपोर्ट दर्ज की गई।';
 
   @override
+  String get videoPermissionRequest => 'माता-पिता से अनुमति माँगें';
+
+  @override
+  String get videoPermissionSubmitting => 'अनुरोध भेजा जा रहा है...';
+
+  @override
+  String get videoPermissionSent => 'आपका अनुरोध माता-पिता को भेज दिया गया है।';
+
+  @override
+  String get videoPermissionFailed =>
+      'अनुरोध नहीं भेजा जा सका। फिर से कोशिश करें।';
+
+  @override
+  String get videoPermissionPending => 'लंबित';
+
+  @override
+  String get videoPermissionApproved => 'मंज़ूर · किसी बड़े के साथ देखें';
+
+  @override
+  String get videoPermissionRejected => 'मंज़ूर नहीं हुआ';
+
+  @override
+  String get videoPermissionApprove => 'मंज़ूर करें';
+
+  @override
+  String get videoPermissionReject => 'मना करें';
+
+  @override
+  String get permissionsSafetyTitle => 'अनुमतियाँ और सुरक्षा';
+
+  @override
+  String get videoRequestsTitle => 'वीडियो अनुरोध';
+
+  @override
+  String get videoRequestsSupervisedNote =>
+      'मंज़ूरी केवल इसी वीडियो और बच्चे के लिए है। किसी बड़े को साथ देखना होगा; चाइल्ड मोड में YouTube बंद रहेगा।';
+
+  @override
+  String get videoRequestsEmpty => 'अभी कोई वीडियो अनुरोध नहीं है।';
+
+  @override
+  String get videoRequestsDecisionSaved => 'वीडियो अनुरोध अपडेट किया गया।';
+
+  @override
+  String get videoRequestsSaveFailed =>
+      'अनुरोध अपडेट नहीं हो सका। फिर से कोशिश करें।';
+
+  @override
+  String get pandaAccessTitle => 'Panda की पहुँच';
+
+  @override
+  String get pandaAccessChat => 'Panda चैट';
+
+  @override
+  String get pandaAccessVoice => 'Panda से आवाज़ में बातचीत';
+
+  @override
+  String get pandaAccessText => 'Panda से लिखकर बातचीत';
+
+  @override
+  String get pandaAccessSpeechRecognition => 'Panda के लिए वाणी पहचान';
+
+  @override
+  String get pandaAccessConsentNote =>
+      'वाणी पहचान पर अलग माता-पिता की सहमति और गोपनीयता सेटिंग लागू रहती हैं।';
+
+  @override
+  String get pandaAccessSaved => 'Panda की पहुँच अपडेट की गई।';
+
+  @override
+  String get pandaAccessSaveFailed =>
+      'Panda की पहुँच अपडेट नहीं हो सकी। फिर से कोशिश करें।';
+
+  @override
+  String get pandaChatDisabledMessage =>
+      'इस प्रोफ़ाइल के लिए Panda बंद है। मदद के लिए माता-पिता से पूछें।';
+
+  @override
+  String get pandaTextDisabledMessage =>
+      'Panda से लिखकर बातचीत बंद है। मदद के लिए माता-पिता से पूछें।';
+
+  @override
+  String get pandaVoiceDisabledMessage =>
+      'Panda से आवाज़ में बातचीत बंद है। मदद के लिए माता-पिता से पूछें।';
+
+  @override
+  String get pandaSpeechDisabledMessage =>
+      'Panda के लिए वाणी पहचान बंद है। मदद के लिए माता-पिता से पूछें।';
+
+  @override
   String get childYouTubeDisabledTitle =>
       'चाइल्ड मोड में YouTube वीडियो रुके हुए हैं';
 

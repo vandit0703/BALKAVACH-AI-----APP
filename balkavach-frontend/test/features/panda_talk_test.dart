@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:balkavach_app/core/errors/api_exception.dart';
 import 'package:balkavach_app/features/companion/data/companion_chat_repository.dart';
+import 'package:balkavach_app/features/companion/data/panda_access_repository.dart';
 import 'package:balkavach_app/features/companion/data/panda_chat_access_repository.dart';
 import 'package:balkavach_app/features/companion/data/speech_services.dart';
 import 'package:balkavach_app/features/companion/domain/lip_sync.dart';
@@ -216,10 +217,7 @@ class FakePandaChatAccessRepository extends PandaChatAccessRepository {
   @override
   Future<PandaChatAccessStatus> requestAccess() async {
     requests++;
-    access = const PandaChatAccessStatus(
-      childId: 'child-1',
-      status: 'pending',
-    );
+    access = const PandaChatAccessStatus(childId: 'child-1', status: 'pending');
     return access;
   }
 }
@@ -229,11 +227,13 @@ class World {
   final output = FakeOutput();
   final chat = FakeChat();
   final chatAccess = FakePandaChatAccessRepository();
+  final access = _EnabledPandaAccessRepository();
 
   List<Override> get overrides => [
     speechInputProvider.overrideWithValue(input),
     speechOutputProvider.overrideWithValue(output),
     companionChatRepositoryProvider.overrideWithValue(chat),
+    pandaAccessRepositoryProvider.overrideWithValue(access),
   ];
 
   late ProviderContainer container;
@@ -246,6 +246,33 @@ class World {
     container = ProviderContainer(overrides: overrides);
     container.listen(pandaTalkControllerProvider, (_, _) {});
   }
+}
+
+class _EnabledPandaAccessRepository implements PandaAccessRepository {
+  _EnabledPandaAccessRepository();
+
+  PandaAccessSettings settings = const PandaAccessSettings(
+    childId: 'child-1',
+    chatEnabled: true,
+    voiceEnabled: true,
+    textEnabled: true,
+    speechRecognitionEnabled: true,
+  );
+
+  @override
+  Future<PandaAccessSettings> childSettings() async => settings;
+
+  @override
+  Future<PandaAccessSettings> getSettings(
+    String familyId,
+    String childId,
+  ) async => settings;
+
+  @override
+  Future<PandaAccessSettings> update(
+    String familyId,
+    PandaAccessSettings settings,
+  ) async => settings;
 }
 
 Future<void> flush(WidgetTester tester) => tester.pump(Duration.zero);
@@ -1153,12 +1180,14 @@ void main() {
       bool exhausted = false,
       bool consent = true,
       bool onDevice = false,
+      void Function(World world)? configure,
     }) async {
       resetPandaMicExplanation();
       w = World();
       w.output.instant = true;
       w.chat.consent = consent;
       w.input.onDevice = onDevice;
+      configure?.call(w);
       await pumpScreen(
         tester,
         const Scaffold(body: PandaTalkSheet()),
@@ -1203,10 +1232,11 @@ void main() {
     testWidgets('an unapproved child can request access but cannot chat yet', (
       tester,
     ) async {
-      w = World()..chatAccess.access = const PandaChatAccessStatus(
-        childId: 'child-1',
-        status: 'not_requested',
-      );
+      w = World()
+        ..chatAccess.access = const PandaChatAccessStatus(
+          childId: 'child-1',
+          status: 'not_requested',
+        );
       w.output.instant = true;
       await pumpScreen(
         tester,
@@ -1248,8 +1278,7 @@ void main() {
     testWidgets('the mic is explained before permission is asked', (
       tester,
     ) async {
-      await open(tester);
-      w.input.permission = false;
+      await open(tester, configure: (world) => world.input.permission = false);
       var finger = await holdMic(tester);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('panda.talk.micExplain')), findsOneWidget);
@@ -1270,8 +1299,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
       expect(w.input.prepares, 1, reason: 'the permission is asked');
       expect(w.input.listens, 0, reason: 'no finger on the button: no audio');
-      expect(find.text('Press and hold the mic button while you talk, then '
-          'let go.'), findsOneWidget);
+      expect(
+        find.text(
+          'Press and hold the mic button while you talk, then '
+          'let go.',
+        ),
+        findsOneWidget,
+      );
 
       // Now press and hold: Panda listens until the finger is lifted.
       w.input.permission = true;
@@ -1290,7 +1324,8 @@ void main() {
     testWidgets('denied permission shows the friendly message and a text box', (
       tester,
     ) async {
-      await open(tester);
+      await open(tester, configure: (world) => world.input.permission = false);
+      w.input.permission = true;
       w.input.availability = SpeechAvailability.denied;
       await tester.tap(find.byKey(const Key('panda.talk.mic')));
       await tester.pumpAndSettle();
@@ -1397,22 +1432,22 @@ void main() {
   });
 
   group('Phase 4 voice reliability', () {
-    pandaTest('permanent permission denial stops re-prompting and opens typing', (
-      tester,
-      w,
-    ) async {
-      w.input.availability = SpeechAvailability.permanentlyDenied;
-      await w.controller.startListening();
-      expect(w.state.phase, PandaPhase.error);
-      expect(w.state.problem, PandaProblem.micPermanentlyDenied);
-      expect(w.state.typing, isTrue);
-      expect(w.input.prepares, 1);
+    pandaTest(
+      'permanent permission denial stops re-prompting and opens typing',
+      (tester, w) async {
+        w.input.availability = SpeechAvailability.permanentlyDenied;
+        await w.controller.startListening();
+        expect(w.state.phase, PandaPhase.error);
+        expect(w.state.problem, PandaProblem.micPermanentlyDenied);
+        expect(w.state.typing, isTrue);
+        expect(w.input.prepares, 1);
 
-      // Subsequent tap does not re-prompt OS permission.
-      await w.controller.startListening();
-      expect(w.input.prepares, 1);
-      expect(w.state.problem, PandaProblem.micPermanentlyDenied);
-    });
+        // Subsequent tap does not re-prompt OS permission.
+        await w.controller.startListening();
+        expect(w.input.prepares, 1);
+        expect(w.state.problem, PandaProblem.micPermanentlyDenied);
+      },
+    );
 
     pandaTest('unavailable speech engine is distinct from permission denial', (
       tester,
@@ -1426,72 +1461,72 @@ void main() {
       expect(w.input.listens, 0);
     });
 
-    pandaTest('recognition timeout and network errors are not masked as notHeard', (
-      tester,
-      w,
-    ) async {
-      await w.controller.startListening();
-      w.input.failed!(SpeechInputError.timeout);
-      expect(w.state.problem, PandaProblem.listenTimeout);
-      expect(w.state.typing, isTrue);
+    pandaTest(
+      'recognition timeout and network errors are not masked as notHeard',
+      (tester, w) async {
+        await w.controller.startListening();
+        w.input.failed!(SpeechInputError.timeout);
+        expect(w.state.problem, PandaProblem.listenTimeout);
+        expect(w.state.typing, isTrue);
 
-      await w.controller.startListening();
-      w.input.failed!(SpeechInputError.network);
-      expect(w.state.problem, PandaProblem.network);
-      expect(w.state.typing, isTrue);
-    });
+        await w.controller.startListening();
+        w.input.failed!(SpeechInputError.network);
+        expect(w.state.problem, PandaProblem.network);
+        expect(w.state.typing, isTrue);
+      },
+    );
 
-    pandaTest('repeated startListening calls during prepare do not duplicate sessions', (
-      tester,
-      w,
-    ) async {
-      final gate = Completer<SpeechAvailability>();
-      final gatedInput = _GatedPrepareInput(gate);
-      final container = ProviderContainer(
-        overrides: [
-          speechInputProvider.overrideWithValue(gatedInput),
-          speechOutputProvider.overrideWithValue(w.output),
-          companionChatRepositoryProvider.overrideWithValue(w.chat),
-        ],
-      );
-      addTearDown(container.dispose);
-      container.listen(pandaTalkControllerProvider, (_, _) {});
-      final ctrl = container.read(pandaTalkControllerProvider.notifier);
+    pandaTest(
+      'repeated startListening calls during prepare do not duplicate sessions',
+      (tester, w) async {
+        final gate = Completer<SpeechAvailability>();
+        final gatedInput = _GatedPrepareInput(gate);
+        final container = ProviderContainer(
+          overrides: [
+            speechInputProvider.overrideWithValue(gatedInput),
+            speechOutputProvider.overrideWithValue(w.output),
+            companionChatRepositoryProvider.overrideWithValue(w.chat),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.listen(pandaTalkControllerProvider, (_, _) {});
+        final ctrl = container.read(pandaTalkControllerProvider.notifier);
 
-      final f1 = ctrl.startListening();
-      await flush(tester);
-      expect(
-        container.read(pandaTalkControllerProvider).phase,
-        PandaPhase.requestingPermission,
-      );
-      final f2 = ctrl.startListening();
-      await flush(tester);
+        final f1 = ctrl.startListening();
+        await flush(tester);
+        expect(
+          container.read(pandaTalkControllerProvider).phase,
+          PandaPhase.requestingPermission,
+        );
+        final f2 = ctrl.startListening();
+        await flush(tester);
 
-      gate.complete(SpeechAvailability.ready);
-      await Future.wait([f1, f2]);
-      expect(gatedInput.prepares, 1);
-      expect(gatedInput.listens, 1);
-      await ctrl.stop();
-      container.dispose();
-    });
+        gate.complete(SpeechAvailability.ready);
+        await Future.wait([f1, f2]);
+        expect(gatedInput.prepares, 1);
+        expect(gatedInput.listens, 1);
+        await ctrl.stop();
+        container.dispose();
+      },
+    );
 
-    pandaTest('cloud consent withdrawal after sheet open blocks mic immediately', (
-      tester,
-      w,
-    ) async {
-      w.input.onDevice = false;
-      w.chat.consent = true;
-      await w.controller.refreshVoiceConsent();
-      expect(w.state.voiceAllowed, isTrue);
+    pandaTest(
+      'cloud consent withdrawal after sheet open blocks mic immediately',
+      (tester, w) async {
+        w.input.onDevice = false;
+        w.chat.consent = true;
+        await w.controller.refreshVoiceConsent();
+        expect(w.state.voiceAllowed, isTrue);
 
-      // Parent withdraws consent before child taps the mic.
-      w.chat.consent = false;
-      await w.controller.startListening();
-      expect(w.input.listens, 0);
-      expect(w.state.problem, PandaProblem.voiceNeedsParent);
-      expect(w.state.voiceAllowed, isFalse);
-      expect(w.state.typing, isTrue);
-    });
+        // Parent withdraws consent before child taps the mic.
+        w.chat.consent = false;
+        await w.controller.startListening();
+        expect(w.input.listens, 0);
+        expect(w.state.problem, PandaProblem.voiceNeedsParent);
+        expect(w.state.voiceAllowed, isFalse);
+        expect(w.state.typing, isTrue);
+      },
+    );
 
     pandaTest('TTS failure preserves text response and does not crash', (
       tester,
@@ -1584,67 +1619,72 @@ void main() {
       expect(world.chat.calls, isEmpty);
     });
 
-    test('PlatformSpeechInput maps non-permanent errors without masking as notHeard', () async {
-      final mockStt = _MockSpeechToText();
-      void Function(SpeechRecognitionError)? capturedOnError;
-      void Function(String)? capturedOnStatus;
+    test(
+      'PlatformSpeechInput maps non-permanent errors without masking as notHeard',
+      () async {
+        final mockStt = _MockSpeechToText();
+        void Function(SpeechRecognitionError)? capturedOnError;
+        void Function(String)? capturedOnStatus;
 
-      when(
-        () => mockStt.initialize(
-          onStatus: any(named: 'onStatus'),
-          onError: any(named: 'onError'),
-        ),
-      ).thenAnswer((invocation) async {
-        capturedOnStatus =
-            invocation.namedArguments[#onStatus] as void Function(String)?;
-        capturedOnError =
-            invocation.namedArguments[#onError]
-                as void Function(SpeechRecognitionError)?;
-        return true;
-      });
-      when(
-        () => mockStt.listen(
-          onResult: any(named: 'onResult'),
-          listenOptions: any(named: 'listenOptions'),
-        ),
-      ).thenAnswer((_) async {});
-      when(() => mockStt.isListening).thenReturn(false);
-      when(() => mockStt.cancel()).thenAnswer((_) async {});
+        when(
+          () => mockStt.initialize(
+            onStatus: any(named: 'onStatus'),
+            onError: any(named: 'onError'),
+          ),
+        ).thenAnswer((invocation) async {
+          capturedOnStatus =
+              invocation.namedArguments[#onStatus] as void Function(String)?;
+          capturedOnError =
+              invocation.namedArguments[#onError]
+                  as void Function(SpeechRecognitionError)?;
+          return true;
+        });
+        when(
+          () => mockStt.listen(
+            onResult: any(named: 'onResult'),
+            listenOptions: any(named: 'listenOptions'),
+          ),
+        ).thenAnswer((_) async {});
+        when(() => mockStt.isListening).thenReturn(false);
+        when(() => mockStt.cancel()).thenAnswer((_) async {});
 
-      final input = PlatformSpeechInput(mockStt);
-      expect(await input.prepare(), SpeechAvailability.ready);
+        final input = PlatformSpeechInput(mockStt);
+        expect(await input.prepare(), SpeechAvailability.ready);
 
-      SpeechInputError? lastError;
-      await input.listen(
-        localeId: 'en_IN',
-        onPartial: (_) {},
-        onFinal: (_) {},
-        onError: (e) => lastError = e,
-      );
-      capturedOnError!(SpeechRecognitionError('error_network', false));
-      expect(lastError, SpeechInputError.network);
+        SpeechInputError? lastError;
+        await input.listen(
+          localeId: 'en_IN',
+          onPartial: (_) {},
+          onFinal: (_) {},
+          onError: (e) => lastError = e,
+        );
+        capturedOnError!(SpeechRecognitionError('error_network', false));
+        expect(lastError, SpeechInputError.network);
 
-      lastError = null;
-      await input.listen(
-        localeId: 'en_IN',
-        onPartial: (_) {},
-        onFinal: (_) {},
-        onError: (e) => lastError = e,
-      );
-      capturedOnError!(SpeechRecognitionError('error_audio', false));
-      capturedOnStatus!(SpeechToText.doneStatus);
-      expect(lastError, SpeechInputError.failed);
+        lastError = null;
+        await input.listen(
+          localeId: 'en_IN',
+          onPartial: (_) {},
+          onFinal: (_) {},
+          onError: (e) => lastError = e,
+        );
+        capturedOnError!(SpeechRecognitionError('error_audio', false));
+        capturedOnStatus!(SpeechToText.doneStatus);
+        expect(lastError, SpeechInputError.failed);
 
-      lastError = null;
-      await input.listen(
-        localeId: 'en_IN',
-        onPartial: (_) {},
-        onFinal: (_) {},
-        onError: (e) => lastError = e,
-      );
-      capturedOnError!(SpeechRecognitionError('error_language_unavailable', false));
-      expect(lastError, SpeechInputError.unsupportedLanguage);
-    });
+        lastError = null;
+        await input.listen(
+          localeId: 'en_IN',
+          onPartial: (_) {},
+          onFinal: (_) {},
+          onError: (e) => lastError = e,
+        );
+        capturedOnError!(
+          SpeechRecognitionError('error_language_unavailable', false),
+        );
+        expect(lastError, SpeechInputError.unsupportedLanguage);
+      },
+    );
 
     test('a permission error while listening is checked against Android, '
         'not the plugin\'s always-"permanent" flag; temporary errors never '
@@ -1761,118 +1801,128 @@ void main() {
       }
     });
 
-    test('platform errors are not masked as notHeard and locales fall back when empty', () async {
-      final stt = _MockSpeechToText();
-      void Function(SpeechRecognitionError)? capturedOnError;
-      void Function(String)? capturedOnStatus;
+    test(
+      'platform errors are not masked as notHeard and locales fall back when empty',
+      () async {
+        final stt = _MockSpeechToText();
+        void Function(SpeechRecognitionError)? capturedOnError;
+        void Function(String)? capturedOnStatus;
 
-      when(
-        () => stt.initialize(
-          onError: any(named: 'onError'),
-          onStatus: any(named: 'onStatus'),
-        ),
-      ).thenAnswer((invocation) async {
-        capturedOnError =
-            invocation.namedArguments[#onError]
-                as void Function(SpeechRecognitionError)?;
-        capturedOnStatus =
-            invocation.namedArguments[#onStatus] as void Function(String)?;
-        return true;
-      });
-      when(() => stt.isListening).thenReturn(false);
-      when(() => stt.locales()).thenAnswer((_) async => <LocaleName>[]);
-      when(
-        () => stt.listen(
-          onResult: any(named: 'onResult'),
-          listenOptions: any(named: 'listenOptions'),
-        ),
-      ).thenAnswer((_) async {});
+        when(
+          () => stt.initialize(
+            onError: any(named: 'onError'),
+            onStatus: any(named: 'onStatus'),
+          ),
+        ).thenAnswer((invocation) async {
+          capturedOnError =
+              invocation.namedArguments[#onError]
+                  as void Function(SpeechRecognitionError)?;
+          capturedOnStatus =
+              invocation.namedArguments[#onStatus] as void Function(String)?;
+          return true;
+        });
+        when(() => stt.isListening).thenReturn(false);
+        when(() => stt.locales()).thenAnswer((_) async => <LocaleName>[]);
+        when(
+          () => stt.listen(
+            onResult: any(named: 'onResult'),
+            listenOptions: any(named: 'listenOptions'),
+          ),
+        ).thenAnswer((_) async {});
 
-      final input = PlatformSpeechInput(stt);
-      expect(await input.prepare(), SpeechAvailability.ready);
+        final input = PlatformSpeechInput(stt);
+        expect(await input.prepare(), SpeechAvailability.ready);
 
-      // Empty locale list falls back to primary regional locale.
-      expect(await input.localeFor('en'), 'en_IN');
-      expect(await input.localeFor('hi'), 'hi_IN');
-      expect(await input.localeFor('gu'), 'gu_IN');
+        // Empty locale list falls back to primary regional locale.
+        expect(await input.localeFor('en'), 'en_IN');
+        expect(await input.localeFor('hi'), 'hi_IN');
+        expect(await input.localeFor('gu'), 'gu_IN');
 
-      // Non-empty locale list without Gujarati still returns null.
-      when(() => stt.locales()).thenAnswer((_) async => [LocaleName('en_IN', 'English')]);
-      expect(await input.localeFor('gu'), isNull);
+        // Non-empty locale list without Gujarati still returns null.
+        when(
+          () => stt.locales(),
+        ).thenAnswer((_) async => [LocaleName('en_IN', 'English')]);
+        expect(await input.localeFor('gu'), isNull);
 
-      // Hanging locales() on Android 13+ falls back instead of blocking startListening.
-      when(() => stt.locales()).thenAnswer((_) => Completer<List<LocaleName>>().future);
-      expect(await input.localeFor('en'), 'en_IN');
+        // Hanging locales() on Android 13+ falls back instead of blocking startListening.
+        when(
+          () => stt.locales(),
+        ).thenAnswer((_) => Completer<List<LocaleName>>().future);
+        expect(await input.localeFor('en'), 'en_IN');
 
-      SpeechInputError? lastError;
-      await input.listen(
-        localeId: 'en_IN',
-        onPartial: (_) {},
-        onFinal: (_) {},
-        onError: (e) => lastError = e,
-      );
-      capturedOnError!(SpeechRecognitionError('error_audio', false));
-      capturedOnStatus!(SpeechToText.doneStatus);
-      expect(lastError, SpeechInputError.failed);
+        SpeechInputError? lastError;
+        await input.listen(
+          localeId: 'en_IN',
+          onPartial: (_) {},
+          onFinal: (_) {},
+          onError: (e) => lastError = e,
+        );
+        capturedOnError!(SpeechRecognitionError('error_audio', false));
+        capturedOnStatus!(SpeechToText.doneStatus);
+        expect(lastError, SpeechInputError.failed);
 
-      lastError = null;
-      await input.listen(
-        localeId: 'en_IN',
-        onPartial: (_) {},
-        onFinal: (_) {},
-        onError: (e) => lastError = e,
-      );
-      capturedOnError!(SpeechRecognitionError('error_not_available', false));
-      expect(lastError, SpeechInputError.engineUnavailable);
-    });
+        lastError = null;
+        await input.listen(
+          localeId: 'en_IN',
+          onPartial: (_) {},
+          onFinal: (_) {},
+          onError: (e) => lastError = e,
+        );
+        capturedOnError!(SpeechRecognitionError('error_not_available', false));
+        expect(lastError, SpeechInputError.engineUnavailable);
+      },
+    );
 
-    pandaTest('permanently denied mic shows Open Settings; a refused mic offers Retry', (
-      tester,
-      w,
-    ) async {
-      var settingsOpened = false;
-      resetPandaMicExplanation();
-      await pumpScreen(
-        tester,
-        const Scaffold(body: PandaTalkSheet()),
-        overrides: [
-          ...w.overrides,
-          pandaChatAccessRepositoryProvider.overrideWithValue(w.chatAccess),
-          openAppSettingsProvider.overrideWithValue(() async {
-            settingsOpened = true;
-            return true;
-          }),
-        ],
-      );
-      await flush(tester);
+    pandaTest(
+      'permanently denied mic shows Open Settings; a refused mic offers Retry',
+      (tester, w) async {
+        var settingsOpened = false;
+        resetPandaMicExplanation();
+        await pumpScreen(
+          tester,
+          const Scaffold(body: PandaTalkSheet()),
+          overrides: [
+            ...w.overrides,
+            pandaChatAccessRepositoryProvider.overrideWithValue(w.chatAccess),
+            openAppSettingsProvider.overrideWithValue(() async {
+              settingsOpened = true;
+              return true;
+            }),
+          ],
+        );
+        await flush(tester);
 
-      // Hold the mic, then a recoverable speech error: no Retry button (a
-      // Retry that opened the mic would be tap-to-talk); holding again is
-      // the retry.
-      final finger = await holdMic(tester);
-      w.input.failed!(SpeechInputError.failed);
-      await flush(tester);
-      await finger.up();
-      await flush(tester);
-      expect(find.byKey(const Key('panda.talk.problem')), findsOneWidget);
-      expect(find.byKey(const Key('panda.talk.retry')), findsNothing);
+        // Hold the mic, then a recoverable speech error: no Retry button (a
+        // Retry that opened the mic would be tap-to-talk); holding again is
+        // the retry.
+        final finger = await holdMic(tester);
+        w.input.failed!(SpeechInputError.failed);
+        await flush(tester);
+        await finger.up();
+        await flush(tester);
+        expect(find.byKey(const Key('panda.talk.problem')), findsOneWidget);
+        expect(find.byKey(const Key('panda.talk.retry')), findsNothing);
 
-      // A refused permission offers Retry, which asks again.
-      w.input.availability = SpeechAvailability.denied;
-      await (await holdMic(tester)).up();
-      await flush(tester);
-      expect(find.byKey(const Key('panda.talk.retry')), findsOneWidget);
+        // A refused permission offers Retry, which asks again.
+        w.input.availability = SpeechAvailability.denied;
+        await (await holdMic(tester)).up();
+        await flush(tester);
+        expect(find.byKey(const Key('panda.talk.retry')), findsOneWidget);
 
-      // Permanent denial shows Open Settings and invokes openAppSettingsProvider.
-      w.input.availability = SpeechAvailability.permanentlyDenied;
-      await tester.tap(find.byKey(const Key('panda.talk.retry')));
-      await flush(tester);
-      expect(w.input.listens, 1, reason: 'Retry never opened the mic');
-      expect(find.byKey(const Key('panda.talk.openSettings')), findsOneWidget);
-      await tester.tap(find.byKey(const Key('panda.talk.openSettings')));
-      await flush(tester);
-      expect(settingsOpened, isTrue);
-    });
+        // Permanent denial shows Open Settings and invokes openAppSettingsProvider.
+        w.input.availability = SpeechAvailability.permanentlyDenied;
+        await tester.tap(find.byKey(const Key('panda.talk.retry')));
+        await flush(tester);
+        expect(w.input.listens, 1, reason: 'Retry never opened the mic');
+        expect(
+          find.byKey(const Key('panda.talk.openSettings')),
+          findsOneWidget,
+        );
+        await tester.tap(find.byKey(const Key('panda.talk.openSettings')));
+        await flush(tester);
+        expect(settingsOpened, isTrue);
+      },
+    );
   });
 
   group('hold to talk (controller)', () {
@@ -2174,10 +2224,14 @@ void main() {
   group('hold to talk (talk panel)', () {
     late World w;
 
-    Future<void> open(WidgetTester tester) async {
+    Future<void> open(
+      WidgetTester tester, {
+      void Function(World world)? configure,
+    }) async {
       resetPandaMicExplanation();
       w = World();
       w.output.instant = true;
+      configure?.call(w);
       await pumpScreen(
         tester,
         const Scaffold(body: PandaTalkSheet()),
@@ -2203,6 +2257,63 @@ void main() {
     }
 
     const hint = 'Press and hold the mic button while you talk, then let go.';
+
+    testWidgets(
+      'disabled text and speech features show guidance and hide controls',
+      (tester) async {
+        await open(
+          tester,
+          configure: (world) {
+            world.access.settings = const PandaAccessSettings(
+              childId: 'child-1',
+              chatEnabled: true,
+              voiceEnabled: true,
+              textEnabled: false,
+              speechRecognitionEnabled: false,
+            );
+          },
+        );
+        expect(
+          find.text(
+            'Panda text interaction is turned off. Ask your parent for help.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Panda speech recognition is turned off. Ask your parent for help.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('panda.talk.input')), findsNothing);
+        expect(find.byKey(const Key('panda.talk.type')), findsNothing);
+        expect(find.byKey(const Key('panda.talk.mic')), findsNothing);
+      },
+    );
+
+    testWidgets('server-side text denial shows friendly guidance', (
+      tester,
+    ) async {
+      await open(tester);
+      w.chat.error = const ForbiddenException(
+        code: 'panda_text_disabled',
+        message: 'Panda text interaction is disabled.',
+      );
+      await tester.tap(find.byKey(const Key('panda.talk.type')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('panda.talk.input')),
+        'hello',
+      );
+      await tester.tap(find.byKey(const Key('panda.talk.send')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Panda text interaction is turned off. Ask your parent for help.',
+        ),
+        findsOneWidget,
+      );
+    });
 
     testWidgets('hold, talk, let go: the words are sent and Panda answers', (
       tester,
@@ -2290,9 +2401,7 @@ void main() {
       expect(find.text(hint), findsOneWidget);
     });
 
-    testWidgets('a second finger cannot start another session', (
-      tester,
-    ) async {
+    testWidgets('a second finger cannot start another session', (tester) async {
       await open(tester);
       final first = await holdMic(tester);
       final second = await tester.startGesture(
@@ -2312,9 +2421,7 @@ void main() {
     });
 
     testWidgets('screen readers hear what the button does and how to hold '
-        'it; a plain double-tap explains instead of recording', (
-      tester,
-    ) async {
+        'it; a plain double-tap explains instead of recording', (tester) async {
       final semantics = tester.ensureSemantics();
       await open(tester);
       final node = find.bySemanticsLabel('Hold to talk');
@@ -2334,14 +2441,15 @@ void main() {
       tester.semantics.tap(find.semantics.byLabel('Hold to talk'));
       await tester.pumpAndSettle();
       expect(w.input.listens, 0);
-      expect(w.input.prepares, 0);
+      expect(w.input.prepares, 1, reason: 'opening may warm up the recognizer');
       expect(find.text(hint), findsOneWidget);
       semantics.dispose();
     });
 
     testWidgets('tapping Retry repeatedly after a refusal asks once and never '
         'records', (tester) async {
-      await open(tester);
+      await open(tester, configure: (world) => world.input.permission = false);
+      w.input.permission = true;
       w.input.availability = SpeechAvailability.denied;
       await (await holdMic(tester)).up();
       await tester.pumpAndSettle();
@@ -2380,9 +2488,8 @@ void main() {
           speechInputProvider.overrideWithValue(gated),
           speechOutputProvider.overrideWithValue(world.output),
           companionChatRepositoryProvider.overrideWithValue(world.chat),
-          pandaChatAccessRepositoryProvider.overrideWithValue(
-            world.chatAccess,
-          ),
+          pandaChatAccessRepositoryProvider.overrideWithValue(world.chatAccess),
+          pandaAccessRepositoryProvider.overrideWithValue(world.access),
           videoAllowanceProvider.overrideWith(
             (ref) async => const VideoAllowance(
               childId: 'c',
@@ -2411,9 +2518,7 @@ void main() {
       expect(phase(), PandaPhase.requestingPermission);
 
       // Android's prompt is on screen: the app is "inactive".
-      tester.binding.handleAppLifecycleStateChanged(
-        AppLifecycleState.inactive,
-      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       await tester.pump();
       expect(phase(), PandaPhase.requestingPermission, reason: 'not stopped');
       expect(gated.cancels, 0);
@@ -2564,16 +2669,19 @@ void main() {
       LocaleName('gu_IN', 'Gujarati'),
     ];
 
-    test('the language list is asked once and reused for en, hi and gu', () async {
-      final input = build();
-      answerLocales(() async => all);
-      expect(await input.prepare(), SpeechAvailability.ready);
-      expect(await input.localeFor('en'), 'en_IN');
-      expect(await input.localeFor('hi'), 'hi_IN');
-      expect(await input.localeFor('gu'), 'gu_IN');
-      expect(await input.localeFor('en'), 'en_IN');
-      expect(localeCalls, 1);
-    });
+    test(
+      'the language list is asked once and reused for en, hi and gu',
+      () async {
+        final input = build();
+        answerLocales(() async => all);
+        expect(await input.prepare(), SpeechAvailability.ready);
+        expect(await input.localeFor('en'), 'en_IN');
+        expect(await input.localeFor('hi'), 'hi_IN');
+        expect(await input.localeFor('gu'), 'gu_IN');
+        expect(await input.localeFor('en'), 'en_IN');
+        expect(localeCalls, 1);
+      },
+    );
 
     testWidgets('a lookup that never answers falls back after 2 s once; later '
         'presses do not wait on that stuck lookup, and a late answer is kept', (
@@ -2676,69 +2784,75 @@ void main() {
       late.complete(all);
     });
 
-    test('a hold listens with a silence window as long as the whole listen '
-        '(a pause no longer ends it), on-device preference passed through', () async {
-      final input = build();
-      answerLocales(() async => all);
-      await input.prepare();
-      await input.listen(
-        localeId: 'gu_IN',
-        onPartial: (_) {},
-        onFinal: (_) {},
-        onError: (_) {},
-        onDevice: true,
-      );
-      final options =
-          verify(
-                () => stt.listen(
-                  onResult: any(named: 'onResult'),
-                  listenOptions: captureAny(named: 'listenOptions'),
-                ),
-              ).captured.single
-              as SpeechListenOptions;
-      expect(options.pauseFor, PlatformSpeechInput.holdPauseFor);
-      expect(options.pauseFor, const Duration(seconds: 15));
-      expect(
-        options.listenFor,
-        const Duration(seconds: 15),
-        reason: 'the listen cap is unchanged',
-      );
-      expect(options.localeId, 'gu_IN');
-      expect(options.onDevice, isTrue);
-      expect(options.partialResults, isTrue);
-    });
+    test(
+      'a hold listens with a silence window as long as the whole listen '
+      '(a pause no longer ends it), on-device preference passed through',
+      () async {
+        final input = build();
+        answerLocales(() async => all);
+        await input.prepare();
+        await input.listen(
+          localeId: 'gu_IN',
+          onPartial: (_) {},
+          onFinal: (_) {},
+          onError: (_) {},
+          onDevice: true,
+        );
+        final options =
+            verify(
+                  () => stt.listen(
+                    onResult: any(named: 'onResult'),
+                    listenOptions: captureAny(named: 'listenOptions'),
+                  ),
+                ).captured.single
+                as SpeechListenOptions;
+        expect(options.pauseFor, PlatformSpeechInput.holdPauseFor);
+        expect(options.pauseFor, const Duration(seconds: 15));
+        expect(
+          options.listenFor,
+          const Duration(seconds: 15),
+          reason: 'the listen cap is unchanged',
+        );
+        expect(options.localeId, 'gu_IN');
+        expect(options.onDevice, isTrue);
+        expect(options.partialResults, isTrue);
+      },
+    );
 
-    test('a recogniser that is set up again forgets the old language list', () async {
-      final input = build();
-      answerLocales(() async => all);
-      await input.prepare();
-      await input.localeFor('en');
-      expect(localeCalls, 1);
+    test(
+      'a recogniser that is set up again forgets the old language list',
+      () async {
+        final input = build();
+        answerLocales(() async => all);
+        await input.prepare();
+        await input.localeFor('en');
+        expect(localeCalls, 1);
 
-      // The engine becomes unusable while listening: the next press sets the
-      // recogniser up again and asks for its languages again.
-      await input.listen(
-        localeId: 'en_IN',
-        onPartial: (_) {},
-        onFinal: (_) {},
-        onError: (_) {},
-      );
-      onError!(SpeechRecognitionError('error_not_available', true));
-      await input.prepare();
-      await input.localeFor('en');
-      expect(localeCalls, 2);
+        // The engine becomes unusable while listening: the next press sets the
+        // recogniser up again and asks for its languages again.
+        await input.listen(
+          localeId: 'en_IN',
+          onPartial: (_) {},
+          onFinal: (_) {},
+          onError: (_) {},
+        );
+        onError!(SpeechRecognitionError('error_not_available', true));
+        await input.prepare();
+        await input.localeFor('en');
+        expect(localeCalls, 2);
 
-      // A language the engine says it cannot do: asked again too.
-      await input.listen(
-        localeId: 'en_IN',
-        onPartial: (_) {},
-        onFinal: (_) {},
-        onError: (_) {},
-      );
-      onError!(SpeechRecognitionError('error_language_unavailable', true));
-      await input.localeFor('en');
-      expect(localeCalls, 3);
-    });
+        // A language the engine says it cannot do: asked again too.
+        await input.listen(
+          localeId: 'en_IN',
+          onPartial: (_) {},
+          onFinal: (_) {},
+          onError: (_) {},
+        );
+        onError!(SpeechRecognitionError('error_language_unavailable', true));
+        await input.localeFor('en');
+        expect(localeCalls, 3);
+      },
+    );
 
     test('a warm-up and a press share one recogniser set-up', () async {
       final input = build();
@@ -2769,7 +2883,10 @@ void main() {
 
   group('speech latency (controller)', () {
     pandaTest('opening the panel sets the recogniser up once, without a '
-        'prompt or the microphone; the press then reuses it', (tester, w) async {
+        'prompt or the microphone; the press then reuses it', (
+      tester,
+      w,
+    ) async {
       await w.controller.refreshVoiceConsent();
       await w.controller.warmUp();
       expect(w.input.prepares, 1);
@@ -3059,7 +3176,9 @@ void main() {
         'and after the pause are both sent', (tester, w) async {
       await press(tester, w);
       w.input.partial!('I want a story');
-      await tester.pump(const Duration(seconds: 6)); // child thinks, still holding
+      await tester.pump(
+        const Duration(seconds: 6),
+      ); // child thinks, still holding
       expect(w.state.phase, PandaPhase.listening);
       expect(w.state.problem, isNull);
       w.input.partial!('I want a story about a brave lion');

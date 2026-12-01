@@ -1039,6 +1039,8 @@ class _VideoDetailPlayerScreenState
         return embed(
           YouTubeEmbedConfig(
             videoId: videoId,
+            title: widget.launch.video.title,
+            thumbnailUrl: widget.launch.video.thumbnailUrl,
             autoplay: true,
             autoFullScreen: true,
             onLeaveRequested: (uri) => askGrownUpThenOpen(context, ref, uri),

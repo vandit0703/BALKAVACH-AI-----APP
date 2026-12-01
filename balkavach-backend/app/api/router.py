@@ -5,6 +5,7 @@ from app.api.v1.admin import router as admin_router
 from app.api.v1.admin_manage import router as admin_manage_router
 from app.api.v1.app_config import router as app_config_router
 from app.api.v1.companion import router as companion_router
+from app.api.v1.child_video_requests import router as child_video_requests_router
 from app.api.v1.families import router as families_router
 from app.api.v1.learning_gate import router as learning_gate_router
 from app.api.v1.educational_content import router as educational_content_router
@@ -44,5 +45,6 @@ api_router.include_router(notifications_router)
 api_router.include_router(uploads_router)
 api_router.include_router(settings_router)
 api_router.include_router(companion_router)
+api_router.include_router(child_video_requests_router)
 api_router.include_router(quizzes_router)
 api_router.include_router(admin_quizzes_router)

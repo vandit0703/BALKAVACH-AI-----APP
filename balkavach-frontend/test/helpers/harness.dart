@@ -61,6 +61,31 @@ class Harness {
       ..reply('GET', '/api/v1/educational-content', <Object?>[])
       ..reply('GET', '/api/v1/videos/categories', <Object?>[])
       ..reply('GET', '/api/v1/learning-gate/today', Fx.learningGate());
+    harness.backend
+      ..reply('GET', '/api/v1/companion/access', {
+        'child_id': Fx.childId,
+        'chat_enabled': true,
+        'voice_enabled': true,
+        'text_enabled': true,
+        'speech_recognition_enabled': true,
+      })
+      ..reply('GET', '/api/v1/video-requests/me', <Object?>[])
+      ..reply(
+        'GET',
+        '/api/v1/settings/families/${Fx.familyId}/children/${Fx.childId}/panda-access',
+        {
+          'child_id': Fx.childId,
+          'chat_enabled': true,
+          'voice_enabled': true,
+          'text_enabled': true,
+          'speech_recognition_enabled': true,
+        },
+      )
+      ..reply(
+        'GET',
+        '/api/v1/video-requests/families/${Fx.familyId}/children/${Fx.childId}',
+        <Object?>[],
+      );
     return harness;
   }
 

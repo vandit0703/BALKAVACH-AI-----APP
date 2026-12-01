@@ -41,6 +41,8 @@ MODEL_TABLES = {
 	"VideoWatchSession": "video_watch_sessions",
 	"ChildVideoWatchHistory": "child_video_watch_history",
 	"ChildVideoDailyUsage": "child_video_daily_usage",
+	"ChildVideoRequest": "child_video_requests",
+	"ChildPandaAccessSettings": "child_panda_access_settings",
 	"MissionVideoWatchSession": "mission_video_watch_sessions",
 	"Reward": "rewards",
 	"RedemptionRequest": "redemption_requests",

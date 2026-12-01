@@ -138,6 +138,22 @@ const _tabs = {
 };
 
 void main() {
+  testWidgets('Panda entry point is hidden when child chat is disabled', (
+    tester,
+  ) async {
+    final h = await _child();
+    h.backend.reply('GET', '/api/v1/companion/access', {
+      'child_id': Fx.childId,
+      'chat_enabled': false,
+      'voice_enabled': true,
+      'text_enabled': true,
+      'speech_recognition_enabled': true,
+    });
+    await _pumpApp(tester, h);
+    expect(find.byKey(const Key('panda.talk.open')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final language in ['en', 'hi', 'gu']) {
     for (final (size, scale) in const [
       (Size(393, 852), 1.0),

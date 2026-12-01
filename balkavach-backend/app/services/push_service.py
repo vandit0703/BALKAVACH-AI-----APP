@@ -40,6 +40,11 @@ logger = logging.getLogger(__name__)
 _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="push")
 
 GENERIC_TEXT: dict[str, dict[str, tuple[str, str]]] = {
+	"child_video_requested": {
+		"en": ("Video request", "Your child asked to watch a YouTube video with you."),
+		"hi": ("वीडियो अनुरोध", "आपके बच्चे ने आपके साथ YouTube वीडियो देखने की अनुमति माँगी है।"),
+		"gu": ("વિડિયો વિનંતી", "તમારા બાળકે તમારી સાથે YouTube વિડિયો જોવાની પરવાનગી માગી છે."),
+	},
 	"panda_chat_access_requested": {
 		"en": ("Panda chat request", "Your child asked to chat with Panda."),
 		"hi": ("पांडा चैट का अनुरोध", "आपके बच्चे ने पांडा से चैट करने की अनुमति माँगी है।"),

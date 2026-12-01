@@ -4315,6 +4315,96 @@ class AppLocalizationsEn extends AppLocalizations {
   String get crashReportsTestNonFatalSent => 'Test non-fatal report recorded.';
 
   @override
+  String get videoPermissionRequest => 'Request Parent Permission';
+
+  @override
+  String get videoPermissionSubmitting => 'Sending request...';
+
+  @override
+  String get videoPermissionSent => 'Your request was sent to your parent.';
+
+  @override
+  String get videoPermissionFailed =>
+      'Could not send the request. Please try again.';
+
+  @override
+  String get videoPermissionPending => 'Pending';
+
+  @override
+  String get videoPermissionApproved => 'Approved · watch with a grown-up';
+
+  @override
+  String get videoPermissionRejected => 'Not approved';
+
+  @override
+  String get videoPermissionApprove => 'Approve';
+
+  @override
+  String get videoPermissionReject => 'Reject';
+
+  @override
+  String get permissionsSafetyTitle => 'Permissions & Safety';
+
+  @override
+  String get videoRequestsTitle => 'Video Requests';
+
+  @override
+  String get videoRequestsSupervisedNote =>
+      'Approval is for this video and child only. A grown-up must watch together; YouTube stays off in Child Mode.';
+
+  @override
+  String get videoRequestsEmpty => 'No video requests yet.';
+
+  @override
+  String get videoRequestsDecisionSaved => 'Video request updated.';
+
+  @override
+  String get videoRequestsSaveFailed =>
+      'Could not update this request. Please try again.';
+
+  @override
+  String get pandaAccessTitle => 'Panda Access';
+
+  @override
+  String get pandaAccessChat => 'Panda Chat';
+
+  @override
+  String get pandaAccessVoice => 'Panda Voice Conversation';
+
+  @override
+  String get pandaAccessText => 'Panda Text Interaction';
+
+  @override
+  String get pandaAccessSpeechRecognition => 'Panda Speech Recognition';
+
+  @override
+  String get pandaAccessConsentNote =>
+      'Speech recognition still follows the separate parent consent and privacy settings.';
+
+  @override
+  String get pandaAccessSaved => 'Panda access updated.';
+
+  @override
+  String get pandaAccessSaveFailed =>
+      'Could not update Panda access. Please try again.';
+
+  @override
+  String get pandaChatDisabledMessage =>
+      'Panda is turned off for this profile. Ask your parent for help.';
+
+  @override
+  String get pandaTextDisabledMessage =>
+      'Panda text interaction is turned off. Ask your parent for help.';
+
+  @override
+  String get pandaVoiceDisabledMessage =>
+      'Panda voice conversation is turned off. Ask your parent for help.';
+
+  @override
+  String get pandaSpeechDisabledMessage =>
+      'Panda speech recognition is turned off. Ask your parent for help.';
+
+  @override
   String get childYouTubeDisabledTitle =>
       'YouTube videos are paused in Child Mode';
 

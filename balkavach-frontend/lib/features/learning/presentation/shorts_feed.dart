@@ -834,6 +834,8 @@ class _ShortsPageState extends ConsumerState<_ShortsPage>
         child: embed(
           YouTubeEmbedConfig(
             videoId: videoId,
+            title: widget.video.title,
+            thumbnailUrl: widget.video.thumbnailUrl,
             autoplay: widget.active && widget.foreground,
             muted: widget.muted,
             aspectRatio: aspect,

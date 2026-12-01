@@ -21,6 +21,7 @@ from app.schemas.companion import (
 )
 from app.services import panda_chat_access_service as panda_chat_access
 from app.services import panda_voice_consent_service as panda_voice
+from app.services import panda_access_service as panda_access
 from app.services.companion_chat_service import ChildContext, compose_reply, detect_locale, safe_first_name
 
 logger = logging.getLogger(__name__)
@@ -158,12 +159,20 @@ def companion_chat(
 	child=Depends(require_child),
 	session: Session = Depends(get_db),
 ) -> CompanionChatReply:
+	if not panda_access.enabled(session, child.id, "chat_enabled"):
+		raise APIError(403, "panda_chat_disabled", "Panda is turned off for this profile. Ask your parent for help.")
 	if not panda_chat_access.chat_allowed(session, child.id):
 		raise APIError(
 			403,
 			"panda_chat_access_required",
 			"Ask your parent to approve Panda chat first.",
 		)
+	if request.input == "text" and not panda_access.enabled(session, child.id, "text_enabled"):
+		raise APIError(403, "panda_text_disabled", "Panda text chat is turned off for this profile. Ask your parent for help.")
+	if request.input == "voice" and not panda_access.enabled(session, child.id, "voice_enabled"):
+		raise APIError(403, "panda_voice_disabled", "Panda voice conversation is turned off for this profile. Ask your parent for help.")
+	if request.input == "voice" and not panda_access.enabled(session, child.id, "speech_recognition_enabled"):
+		raise APIError(403, "panda_speech_recognition_disabled", "Speech recognition is turned off for this profile. Ask your parent for help.")
 	if request.input == "voice" and not panda_voice.voice_turn_allowed(session, child.id, request.speech):
 		# Checked before the duplicate cache so a withdrawal applies at once.
 		raise APIError(
@@ -210,6 +219,15 @@ def companion_chat(
 	)
 	turn_cache.put(key, public)
 	return public
+
+
+@router.get("/access")
+def companion_access(
+	child=Depends(require_child),
+	session: Session = Depends(get_db),
+) -> dict:
+	"""Read-only Panda feature flags for the authenticated child profile."""
+	return panda_access.get_for_child(session, child.id)
 
 
 @router.get("/voice-consent", response_model=CompanionVoiceConsentPublic)

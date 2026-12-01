@@ -14,10 +14,12 @@ from app.schemas.companion import (
 	PandaVoiceConsentPublic,
 	PandaVoiceConsentUpdate,
 )
+from app.schemas.panda_access import PandaAccessPublic, PandaAccessUpdate
 from app.services import consent_service
 from app.services import notification_preferences_service as notification_preferences
 from app.services import panda_chat_access_service as panda_chat_access
 from app.services import panda_voice_consent_service as panda_voice
+from app.services import panda_access_service as panda_access
 from app.schemas.settings import (
 	ConsentCreate,
 	ConsentPublic,
@@ -29,6 +31,35 @@ from app.schemas.settings import (
 from app.utils import utc_naive
 
 router = APIRouter(prefix="/settings", tags=["settings"])
+
+
+@router.get(
+	"/families/{family_id}/children/{child_id}/panda-access",
+	response_model=PandaAccessPublic,
+)
+def get_panda_access(
+	family_id: UUID,
+	child_id: UUID,
+	parent=Depends(require_parent),
+	session: Session = Depends(get_db),
+) -> PandaAccessPublic:
+	return PandaAccessPublic(**panda_access.parent_get(session, family_id, child_id, parent.id))
+
+
+@router.put(
+	"/families/{family_id}/children/{child_id}/panda-access",
+	response_model=PandaAccessPublic,
+)
+def set_panda_access(
+	family_id: UUID,
+	child_id: UUID,
+	request: PandaAccessUpdate,
+	parent=Depends(require_parent),
+	session: Session = Depends(get_db),
+) -> PandaAccessPublic:
+	return PandaAccessPublic(**panda_access.parent_update(
+		session, family_id, child_id, parent.id, request.model_dump()
+	))
 
 
 @router.get("/me", response_model=UserSettingsPublic)

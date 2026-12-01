@@ -46,6 +46,11 @@ enum PandaProblem {
   /// A parent has not approved text chat, or has since revoked it.
   chatNeedsParent,
 
+  chatDisabled,
+  textDisabled,
+  voiceDisabled,
+  speechRecognitionDisabled,
+
   /// The mic button was tapped or let go before listening began, or the hold
   /// was interrupted: press and hold it while talking.
   holdToTalk,
@@ -356,10 +361,7 @@ class PandaTalkController extends Notifier<PandaTalkState> {
     debugPrint(
       'Panda[trace]: voiceEval onDevice=$onDevice granted=${consent.granted} refused=${consent.refused} allowed=$allowed',
     );
-    state = state.copyWith(
-      onDeviceSpeech: onDevice,
-      voiceAllowed: allowed,
-    );
+    state = state.copyWith(onDeviceSpeech: onDevice, voiceAllowed: allowed);
     return consent;
   }
 
@@ -446,9 +448,7 @@ class PandaTalkController extends Notifier<PandaTalkState> {
         consentFresh = false;
       }
       if (!_go(
-        hasPerm
-            ? PandaPhase.initializing
-            : PandaPhase.requestingPermission,
+        hasPerm ? PandaPhase.initializing : PandaPhase.requestingPermission,
       )) {
         return;
       }
@@ -648,9 +648,7 @@ class PandaTalkController extends Notifier<PandaTalkState> {
     final clock = Stopwatch()..start();
     final availability = await _input.prepare();
     if (_disposed || availability != SpeechAvailability.ready) {
-      debugPrint(
-        'Panda[perf]: warmup notReady ${clock.elapsedMilliseconds}ms',
-      );
+      debugPrint('Panda[perf]: warmup notReady ${clock.elapsedMilliseconds}ms');
       return;
     }
     _speechPrepared = true;
@@ -826,6 +824,20 @@ class PandaTalkController extends Notifier<PandaTalkState> {
       if (error.code == kPandaChatAccessRequired) {
         _fail(PandaProblem.chatNeedsParent);
         return;
+      }
+      switch (error.code) {
+        case 'panda_chat_disabled':
+          _fail(PandaProblem.chatDisabled);
+          return;
+        case 'panda_text_disabled':
+          _fail(PandaProblem.textDisabled);
+          return;
+        case 'panda_voice_disabled':
+          _fail(PandaProblem.voiceDisabled);
+          return;
+        case 'panda_speech_recognition_disabled':
+          _fail(PandaProblem.speechRecognitionDisabled);
+          return;
       }
       _fail(error.statusCode == 429 ? PandaProblem.busy : PandaProblem.network);
     }

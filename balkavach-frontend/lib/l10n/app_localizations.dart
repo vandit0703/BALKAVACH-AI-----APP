@@ -7209,6 +7209,168 @@ abstract class AppLocalizations {
   /// **'Test non-fatal report recorded.'**
   String get crashReportsTestNonFatalSent;
 
+  /// No description provided for @videoPermissionRequest.
+  ///
+  /// In en, this message translates to:
+  /// **'Request Parent Permission'**
+  String get videoPermissionRequest;
+
+  /// No description provided for @videoPermissionSubmitting.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending request...'**
+  String get videoPermissionSubmitting;
+
+  /// No description provided for @videoPermissionSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Your request was sent to your parent.'**
+  String get videoPermissionSent;
+
+  /// No description provided for @videoPermissionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not send the request. Please try again.'**
+  String get videoPermissionFailed;
+
+  /// No description provided for @videoPermissionPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get videoPermissionPending;
+
+  /// No description provided for @videoPermissionApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved · watch with a grown-up'**
+  String get videoPermissionApproved;
+
+  /// No description provided for @videoPermissionRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not approved'**
+  String get videoPermissionRejected;
+
+  /// No description provided for @videoPermissionApprove.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve'**
+  String get videoPermissionApprove;
+
+  /// No description provided for @videoPermissionReject.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get videoPermissionReject;
+
+  /// No description provided for @permissionsSafetyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions & Safety'**
+  String get permissionsSafetyTitle;
+
+  /// No description provided for @videoRequestsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Video Requests'**
+  String get videoRequestsTitle;
+
+  /// No description provided for @videoRequestsSupervisedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval is for this video and child only. A grown-up must watch together; YouTube stays off in Child Mode.'**
+  String get videoRequestsSupervisedNote;
+
+  /// No description provided for @videoRequestsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No video requests yet.'**
+  String get videoRequestsEmpty;
+
+  /// No description provided for @videoRequestsDecisionSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Video request updated.'**
+  String get videoRequestsDecisionSaved;
+
+  /// No description provided for @videoRequestsSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update this request. Please try again.'**
+  String get videoRequestsSaveFailed;
+
+  /// No description provided for @pandaAccessTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Panda Access'**
+  String get pandaAccessTitle;
+
+  /// No description provided for @pandaAccessChat.
+  ///
+  /// In en, this message translates to:
+  /// **'Panda Chat'**
+  String get pandaAccessChat;
+
+  /// No description provided for @pandaAccessVoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Panda Voice Conversation'**
+  String get pandaAccessVoice;
+
+  /// No description provided for @pandaAccessText.
+  ///
+  /// In en, this message translates to:
+  /// **'Panda Text Interaction'**
+  String get pandaAccessText;
+
+  /// No description provided for @pandaAccessSpeechRecognition.
+  ///
+  /// In en, this message translates to:
+  /// **'Panda Speech Recognition'**
+  String get pandaAccessSpeechRecognition;
+
+  /// No description provided for @pandaAccessConsentNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech recognition still follows the separate parent consent and privacy settings.'**
+  String get pandaAccessConsentNote;
+
+  /// No description provided for @pandaAccessSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Panda access updated.'**
+  String get pandaAccessSaved;
+
+  /// No description provided for @pandaAccessSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update Panda access. Please try again.'**
+  String get pandaAccessSaveFailed;
+
+  /// No description provided for @pandaChatDisabledMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Panda is turned off for this profile. Ask your parent for help.'**
+  String get pandaChatDisabledMessage;
+
+  /// No description provided for @pandaTextDisabledMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Panda text interaction is turned off. Ask your parent for help.'**
+  String get pandaTextDisabledMessage;
+
+  /// No description provided for @pandaVoiceDisabledMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Panda voice conversation is turned off. Ask your parent for help.'**
+  String get pandaVoiceDisabledMessage;
+
+  /// No description provided for @pandaSpeechDisabledMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Panda speech recognition is turned off. Ask your parent for help.'**
+  String get pandaSpeechDisabledMessage;
+
   /// No description provided for @childYouTubeDisabledTitle.
   ///
   /// In en, this message translates to:

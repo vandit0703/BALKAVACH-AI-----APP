@@ -14,6 +14,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/fake_backend.dart';
 import '../helpers/fixtures.dart';
 import '../helpers/harness.dart';
 
@@ -44,6 +45,55 @@ PlayableVideo _playableVideo() => const PlayableVideo(
 );
 
 void main() {
+  testWidgets('child requests parent permission and sees pending status', (
+    tester,
+  ) async {
+    final h = await Harness.create(
+      session: Fx.childSession(),
+      prefs: onboardedPrefs,
+    );
+    final pending = <Object?>[];
+    h.backend
+      ..on('GET', '/api/v1/video-requests/me', (_) => FakeReply(200, pending))
+      ..on('POST', '/api/v1/video-requests/me', (request) {
+        expect(request.data, {
+          'youtube_video_id': 'abcdefghi01',
+          'title': 'Counting Stars',
+          'thumbnail_url': 'https://i.ytimg.com/vi/abcdefghi01/hqdefault.jpg',
+        });
+        final row = {
+          'id': 'request-1',
+          'child_id': Fx.childId,
+          'video_id': 'video-1',
+          'youtube_video_id': 'abcdefghi01',
+          'title': 'Counting Stars',
+          'thumbnail_url': 'https://i.ytimg.com/vi/abcdefghi01/hqdefault.jpg',
+          'status': 'pending',
+          'requested_at': '2026-12-01T10:00:00Z',
+          'decided_at': null,
+          'decided_by': null,
+        };
+        pending.add(row);
+        return FakeReply(200, row);
+      });
+    await pumpScreen(
+      tester,
+      YouTubePlayerScreen(video: _feedVideo()),
+      overrides: h.overrides,
+    );
+    expect(
+      find.byKey(const Key('child.youtube.requestPermission')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('child.youtube.requestPermission')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pending'), findsOneWidget);
+    expect(
+      h.backend.requestsTo('POST', '/api/v1/video-requests/me'),
+      hasLength(1),
+    );
+  });
+
   testWidgets(
     'child session disables YouTube embeds across direct player screens',
     (tester) async {

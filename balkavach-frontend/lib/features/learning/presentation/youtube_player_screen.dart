@@ -15,6 +15,7 @@ import '../../../shared/diag/video_diag.dart';
 import '../../../shared/widgets/buttons.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../authentication/presentation/session_controller.dart';
+import '../data/child_video_request_repository.dart';
 import '../data/learning_repository.dart';
 import '../data/play_ticket_client.dart' show TicketStop;
 import '../data/playback_guard.dart';
@@ -30,6 +31,8 @@ import 'widgets/video_actions.dart' show askGrownUpThenOpen;
 class YouTubeEmbedConfig {
   const YouTubeEmbedConfig({
     required this.videoId,
+    this.title,
+    this.thumbnailUrl,
     required this.onLeaveRequested,
     required this.onForeignVideo,
     required this.onError,
@@ -49,6 +52,8 @@ class YouTubeEmbedConfig {
 
   /// The approved video; nothing else may play in this embed.
   final String videoId;
+  final String? title;
+  final String? thumbnailUrl;
 
   /// A link in the player wants to leave the app (title, logo, related video,
   /// end screen, ad). The screen asks a grown-up first.
@@ -124,24 +129,48 @@ final youtubeEmbedBuilderProvider = Provider<YouTubeEmbedBuilder>((ref) {
   final session = ref.watch(sessionControllerProvider).value;
   final allowChild = ref.watch(childYouTubeEmbedEnabledProvider);
   if (session == null || (session.isChild && !allowChild)) {
-    return (_) => const ChildYouTubeDisabledView();
+    return (config) => ChildYouTubeDisabledView(config: config);
   }
   return (config) => OfficialYouTubeEmbed(config: config);
 });
 
 /// Safe explanatory view shown when a child session reaches a YouTube embed
 /// while [childYouTubeEmbedEnabledProvider] is `false`.
-class ChildYouTubeDisabledView extends StatelessWidget {
-  const ChildYouTubeDisabledView({super.key});
+class ChildYouTubeDisabledView extends ConsumerStatefulWidget {
+  const ChildYouTubeDisabledView({this.config, super.key});
+
+  final YouTubeEmbedConfig? config;
+
+  @override
+  ConsumerState<ChildYouTubeDisabledView> createState() =>
+      _ChildYouTubeDisabledViewState();
+}
+
+class _ChildYouTubeDisabledViewState
+    extends ConsumerState<ChildYouTubeDisabledView> {
+  bool _submitting = false;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
+    final video = widget.config;
+    final requestThumbnailUrl = video == null
+        ? null
+        : video.thumbnailUrl ??
+              'https://i.ytimg.com/vi/${video.videoId}/hqdefault.jpg';
+    final session = ref.watch(sessionControllerProvider).value;
+    final requestList = session?.isChild == true
+        ? ref.watch(childVideoRequestsProvider('me'))
+        : null;
+    final request = requestList?.value
+        ?.where((item) => item.youtubeVideoId == video?.videoId)
+        .firstOrNull;
+    final status = request?.status;
     return Container(
       key: const Key('child.youtube.disabled'),
       width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.all(AppSpacing.xs),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(16),
@@ -155,29 +184,102 @@ class ChildYouTubeDisabledView extends StatelessWidget {
               children: [
                 Icon(
                   Icons.pause_circle_outline_rounded,
-                  size: 40,
+                  size: 24,
                   color: colors.primary,
                 ),
-                const SizedBox(height: AppSpacing.sm),
+                const SizedBox(height: AppSpacing.xs),
                 Text(
                   l10n.childYouTubeDisabledTitle,
                   textAlign: TextAlign.center,
-                  style: context.text.titleMedium,
+                  style: context.text.titleSmall,
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   l10n.childYouTubeDisabledBody,
                   textAlign: TextAlign.center,
-                  style: context.text.bodyMedium?.copyWith(
+                  style: context.text.bodySmall?.copyWith(
                     color: colors.onSurfaceVariant,
                   ),
                 ),
+                if (session?.isChild == true && video != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  if (requestList?.isLoading == true)
+                    const SizedBox(
+                      height: 24,
+                      width: 24,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  else if (status != null)
+                    Chip(
+                      label: Text(switch (status) {
+                        'pending' => l10n.videoPermissionPending,
+                        'approved' => l10n.videoPermissionApproved,
+                        _ => l10n.videoPermissionRejected,
+                      }),
+                    )
+                  else
+                    FilledButton.icon(
+                      key: const Key('child.youtube.requestPermission'),
+                      onPressed: _submitting || requestThumbnailUrl == null
+                          ? null
+                          : () => _requestPermission(l10n, video),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(44),
+                      ),
+                      icon: _submitting
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.family_restroom_rounded),
+                      label: Text(
+                        _submitting
+                            ? l10n.videoPermissionSubmitting
+                            : l10n.videoPermissionRequest,
+                      ),
+                    ),
+                  if (requestList?.hasError == true)
+                    TextButton(
+                      onPressed: () =>
+                          ref.invalidate(childVideoRequestsProvider('me')),
+                      child: Text(l10n.retry),
+                    ),
+                ],
               ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _requestPermission(
+    AppLocalizations l10n,
+    YouTubeEmbedConfig video,
+  ) async {
+    final thumbnailUrl =
+        video.thumbnailUrl ??
+        'https://i.ytimg.com/vi/${video.videoId}/hqdefault.jpg';
+    if (video.title == null) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _submitting = true);
+    try {
+      await ref
+          .read(childVideoRequestRepositoryProvider)
+          .request(
+            youtubeVideoId: video.videoId,
+            title: video.title!,
+            thumbnailUrl: thumbnailUrl,
+          );
+      ref.invalidate(childVideoRequestsProvider('me'));
+      messenger.showSnackBar(SnackBar(content: Text(l10n.videoPermissionSent)));
+    } on ApiException {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.videoPermissionFailed)),
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 }
 
@@ -514,6 +616,7 @@ class YouTubePlayerScreen extends ConsumerStatefulWidget {
   /// A feed video. It has a server-side video row, so it can be reported.
   YouTubePlayerScreen({required FeedVideo video, super.key})
     : title = video.title,
+      thumbnailUrl = video.thumbnailUrl,
       youtubeVideoId = video.isYouTube ? video.youtubeVideoId : null,
       reportVideoId = video.id,
       startAtSeconds = video.resumePositionSeconds,
@@ -525,12 +628,14 @@ class YouTubePlayerScreen extends ConsumerStatefulWidget {
   /// The server sends no playable link for an item it cannot meter.
   YouTubePlayerScreen.curated({required LearningItem item, super.key})
     : title = item.title,
+      thumbnailUrl = item.thumbnailUrl,
       youtubeVideoId = item.isYouTubeEmbeddable ? item.youtubeVideoId : null,
       reportVideoId = item.meteredVideoId,
       startAtSeconds = 0,
       isCurated = true;
 
   final String title;
+  final String? thumbnailUrl;
 
   /// Opened from Learn & Watch (titles the page accordingly).
   final bool isCurated;
@@ -862,6 +967,8 @@ class _YouTubePlayerScreenState extends ConsumerState<YouTubePlayerScreen>
                             child: embed(
                               YouTubeEmbedConfig(
                                 videoId: videoId,
+                                title: widget.title,
+                                thumbnailUrl: widget.thumbnailUrl,
                                 onLeaveRequested: _leave,
                                 onForeignVideo: _onForeignVideo,
                                 onError: _onError,
