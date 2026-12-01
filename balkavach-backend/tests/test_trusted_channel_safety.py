@@ -151,9 +151,15 @@ def test_retrust_publishes_eligible_approved_but_unpublished_video(monkeypatch):
 	assert video.is_published is True
 
 
-def test_non_trusted_channel_moderation_unchanged():
+def test_non_trusted_channel_moderation_unchanged(monkeypatch):
 	video = _make_video(duration_seconds=120)
 	review = _make_review(status="pending_review", rights_status="cleared", made_for_kids=True, screening_flags=["language_unknown"])
+	# With default False, non-trusted auto-publish is disabled first.
+	blocker = youtube_review_service.auto_approval_blocker(review, video, trusted_channel=None)
+	assert blocker is not None
+	assert blocker[0] == "non_trusted_auto_publish_disabled"
+	# When explicitly enabled, screening flags still block publication.
+	monkeypatch.setattr(youtube_review_service.settings, "youtube_auto_publish_non_trusted", True)
 	blocker = youtube_review_service.auto_approval_blocker(review, video, trusted_channel=None)
 	assert blocker is not None
 	assert blocker[0] == "screening_flags"

@@ -9,13 +9,14 @@ Approved by the product owner on 2026-11-19; do not change without approval.
 
 | Policy | Rule |
 |---|---|
-| Free allowance | Every child gets 900 s (15 min) of video per family-local day with no mission. It is spent first. |
-| Mission reward | Each parent-approved mission grants exactly 900 s. Pending, rejected or unapproved missions grant nothing. |
+| Free allowance | Every child gets **900 s (15 min)** of free video per family-local day (`FREE_DAILY_ALLOWANCE_SECONDS`) with no mission. It is spent first and unused free time expires at the end of the family-local day. |
+| Standard mission reward | Each parent-approved standard mission grants **900 s (15 min)** (`MISSION_REWARD_ALLOWANCE_SECONDS`). Pending, rejected or unapproved missions grant nothing. |
+| Custom mission rewards | Parents can configure a custom `reward_video_seconds` (0 to 14,400 s) per mission (`REWARD_VIDEO_SECONDS_DEFAULT = 900`). Existing parent-configured values are preserved. |
 | Stacking | Grants add up (15, 30, 45, 60 min ...). |
-| Daily cap | The parent's `video_settings.daily_limit_seconds`, default 3600 s, clamped to 900-14400 s. It limits mission seconds *granted* that day, plus the free 900 s. Watching does not create room for more grants. Each approved mission grants exactly 900 s or nothing: when less than 900 s of cap room is left, the mission grants no time (no partial slice; changed 2026-11-21). |
+| Daily cap | The parent's `video_settings.daily_limit_seconds`, default **3,600 s (60 min)**, clamped to 900–14,400 s. It limits mission seconds *granted* that day, separate from the free 900 s. Watching does not create room for more grants. Each approved standard mission grants its full 900 s or nothing: when less than 900 s of cap room is left, a standard mission grants no time (no partial slice; changed 2026-11-21). |
 | Duplicate grants | One grant per submission (unique `submission_id`); re-approval returns the existing grant. |
 | Approval-date rule | A grant belongs to the family-local day on which the parent **approves** the mission (`granted_at`), not the day it was submitted. A mission done on Monday and approved on Tuesday counts toward Tuesday's cap and Tuesday's time. (Streaks and activity use the submission day; that is separate.) |
-| Midnight expiry | Unspent time expires at the end of the family-local day (the family timezone, falling back as in `timezone_service`). Nothing carries over. |
+| Family-local expiry | Unspent mission-earned time expires at the end of the family-local day (`expires_at`, computed from `family_settings.mission_settings["timezone"]`, UTC when unset). Nothing carries over past midnight. |
 
 ## Single deduction path
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:balkavach_app/features/learning/data/video_playback_controller.dart';
 import 'package:balkavach_app/features/learning/presentation/video_feed_screen.dart';
 import 'package:balkavach_app/features/learning/presentation/youtube_player_screen.dart';
@@ -85,7 +87,7 @@ void main() {
       expect(tester.takeException(), isNull);
 
       final nav = Navigator.of(tester.element(find.byType(VideoFeedScreen)));
-      nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('player'))));
+      unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('player')))));
       await tester.pumpAndSettle();
       expect(find.text('player'), findsOneWidget);
 

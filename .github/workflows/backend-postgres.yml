@@ -1,0 +1,96 @@
+name: Backend PostgreSQL Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "balkavach-backend/**"
+      - ".github/workflows/backend-postgres.yml"
+  pull_request:
+    paths:
+      - "balkavach-backend/**"
+      - ".github/workflows/backend-postgres.yml"
+  workflow_dispatch:
+
+jobs:
+  postgres-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: balkavach-backend
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: balkavach_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d balkavach_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      ENVIRONMENT: test
+      JWT_SECRET_KEY: ci-test-jwt-secret-key-at-least-32-bytes-long
+      CHILD_CREDENTIALS_ENCRYPTION_KEY: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      TEST_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/balkavach_test
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: balkavach-backend/requirements.txt
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Alembic migrations on disposable PostgreSQL
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: alembic upgrade head
+
+      - name: Run PostgreSQL-backed backend tests (fail if any Postgres test is skipped)
+        run: |
+          pytest -q \
+            tests/test_parent_approval_postgres.py \
+            tests/test_parent_interest_management_pg.py \
+            tests/test_phase5_mission_rewards_postgres.py \
+            tests/test_mission_structured_postgres.py \
+            tests/test_otp_concurrency_postgres.py \
+            tests/test_api_youtube.py \
+            tests/test_api_parent_mode.py \
+            tests/test_video_access_rules.py \
+            tests/test_video_progress_accounting.py \
+            tests/test_video_single_deduction_path.py \
+            tests/test_video_timezone.py \
+            tests/test_video_time_alerts.py \
+            tests/test_api_achievements.py \
+            tests/test_api_admin.py \
+            tests/test_api_progress_reports.py \
+            tests/test_api_learning.py \
+            --junitxml=postgres-junit.xml
+          python -c '
+          import xml.etree.ElementTree as ET, sys
+          tree = ET.parse("postgres-junit.xml")
+          skipped = [
+              f"{tc.attrib.get(\"classname\")}.{tc.attrib.get(\"name\")}"
+              for tc in tree.findall(".//testcase")
+              if tc.find("skipped") is not None
+          ]
+          if skipped:
+              print("ERROR: PostgreSQL tests were skipped in CI:", skipped, file=sys.stderr)
+              sys.exit(1)
+          print("Verified: 0 PostgreSQL tests skipped.")
+          '

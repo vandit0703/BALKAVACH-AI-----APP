@@ -2,11 +2,12 @@
 
 Mission reward allowance rules:
 - Parent approval is mandatory before video time is granted.
-- Each approved mission grants 900 seconds (15 minutes) of video access.
+- Each approved standard mission grants 900 seconds (15 minutes) of video access.
+- Every child also receives a separate free daily allowance of 900 seconds (15 minutes)
+  per family-local day (FREE_DAILY_ALLOWANCE_SECONDS), spent before mission-earned grants.
 - Daily stacking is additive (15m, 30m, 45m, 60m).
 - Mission grants have a separate daily cap of 3,600 seconds (60 minutes) by default,
-  configurable up to 14,400 seconds (4 hours). The free daily allowance is zero
-  (FREE_DAILY_ALLOWANCE_SECONDS); video time is earned through approved missions only.
+  configurable up to 14,400 seconds (4 hours).
 - The daily cap is enforced against the total mission allowance *granted today* in the
   family's local calendar day, NOT remaining balance. Consumed time does not create room.
 - Idempotency is enforced by unique submission_id on video_access_entitlements.
@@ -45,8 +46,8 @@ from app.utils import utc_aware, utc_naive
 
 logger = logging.getLogger(__name__)
 
-MISSION_REWARD_ALLOWANCE_SECONDS = 225  # 15 minutes per mission
-FREE_DAILY_ALLOWANCE_SECONDS = 900  # Decision B: zero free daily allowance; earned via approved missions only
+MISSION_REWARD_ALLOWANCE_SECONDS = 900  # 15 minutes per standard approved mission
+FREE_DAILY_ALLOWANCE_SECONDS = 900  # 15 minutes free daily video allowance per family-local day
 DEFAULT_DAILY_ALLOWANCE_SECONDS = 3600  # 60 minutes default cap
 MIN_DAILY_ALLOWANCE_SECONDS = 900  # 15 minutes minimum cap
 MAX_DAILY_ALLOWANCE_SECONDS = 14400  # 4 hours maximum allowed cap

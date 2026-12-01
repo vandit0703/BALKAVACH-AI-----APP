@@ -10,7 +10,7 @@ from app.utils import utc_aware
 # (video_entitlement_service.MAX_DAILY_ALLOWANCE_SECONDS); the default is the standard mission amount
 # (MISSION_REWARD_ALLOWANCE_SECONDS). Kept as literals so this module imports no service code.
 REWARD_VIDEO_SECONDS_MAX = 14400
-REWARD_VIDEO_SECONDS_DEFAULT = 225
+REWARD_VIDEO_SECONDS_DEFAULT = 900
 
 
 class TaskCategoryPublic(BaseModel):

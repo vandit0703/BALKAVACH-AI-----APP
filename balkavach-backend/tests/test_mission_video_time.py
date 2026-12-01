@@ -1,4 +1,4 @@
-"""Each approved standard mission unlocks exactly MISSION_REWARD_ALLOWANCE_SECONDS (225 s) of video, whole or nothing,
+"""Each approved standard mission unlocks exactly MISSION_REWARD_ALLOWANCE_SECONDS (900 s) of video, whole or nothing,
 on top of the free daily allowance, and that time is counted genuinely.
 
 Test type: in-memory SQLite (``tests/feed_world.py``) with the real grant, allowance and charging code and the real
@@ -43,11 +43,11 @@ def test_one_approved_mission_unlocks_exactly_one_missions_time(feed_db):
 	child = make_child(feed_db)
 	before = remaining(feed_db, child)
 	entitlement = approve_mission(feed_db, child)
-	assert MISSION_REWARD_ALLOWANCE_SECONDS == 225
+	assert MISSION_REWARD_ALLOWANCE_SECONDS == 900
 	assert FREE_DAILY_ALLOWANCE_SECONDS == 900
 	assert before == FREE_DAILY_ALLOWANCE_SECONDS
-	assert entitlement.granted_seconds == 225
-	assert remaining(feed_db, child) - before == 225
+	assert entitlement.granted_seconds == 900
+	assert remaining(feed_db, child) - before == 900
 
 
 def test_each_mission_adds_another_missions_time(feed_db):
@@ -70,7 +70,7 @@ def test_approving_the_same_submission_twice_pays_once(feed_db):
 
 def test_a_mission_never_unlocks_a_partial_slice_when_the_cap_is_nearly_used(feed_db):
 	child = make_child(feed_db)
-	set_cap(feed_db, child, 1000)  # room for four whole missions (900 s), plus 100 s that is not a mission's worth
+	set_cap(feed_db, child, 3700)  # room for four whole missions (3600 s), plus 100 s that is not a mission's worth
 	for _ in range(4):
 		assert approve_mission(feed_db, child).granted_seconds == MISSION_REWARD_ALLOWANCE_SECONDS
 	assert approve_mission(feed_db, child) is None
@@ -135,7 +135,7 @@ def test_one_missions_worth_of_real_playback_uses_exactly_one_missions_time(api)
 	position = 0
 	assert report(http, session, child, video, position, playing=True, seconds_since_last=0).status_code == 200
 	charged = 0
-	for _ in range(MISSION_REWARD_ALLOWANCE_SECONDS // 15):  # 15 reports x 15 s of server time = 225 s
+	for _ in range(MISSION_REWARD_ALLOWANCE_SECONDS // 15):  # 60 reports x 15 s of server time = 900 s
 		position += 15
 		response = report(http, session, child, video, position, seconds_since_last=15)
 		assert response.status_code == 200, response.text

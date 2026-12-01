@@ -67,10 +67,10 @@ void main() {
     expect(l10n.consentAdsTitle, 'About Ads & YouTube');
     expect(
       l10n.consentAdsBody,
-      "BALKAVACH does not add its own ads or third-party advertising "
+      'BALKAVACH does not add its own ads or third-party advertising '
       "services. Educational videos play in YouTube's embedded player, which "
-      "may show ads, and YouTube and Google may process data under their own "
-      "terms and policies. Our Privacy Policy explains how BALKAVACH handles "
+      'may show ads, and YouTube and Google may process data under their own '
+      'terms and policies. Our Privacy Policy explains how BALKAVACH handles '
       "your family's data.",
     );
     expect(l10n.welcomeFooter, isNot(contains('Ad-Free')));

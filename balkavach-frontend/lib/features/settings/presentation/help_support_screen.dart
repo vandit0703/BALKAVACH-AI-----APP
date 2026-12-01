@@ -125,7 +125,7 @@ class HelpSupportScreen extends StatelessWidget {
       ),
       (
         'કમાયેલો વિડિયો સમય અને કેરી-ફોરવર્ડ',
-        'દરેક બાળકને દરરોજ 15 મિનિટ મફત વિડિયો સમય મળે છે; ન વપરાયેલો મફત સમય બીજા દિવસે આગળ જતો નથી. દરેક મંજૂર દૈનિક મિશન 3 મિનિટ 45 સેકન્ડ (225 સેકન્ડ) ઉમેરે છે. તમે બનાવેલા મિશન માટે વિડિયો સમય તમે નક્કી કરો છો. તમે બનાવેલું પુનરાવર્તિત મિશન દરેક બાળકને દિવસમાં વધુમાં વધુ એક વખત વિડિયો સમય આપે છે; તેના સ્ટાર અને XP દરેક મંજૂરી પર મળે છે. મિશનથી મળતો વિડિયો સમય પરિવારની દૈનિક મર્યાદા સુધી જ મળે છે, અને ન વપરાયેલો કમાયેલો મિશન સમય આગળના દિવસોમાં પણ જળવાઈ રહે છે. સમય પૂરો થતાં વિડિયો બંધ થાય છે.',
+        'દરેક બાળકને દરરોજ 15 મિનિટ મફત વિડિયો સમય મળે છે; ન વપરાયેલો મફત સમય બીજા દિવસે આગળ જતો નથી. દરેક મંજૂર દૈનિક મિશન 15 મિનિટ (900 સેકન્ડ) ઉમેરે છે. તમે બનાવેલા મિશન માટે વિડિયો સમય તમે નક્કી કરો છો. તમે બનાવેલું પુનરાવર્તિત મિશન દરેક બાળકને દિવસમાં વધુમાં વધુ એક વખત વિડિયો સમય આપે છે; તેના સ્ટાર અને XP દરેક મંજૂરી પર મળે છે. મિશનથી મળતો વિડિયો સમય પરિવારની દૈનિક મર્યાદા સુધી જ મળે છે, અને ન વપરાયેલો કમાયેલો મિશન સમય આગળના દિવસોમાં પણ જળવાઈ રહે છે. સમય પૂરો થતાં વિડિયો બંધ થાય છે.',
       ),
       (
         'વિડિયો સલામતી',
@@ -155,7 +155,7 @@ class HelpSupportScreen extends StatelessWidget {
       ),
       (
         'अर्जित वीडियो समय और कैरी-फ़ॉरवर्ड',
-        'हर बच्चे को रोज़ 15 मिनट का निःशुल्क वीडियो समय मिलता है; बचा हुआ निःशुल्क समय अगले दिन नहीं जुड़ता। हर स्वीकृत दैनिक मिशन 3 मिनट 45 सेकंड (225 सेकंड) जोड़ता है। आपके बनाए मिशन का वीडियो समय आप तय करते हैं। आपका बनाया दोहराने वाला मिशन हर बच्चे को दिन में अधिकतम एक बार वीडियो समय देता है; उसके स्टार और XP हर स्वीकृति पर मिलते हैं। मिशन से मिलने वाला वीडियो समय परिवार की दैनिक सीमा तक ही मिलता है, और बचा हुआ अर्जित मिशन समय आगे के दिनों में भी उपलब्ध रहता है। समय खत्म होने पर वीडियो रुक जाता है।',
+        'हर बच्चे को रोज़ 15 मिनट का निःशुल्क वीडियो समय मिलता है; बचा हुआ निःशुल्क समय अगले दिन नहीं जुड़ता। प्रत्येक स्वीकृत दैनिक मिशन 15 मिनट (900 सेकंड) जोड़ता है। आपके बनाए मिशन का वीडियो समय आप तय करते हैं। आपका बनाया दोहराने वाला मिशन हर बच्चे को दिन में अधिकतम एक बार वीडियो समय देता है; उसके स्टार और XP हर स्वीकृति पर मिलते हैं। मिशन से मिलने वाला वीडियो समय परिवार की दैनिक सीमा तक ही मिलता है, और बचा हुआ अर्जित मिशन समय आगे के दिनों में भी उपलब्ध रहता है। समय खत्म होने पर वीडियो रुक जाता है।',
       ),
       (
         'वीडियो सुरक्षा',
@@ -185,7 +185,7 @@ class HelpSupportScreen extends StatelessWidget {
       ),
       (
         'How does earned video time and carry-forward work?',
-        'Each child gets 15 minutes of free video time every day; unused free time does not carry over to the next day. Each approved daily mission adds 3 minutes 45 seconds (225 seconds). For missions you create, you choose the video time. A repeating mission you create adds video time at most once per day for each child; its Stars and XP are given on every approval. Mission video time is granted up to the family\'s daily limit, and unused earned mission time carries forward to later days. Videos stop when no time is left.',
+        'Each child gets 15 minutes of free video time every day; unused free time does not carry over to the next day. Each approved daily mission adds 15 minutes (900 seconds). For missions you create, you choose the video time. A repeating mission you create adds video time at most once per day for each child; its Stars and XP are given on every approval. Mission video time is granted up to the family\'s daily limit, and unused earned mission time carries forward to later days. Videos stop when no time is left.',
       ),
       (
         'How is video safety controlled?',

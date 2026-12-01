@@ -68,8 +68,8 @@ def _counts(session, submission_id: str) -> dict:
 
 
 NOTHING = {"star_rows": 0, "stars": 0, "xp_rows": 0, "xp": 0, "grants": 0, "seconds": 0, "reviews": 0, "status": "pending"}
-# 225 s: the approved standard mission video amount (video_entitlement_service.MISSION_REWARD_ALLOWANCE_SECONDS).
-PAID = {"star_rows": 1, "stars": 10, "xp_rows": 1, "xp": 15, "grants": 1, "seconds": 225, "reviews": 1, "status": "approved"}
+# 900 s: the approved standard mission video amount (video_entitlement_service.MISSION_REWARD_ALLOWANCE_SECONDS).
+PAID = {"star_rows": 1, "stars": 10, "xp_rows": 1, "xp": 15, "grants": 1, "seconds": 900, "reviews": 1, "status": "approved"}
 
 
 def _notifications(session, recipient_user_id, kind: str) -> int:
@@ -346,7 +346,7 @@ def test_a_not_null_expires_at_rule_no_longer_breaks_approval(api):
 	response = api.review(ctx["parent"]["token"], sid, "approved")
 	assert response.status_code == 200, response.text
 	counts = _counts(api.session, sid)
-	assert (counts["grants"], counts["seconds"], counts["status"]) == (1, 225, "approved")
+	assert (counts["grants"], counts["seconds"], counts["status"]) == (1, 900, "approved")
 	granted_at, expires_at = api.session.execute(
 		text("select granted_at, expires_at from video_access_entitlements where submission_id = :s"),
 		{"s": UUID(str(sid))},

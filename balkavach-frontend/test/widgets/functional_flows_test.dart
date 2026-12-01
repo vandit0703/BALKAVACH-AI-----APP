@@ -1,4 +1,4 @@
-﻿import 'package:balkavach_app/app.dart';
+import 'package:balkavach_app/app.dart';
 import 'package:balkavach_app/features/approvals/presentation/approvals_screen.dart';
 import 'package:balkavach_app/features/authentication/presentation/session_controller.dart';
 import 'package:balkavach_app/features/missions/presentation/mission_providers.dart';
@@ -454,7 +454,7 @@ void main() {
         'assigned_child_id': Fx.childId,
         'due_at': '2026-11-03T18:29:00.000Z',
         // A mission without a stored value shows and keeps the standard amount.
-        'reward_video_seconds': 225,
+        'reward_video_seconds': 900,
       });
       expect(find.text('Mission saved'), findsOneWidget);
       expect(find.text('Hello, Priya Sharma'), findsOneWidget);
@@ -641,8 +641,8 @@ void main() {
         overrides: h.overrides,
       );
 
-      // The standard amount is shown exactly, marked as the standard.
-      expect(find.text('3 min 45 s (standard)'), findsOneWidget);
+      // The standard amount is shown, marked as the standard.
+      expect(find.text('15 min (standard)'), findsOneWidget);
       expect(find.text('Video time earned'), findsOneWidget);
 
       await tester.enterText(find.byKey(const Key('mission.title')), 'Water');

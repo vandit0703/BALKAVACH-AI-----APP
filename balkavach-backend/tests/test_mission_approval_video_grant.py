@@ -1,6 +1,6 @@
 """Approval -> standard mission video entitlement -> child's allowance, through the REAL routes and services.
 
-Approved rules (2026-11-28): each approved standard mission grants MISSION_REWARD_ALLOWANCE_SECONDS (225 s),
+Approved rules: each approved standard mission grants MISSION_REWARD_ALLOWANCE_SECONDS (900 s),
 whole or nothing, on top of FREE_DAILY_ALLOWANCE_SECONDS (900 s) of free time per family-local day.
 
 Regression for docs/VIDEO_ENTITLEMENT_APPROVAL_FIX_REPORT.md: commit 960926c removed the
@@ -61,7 +61,7 @@ def _allowance(http):
 
 
 def test_rules_are_the_approved_values():
-	assert (STD, FREE) == (225, 900)
+	assert (STD, FREE) == (900, 900)
 
 
 def test_child_has_only_free_time_before_and_gains_one_missions_time_after_approval(world):

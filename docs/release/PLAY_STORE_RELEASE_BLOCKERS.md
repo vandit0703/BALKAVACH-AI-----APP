@@ -6,6 +6,8 @@
 **Total Open Blockers:** 1 (0 P0, 1 P1)
 
 > Note: Physical-device QA (owner-confirmed complete) and Privacy Policy / Terms publication (handled separately) are excluded from this blocker list per audit scope.
+>
+> Recent cleanup completed in source: P0-1 YouTube re-verification window restored, 5 Flutter `info` lints fixed (`flutter analyze` 0 issues), `youtube_auto_publish_non_trusted` default set to `False` (Render env still unverified), `.github/workflows/backend-postgres.yml` added, and standard mission reward updated to 900 s (15 min) across backend, Flutter, and Help FAQ.
 
 ---
 

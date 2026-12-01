@@ -338,7 +338,7 @@ def test_a_custom_grant_is_reduced_to_the_room_left_under_the_cap(api):
 
 
 def test_standard_amount_free_allowance_and_default_cap_are_unchanged(api):
-	assert MISSION_REWARD_ALLOWANCE_SECONDS == 225
+	assert MISSION_REWARD_ALLOWANCE_SECONDS == 900
 	assert FREE_DAILY_ALLOWANCE_SECONDS == 900
 	assert DEFAULT_DAILY_ALLOWANCE_SECONDS == 3600
 	ctx = api.family_with_child()
@@ -346,14 +346,14 @@ def test_standard_amount_free_allowance_and_default_cap_are_unchanged(api):
 	before = get_child_video_allowance_today(api.session, child.id, child.family_id)
 	assert before["free_allowance_seconds"] == 900 and before["remaining_seconds"] == 900
 	assert before["daily_cap_seconds"] == 900 + 3600
-	# Sixteen standard-amount approvals fill the 60-minute mission cap exactly; the seventeenth grants nothing.
+	# Four standard-amount approvals fill the 60-minute mission cap exactly; the fifth grants nothing.
 	granted = []
-	for n in range(17):
+	for n in range(5):
 		task = _custom(api, ctx, title=f"Std {n}")
 		api.session.execute(text("update tasks set reward_video_seconds = null where id = :t"), {"t": UUID(task["id"])})
 		api.session.commit()
 		granted.append(_approve(api, ctx, _submit(api, ctx, task["id"]))["video_seconds_granted"])
-	assert granted == [225] * 16 + [0]
+	assert granted == [900] * 4 + [0]
 	after = get_child_video_allowance_today(api.session, child.id, child.family_id)
 	assert after["mission_remaining_seconds"] == 3600 and after["remaining_seconds"] == 900 + 3600
 

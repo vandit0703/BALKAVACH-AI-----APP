@@ -348,7 +348,7 @@ void main() {
           routes: (backend) {
             backend.on('GET', _feedPath, (_) {
               if (failNext) {
-                return FakeReply(503, {'detail': 'offline'});
+                return const FakeReply(503, {'detail': 'offline'});
               }
               return FakeReply(200, _someVideos);
             });

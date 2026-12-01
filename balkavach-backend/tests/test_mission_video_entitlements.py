@@ -220,7 +220,7 @@ def test_grant_first_mission_grants_one_standard_missions_time():
             session, child, task, submission, now_utc=TEST_NOW
         )
 
-    assert MISSION_REWARD_ALLOWANCE_SECONDS == 225
+    assert MISSION_REWARD_ALLOWANCE_SECONDS == 900
     assert entitlement is not None
     assert entitlement.granted_seconds == MISSION_REWARD_ALLOWANCE_SECONDS
     assert entitlement.source_type == "mission_reward"
@@ -234,7 +234,7 @@ def test_grant_first_mission_grants_one_standard_missions_time():
 
 
 def test_grant_stacking_additive_up_to_the_default_cap():
-    """225 s per approved standard mission stacks additively: 16 missions fill the 3600 s default cap exactly."""
+    """900 s per approved standard mission stacks additively: 4 missions fill the 3600 s default cap exactly."""
     child_id = uuid4()
     family_id = uuid4()
     child = MagicMock(id=child_id, family_id=family_id)
@@ -242,7 +242,7 @@ def test_grant_stacking_additive_up_to_the_default_cap():
 
     session = FakeSession()
     missions_to_fill = DEFAULT_DAILY_ALLOWANCE_SECONDS // MISSION_REWARD_ALLOWANCE_SECONDS
-    assert (DEFAULT_DAILY_ALLOWANCE_SECONDS, missions_to_fill) == (3600, 16)
+    assert (DEFAULT_DAILY_ALLOWANCE_SECONDS, missions_to_fill) == (3600, 4)
 
     with patch("app.services.video_entitlement_service.family_timezone_name", return_value="Asia/Kolkata"),          patch("app.services.video_entitlement_service.local_today", return_value=date(2026, 11, 13)):
         for n in range(1, missions_to_fill + 1):
@@ -306,7 +306,7 @@ def test_stacking_invariant_consumed_time_does_not_create_cap_room():
 
 def test_cap_remainder_smaller_than_a_mission_grants_nothing():
     """If daily limit is 1200s (20m) and 1000s was already granted, the next standard mission grants nothing:
-    it unlocks its whole 225 s or nothing, never a 200 s slice."""
+    it unlocks its whole 900 s or nothing, never a 200 s slice."""
     child_id = uuid4()
     family_id = uuid4()
     child = MagicMock(id=child_id, family_id=family_id)

@@ -136,7 +136,7 @@ class Mission {
 
 /// Video seconds an approved standard mission earns (the server's rule,
 /// shown as the default for a new mission).
-const kStandardMissionVideoSeconds = 225;
+const kStandardMissionVideoSeconds = 900;
 
 /// Default mission rewards; parents may configure per-mission values.
 const kMissionStarReward = 10;

@@ -99,7 +99,7 @@ def test_the_queue_shows_what_an_approval_pays_from_the_backend(client):
 	http, family, session = client
 	make_submission(session, family)
 	item = http.get(f"/api/v1/reviews/submissions?family_id={family.family_id}&status=pending").json()[0]
-	assert STD == 225
+	assert STD == 900
 	assert (item["star_reward"], item["xp_reward"], item["video_seconds_reward"]) == (10, 15, STD)
 	assert item["video_minutes_reward"] == STD // 60  # whole minutes only; the exact value is in seconds
 
@@ -122,16 +122,16 @@ def test_approval_pays_and_displays_configured_task_rewards(client):
 def test_the_three_rewards_are_independent_a_full_daily_cap_still_pays_stars_and_xp(client):
 	http, family, session = client
 	row = session.query(shared.FamilySetting).one()
-	row.video_settings = {"daily_limit_seconds": 900}  # the smallest cap: exactly four standard missions
+	row.video_settings = {"daily_limit_seconds": 900}  # the smallest cap: exactly one standard mission
 	session.commit()
-	items = [make_submission(session, family, title=f"Mission {n}", daily=False) for n in range(5)]
+	items = [make_submission(session, family, title=f"Mission {n}", daily=False) for n in range(2)]
 
 	for item in items:
 		assert review(http, item.submission).status_code == 200
 
 	stars, xp, seconds, reviews = paid(session)
-	assert (stars, xp) == ([10] * 5, [15] * 5)
-	assert seconds == [STD] * 4, "the fifth mission found the daily cap full and unlocked no time"
+	assert (stars, xp) == ([10] * 2, [15] * 2)
+	assert seconds == [STD], "the second mission found the daily cap full and unlocked no time"
 
 
 # ---- reject and retry --------------------------------------------------------------------------------------------

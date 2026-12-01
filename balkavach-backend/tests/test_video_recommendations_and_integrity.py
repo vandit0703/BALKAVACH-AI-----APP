@@ -12,9 +12,9 @@ from app.services.video_service import _child_interest_slugs
 
 
 def test_allowance_constants_match_the_approved_rules():
-	# Approved 2026-11-28: 225 s per approved standard mission, 900 s free per day, 3600 s default cap (900-14400).
+	# Standard approved mission reward: 900 s; free daily allowance: 900 s; default cap: 3600 s (900-14400).
 	assert ves.FREE_DAILY_ALLOWANCE_SECONDS == 900
-	assert ves.MISSION_REWARD_ALLOWANCE_SECONDS == 225
+	assert ves.MISSION_REWARD_ALLOWANCE_SECONDS == 900
 	assert ves.DEFAULT_DAILY_ALLOWANCE_SECONDS == 3600
 	assert (ves.MIN_DAILY_ALLOWANCE_SECONDS, ves.MAX_DAILY_ALLOWANCE_SECONDS) == (900, 14400)
 
