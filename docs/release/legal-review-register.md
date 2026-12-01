@@ -112,12 +112,12 @@ keys and were written to be semantically equivalent; **a native-speaker legal ch
 
 ## 4. Approval record
 
-No approval has been given. Fill in only with real evidence (signed email, ticket, or document link).
+Privacy Policy and Terms approved by the owner on 2026-12-01 (recorded in `balkavach-backend/app/content/legal/approvals.json`). The other rows are still unapproved. Fill them in only with real evidence (signed email, ticket, or document link).
 
 | Document | Version | Approver (name, role) | Approval date | Effective date | Evidence | Open questions resolved? |
 |---|---|---|---|---|---|---|
-| Privacy Policy | — | — | — | — | — | No |
-| Terms of Service | — | — | — | — | — | No |
+| Privacy Policy (sha256 `0940574381b465bc6356f5a13c5fec68df8d5e08a751fc82d88c71fb13c10dba`, includes the "Optional crash reports" section) | 2026-12-01 | Jadeja Ajaysinh, App owner / operator | 2026-12-01 | 1 December 2026 | Owner-supplied approval details ("Approval details received"), given in the Claude Code session of 2026-12-01 | Not stated by the approver |
+| Terms of Service (sha256 `defc10f8ddec6659add643664720e44cc97e6fd24f791c6cb30d454c3e462880`) | 2026-12-01 | Jadeja Ajaysinh, App owner / operator | 2026-12-01 | 1 December 2026 | Same as above | Not stated by the approver |
 | Consent wording (§1.1) en/hi/gu | — | — | — | — | — | No |
 | Deletion wording (§1.3) en/hi/gu | — | — | — | — | — | No |
 | Crash-reporting wording (R-20) en/hi/gu + Privacy Policy section | — | — | — | — | — | No |

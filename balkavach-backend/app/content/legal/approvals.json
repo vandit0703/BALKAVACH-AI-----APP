@@ -1,0 +1,16 @@
+{
+  "privacy_policy.md": {
+    "sha256": "0940574381b465bc6356f5a13c5fec68df8d5e08a751fc82d88c71fb13c10dba",
+    "approved_by": "Jadeja Ajaysinh, App owner / operator",
+    "approved_on": "2026-12-01",
+    "version": "2026-12-01",
+    "effective_date": "1 December 2026"
+  },
+  "terms.md": {
+    "sha256": "defc10f8ddec6659add643664720e44cc97e6fd24f791c6cb30d454c3e462880",
+    "approved_by": "Jadeja Ajaysinh, App owner / operator",
+    "approved_on": "2026-12-01",
+    "version": "2026-12-01",
+    "effective_date": "1 December 2026"
+  }
+}

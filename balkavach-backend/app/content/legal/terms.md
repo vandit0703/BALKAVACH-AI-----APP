@@ -87,7 +87,7 @@ These Terms are governed by the laws of India. Subject to any right you have und
 For questions about these Terms, complaints or grievances, contact Jadeja Ajaysinh, operator of BALKAVACH:
 
 - **Email:** [hello@balkavach.tech](mailto:hello@balkavach.tech)
-- **Postal address:** Madhavsinh Bhatel, Jamnagar, Gujarat – 361305, India
+- **Postal address:** Madhavsinh, Bhatel, Jamnagar, Gujarat – 361305, India
 - **Contact number:** +91 97377 99412
 - **Contact page:** [https://api.balkavach.tech/contact](https://api.balkavach.tech/contact)
 

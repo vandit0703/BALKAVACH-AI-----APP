@@ -267,7 +267,7 @@ def test_contact_page_is_public_and_complete(client):
 	for fact in (
 		"Jadeja Ajaysinh",
 		"hello@balkavach.tech",
-		"Madhavsinh Bhatel, Jamnagar, Gujarat – 361305, India",
+		"Madhavsinh, Bhatel, Jamnagar, Gujarat – 361305, India",
 		"+91 97377 99412",
 		'href="tel:+919737799412"',
 		'href="/delete-account"',

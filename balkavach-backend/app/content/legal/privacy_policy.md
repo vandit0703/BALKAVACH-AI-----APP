@@ -41,7 +41,17 @@ This policy covers the BALKAVACH Android app and the BALKAVACH web pages at [htt
 - Technical data our servers receive with every request, such as IP address, date and time, and the address requested. This appears in server logs.
 - Counters that limit repeated sign-in and code attempts. These are keyed by IP address or email address, stored only as a one-way hash, and expire automatically.
 
-We do not collect your phone number, location, contacts, or advertising identifiers through the app, and BALKAVACH contains no advertising, analytics or crash-reporting software.
+We do not collect your phone number, location, contacts, or advertising identifiers through the app. BALKAVACH contains no advertising or analytics software. It contains optional crash reporting, which stays off unless a parent turns it on (see "Optional crash reports" below).
+
+**Optional crash reports**
+
+Crash reporting is off when BALKAVACH is installed. Only a parent can turn it on, with the "Send crash reports" switch in Parent Settings; Child Mode cannot open this setting. The choice is stored on the phone where it is made and applies to that phone only, including when a child uses Child Mode on it.
+
+While it is on, if the app crashes or hits an unexpected error, a report is sent to Firebase Crashlytics, a Google service. A report contains the type of error and where in the app's code it happened, the date and time, the app version, technical details about the phone at that moment (such as the phone model, Android version, memory and storage), and random identifiers that Firebase creates for this installation of the app. BALKAVACH does not link reports to your account or to a child profile.
+
+For errors in BALKAVACH's own code, any technical error text is filtered on the phone before it is sent, so that names, email addresses, passwords, sign-in codes and similar details are removed. If a crash happens inside Android or other software on the phone, the report may include that software's own technical error message. BALKAVACH does not add photos, voice recordings, Panda conversations, messages or anything a child types to crash reports.
+
+Turning the switch off stops new reports and deletes reports stored on the phone that have not been sent yet. Firebase keeps crash reports and their identifiers for 90 days before it starts deleting them. We use crash reports only to find and fix problems in the app.
 
 ## 3. Information about children
 
@@ -98,6 +108,7 @@ We use the following services to run BALKAVACH. They receive only what they need
 
 - **YouTube (Google):** educational videos play inside the app in YouTube's official embedded player. When a video plays, your child's phone connects directly to YouTube, which receives the video requested, the phone's IP address and device and player information, and may use cookies or similar identifiers. **YouTube may show advertisements in its player.** BALKAVACH does not control YouTube's ads or data practices; YouTube's processing is governed by the [YouTube Terms of Service](https://www.youtube.com/t/terms) and the [Google Privacy Policy](https://policies.google.com/privacy).
 - **Firebase Cloud Messaging (Google):** delivers push notifications. It receives the notification token of the phone and a short general message (for example "A mission is waiting for your review") with an identifier. Push messages do not include children's names or mission titles.
+- **Firebase Crashlytics (Google):** receives crash reports only from phones where a parent turned crash reporting on (see "Optional crash reports" in section 2).
 - **Your phone's speech-recognition and text-to-speech services:** see section 8.
 - **Email delivery provider:** sends the emails and one-time codes we email to you, and receives your email address and the message.
 - **Hosting, database and file-storage providers:** store BALKAVACH's data, including task-proof photos, and run our servers on our behalf.
@@ -148,6 +159,7 @@ A parent can also delete a single child profile in the app. Deletion is permanen
 You can withdraw your consent at any time, as easily as you gave it:
 
 - To stop Panda from using online speech recognition for a child, switch the microphone off for that child in the app.
+- To stop crash reports from a phone, switch off "Send crash reports" in Parent Settings on that phone.
 - To withdraw consent for BALKAVACH as a whole, delete your account (section 14) or email us. Withdrawing consent means we can no longer provide BALKAVACH to your family, and we delete the data as described in section 13.
 
 Withdrawal does not affect processing that happened before you withdrew.
@@ -166,7 +178,7 @@ To make a request or complaint, email [hello@balkavach.tech](mailto:hello@balkav
 
 ## 17. Cookies and analytics
 
-BALKAVACH's own web pages do not set cookies, and the BALKAVACH app does not use analytics or advertising trackers. YouTube's embedded player may use cookies or similar identifiers when a video plays (see section 9).
+BALKAVACH's own web pages do not set cookies, and the BALKAVACH app does not use analytics or advertising trackers. Crash reporting is optional and stays off unless a parent turns it on (see section 2). YouTube's embedded player may use cookies or similar identifiers when a video plays (see section 9).
 
 ## 18. Changes to this policy
 

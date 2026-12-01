@@ -51,7 +51,7 @@ OPERATOR = {
 	"product": "BALKAVACH",
 	"business": "Individually operated digital application and related services",
 	"email": SUPPORT_EMAIL,
-	"address": "Madhavsinh Bhatel, Jamnagar, Gujarat – 361305, India",
+	"address": "Madhavsinh, Bhatel, Jamnagar, Gujarat – 361305, India",
 	"phone": "+91 97377 99412",
 	"phone_href": "+919737799412",
 	"designation": "App owner / operator",
