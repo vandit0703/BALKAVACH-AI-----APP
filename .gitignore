@@ -17,3 +17,6 @@ notes.txt
 servecmd.txt
 
 
+
+# Generated Flutter web build artifacts
+/balkavach/build/
