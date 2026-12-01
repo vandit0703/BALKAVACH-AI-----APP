@@ -10,7 +10,7 @@ The operator, who decides why and how personal data is processed (the "Data Fidu
 
 - **Operator:** Jadeja Ajaysinh, app owner and operator
 - **Email:** [hello@balkavach.tech](mailto:hello@balkavach.tech)
-- **Postal address:** Madhavsinh Bhatel, Jamnagar, Gujarat – 361305, India
+- **Postal address:** Madhavsinh, Bhatel, Jamnagar, Gujarat – 361305, India
 - **Contact number:** +91 97377 99412
 
 This policy covers the BALKAVACH Android app and the BALKAVACH web pages at [https://api.balkavach.tech](https://api.balkavach.tech/contact). In this policy, "we" means the operator, "you" means a parent or guardian who uses BALKAVACH, and "child" means a person under 18 years of age.
@@ -177,6 +177,6 @@ We may update this policy when BALKAVACH or the law changes. The version and eff
 For any question about this policy or your personal data, contact Jadeja Ajaysinh, operator of BALKAVACH:
 
 - **Email:** [hello@balkavach.tech](mailto:hello@balkavach.tech)
-- **Postal address:** Madhavsinh Bhatel, Jamnagar, Gujarat – 361305, India
+- **Postal address:** Madhavsinh, Bhatel, Jamnagar, Gujarat – 361305, India
 - **Contact number:** +91 97377 99412
 - **Contact page:** [https://api.balkavach.tech/contact](https://api.balkavach.tech/contact)
