@@ -518,6 +518,24 @@ def _youtube_auto_review(session_factory, limit: int) -> int:
 	return 1 if result["error"] else 0
 
 
+def _consent_coverage(session_factory) -> int:
+	"""Read-only: how many families with children have no current parental consent (counts only)."""
+	from app.services.consent_service import coverage_report
+
+	try:
+		with session_factory() as session, _read_only(session):
+			report = coverage_report(session)
+	except Exception as error:  # noqa: BLE001 - report and exit non-zero, never crash the operator's shell
+		print(f"consent-coverage failed: {type(error).__name__}", file=sys.stderr)
+		return 2
+	print(f"required version:                 {report['required_version']}")
+	print(f"enforcement enabled:              {report['enforcement_enabled']}")
+	print(f"families with active children:    {report['families_with_children']}")
+	print(f"  without a current consent:      {report['families_without_current_consent']}")
+	print("Children in those families cannot sign in or use the app until a parent accepts in the app.")
+	return 0 if report["families_without_current_consent"] == 0 else 1
+
+
 def _youtube_report(session_factory) -> int:
 	"""Read-only: status counts and the reason each unapproved video is waiting."""
 	from app.db.base import get_model as model
@@ -775,6 +793,30 @@ def _deletion_retry(session_factory, limit: int) -> int:
 	return 0 if result["failed"] == 0 and result["terminal_total"] == 0 else 1
 
 
+def _legal_status() -> int:
+	"""Read-only: whether each legal page would be published, and why not. Exit 0 only if all are."""
+	from app.api import legal_pages
+
+	all_published = True
+	for page in ("privacy", "terms"):
+		status = legal_pages.publication_status(page)
+		all_published = all_published and status["approved"]
+		approval = status["approval"] or {}
+		print(f"{status['file']}:")
+		print(f"  exists:        {status['exists']}")
+		print(f"  draft markers: {', '.join(status['markers']) or 'none'}")
+		print(f"  sha256:        {status['sha256']}")
+		if approval:
+			matches = approval.get("sha256") == status["sha256"]
+			print(f"  approval:      {'matches this text' if matches else 'DOES NOT match this text'}")
+			for key in legal_pages.APPROVAL_FIELDS:
+				print(f"    {key}: {approval.get(key) or '(missing)'}")
+		else:
+			print(f"  approval:      none in {legal_pages.APPROVALS_FILE}")
+		print(f"  published:     {'YES' if status['approved'] else 'NO (route answers 503)'}")
+	return 0 if all_published else 1
+
+
 def _deletion_report(session_factory, limit: int) -> int:
 	"""Read-only: job counts by status and the oldest terminal/pending jobs, as JSON."""
 	from app.services.account_deletion_service import deletion_job_report
@@ -913,8 +955,18 @@ def main(argv: list[str] | None = None) -> int:
 		help="Move ONE storage_failed deletion job back to retry (fix the cause first)",
 	)
 	del_requeue.add_argument("job_id", type=uuid.UUID)
+	commands.add_parser(
+		"consent-coverage",
+		help="Read-only: families with children but no current parental consent (counts, no identifiers)",
+	)
+	commands.add_parser(
+		"legal-status",
+		help="Read-only: whether /privacy-policy and /terms would be published (markers, hash, approval)",
+	)
 	args = parser.parse_args(argv)
 
+	if args.command == "legal-status":
+		return _legal_status()
 	if args.command == "seed-quizzes":
 		if args.dry_run and args.apply:
 			parser.error("--dry-run and --apply cannot be combined")
@@ -990,6 +1042,8 @@ def main(argv: list[str] | None = None) -> int:
 		return _youtube_auto_review(SessionLocal, args.limit)
 	if args.command == "youtube-report":
 		return _youtube_report(SessionLocal)
+	if args.command == "consent-coverage":
+		return _consent_coverage(SessionLocal)
 	if args.command == "youtube-recheck-health":
 		return _recheck_health(SessionLocal, args.max_age_hours)
 	if args.command == "video-feed-diagnose":

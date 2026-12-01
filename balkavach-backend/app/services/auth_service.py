@@ -86,6 +86,10 @@ def authenticate_user(session: Session, request: LoginRequest) -> TokenResponse:
 		).one_or_none()
 		if child_profile is None:
 			raise APIError(401, "invalid_credentials", "Username or password is incorrect")
+		# Only after the password matched, so this never reveals anything to someone without it.
+		from app.services import consent_service
+
+		consent_service.require_family_consent(session, child_profile.family_id)
 
 	user.last_login_at = datetime.now(timezone.utc).replace(tzinfo=None)
 	response = start_session(session, user)

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/diagnostics/crash_reporter.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/push/notification_open_source.dart';
 import '../../../core/routing/app_router.dart';
@@ -61,8 +62,19 @@ class NotificationOpenCoordinator extends Notifier<void> {
     try {
       final first = await source.initial();
       if (first != null && ref.mounted) open(first);
-    } on Object {
+    } on Object catch (error, stack) {
       // No launch message (or Firebase unavailable): nothing to open.
+      if (ref.mounted) {
+        unawaited(
+          ref
+              .read(crashReporterProvider)
+              .recordNonFatal(
+                error,
+                stack,
+                reason: NonFatalReason.notificationLaunch,
+              ),
+        );
+      }
     }
   }
 

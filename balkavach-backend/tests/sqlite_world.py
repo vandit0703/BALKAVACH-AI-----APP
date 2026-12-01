@@ -246,6 +246,9 @@ def _get_model(name: str):
 @pytest.fixture
 def world_session(monkeypatch) -> Session:
 	"""Session configured like production (``autoflush=False``) over an in-memory SQLite database."""
+	from tests.harness import bypass_consent_gates
+
+	bypass_consent_gates(monkeypatch)  # this world has no consent tables
 	import app.services.child_age as child_age
 	import app.services.daily_mission_service as missions
 	import app.services.streak_service as streaks

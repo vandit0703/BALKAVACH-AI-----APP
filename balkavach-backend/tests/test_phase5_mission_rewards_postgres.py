@@ -33,6 +33,7 @@ from app.services.video_entitlement_service import (
 	get_child_video_allowance_today,
 )
 from app.utils import utc_naive
+from tests.harness import seed_consent
 
 pytestmark = pytest.mark.usefixtures("standin_submit")
 
@@ -558,6 +559,8 @@ def repeating_world(isolated_test_engine):
 			s.add(family)
 			s.flush()
 			s.add(Member(family_id=family.id, user_id=parent.id, relationship="parent", is_primary_parent=True, is_active=True))
+			s.flush()
+			seed_consent(s, family.id, parent.id)
 			child = Child(user_id=kid.id, family_id=family.id, display_name="Kid", date_of_birth=date(2017, 5, 1), is_active=True)
 			s.add(child)
 			s.flush()
@@ -585,6 +588,7 @@ def repeating_world(isolated_test_engine):
 		for family_id, user_ids in created:
 			for statement in (
 				"delete from notifications where recipient_user_id = any(:u)",
+				"delete from consent_records where family_id = :f",
 				"delete from families where id = :f",
 				"delete from users where id = any(:u)",
 			):

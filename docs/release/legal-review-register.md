@@ -64,7 +64,7 @@ keys and were written to be semantically equivalent; **a native-speaker legal ch
 
 | # | Topic | Verified implementation fact | Proposed disclosure | Evidence/source | Legal decision required | Status |
 |---|---|---|---|---|---|---|
-| R-01 | BALKAVACH's own ads | No ad SDK, no analytics SDK, no crash SDK in the app | "BALKAVACH does not add its own ads or third-party advertising services." | `balkavach-frontend/pubspec.lock` | Is this wording sufficient for Play "Contains ads" and Families? | Verified · Proposed |
+| R-01 | BALKAVACH's own ads | No ad SDK, no analytics SDK in the app (a crash-reporting SDK was added 2026-12-01, opt-in only: see R-20) | "BALKAVACH does not add its own ads or third-party advertising services." | `balkavach-frontend/pubspec.lock` | Is this wording sufficient for Play "Contains ads" and Families? | Verified · Proposed |
 | R-02 | YouTube ads and data | Child sessions play the official YouTube embed; YouTube may show ads and receives video IDs, IP, device/player data | §1.1 consent text; Privacy draft §2.5 | `youtube_player_iframe`; `videoFeedAdsNotice` | Families-policy compliance of ad-capable embed in child sessions; Play Ads declaration | Verified · **Legal decision** |
 | R-03 | Child passwords | Stored with reversible encryption so parents can view them | Privacy draft §2.2 (already disclosed) | `app/core/child_credentials.py`; `families.py:157-179` | Acceptable under DPDPA security duties? | Verified · **Legal decision** |
 | R-04 | Proof photos | EXIF/GPS/ICC/XMP removed before storage; served only to the family | Privacy draft §2.4 | `upload_service.py:32-55` | — | Verified · Proposed |
@@ -83,6 +83,7 @@ keys and were written to be semantically equivalent; **a native-speaker legal ch
 | R-17 | Children's consent model | Parent confirms parent/guardian status via checkbox; consent version recorded per family | Consent screen + `consent_records` | `consent_screen.dart`; `settings.py:211` | Is this "verifiable parental consent" under DPDPA s.9? | **Legal decision** |
 | R-18 | Terms of Service | Draft only; operator, address, effective date, IP owner open | `TERMS_AND_CONDITIONS_DRAFT.md` | — | Full review | **Legal decision** |
 | R-19 | "Private" / "100% Parent Controlled" claims | Families are private (no public directories); YouTube content is curated but YouTube itself is not parent-controlled | Kept unchanged pending review | `welcomeFooter` | Are these marketing claims acceptable? | **Legal decision** |
+| R-20 | Crash reporting (Firebase Crashlytics), added 2026-12-01 | SDK present; collection **off by default** (manifest flag); turned on only by a parent in Parent Settings ("Send crash reports"), device-local, applies to Child Mode on that phone; opt-out stops collection and deletes unsent reports; errors sanitized on the phone (type only for app/server messages; emails, URLs, tokens, IDs, numbers, quoted text redacted); no user identifier; no Analytics | **Current published-candidate text is now inaccurate:** `app/content/legal/privacy_policy.md:44` says the app "contains no advertising, analytics or crash-reporting software" (also §9 and §17 do not list Crashlytics). Proposed replacement in §6 below. In-app explanation strings `crashReportsDetails` / `crashReportsScope` (en/hi/gu) | `lib/core/diagnostics/*`; `crash_reporting_card.dart`; `AndroidManifest.xml`; `docs/firebase-crashlytics-setup.md` | Is opt-in by the parent on the device adequate (DPDPA s.9, Play Families)? Data Safety classification? Retention? | Verified · Proposed · **Legal decision** (blocks release with collection available) |
 
 ## 3. Open questions (owner / legal)
 
@@ -104,6 +105,10 @@ keys and were written to be semantically equivalent; **a native-speaker legal ch
 | Q-14 | Is reversible storage of child passwords acceptable, or should parents only reset them? | Legal + owner |
 | Q-15 | Internal admin access policy (who may view family records, logging, retention) | Owner + legal |
 | Q-16 | Intellectual-property owner named in the Terms | Owner |
+| Q-17 | Crashlytics in a child-directed app: acceptable under Play Families policy and Firebase terms for child-directed services? (assessment L-1) | Legal |
+| Q-18 | Is a device-local parent opt-in enough, or must it be a server-recorded, versioned consent record like `panda_voice`? Child-only devices (no parent on the device) currently can never opt in (assessment L-2, L-4, L-7) | Legal + owner |
+| Q-19 | Play Data Safety for crash logs / diagnostics / device IDs: purpose (App functionality vs Analytics), "collected" vs "shared", "optional" = yes (assessment L-3) | Legal |
+| Q-20 | Retention period to state for crash data (verify current Firebase Crashlytics retention). *(Owner decided 2026-12-01 to use the single `balkavach-vk` Firebase project; test builds are distinguished by `--build-number` and `crash_environment=test`, sharing the same Crashlytics dashboard.)* | Owner + legal |
 
 ## 4. Approval record
 
@@ -115,6 +120,7 @@ No approval has been given. Fill in only with real evidence (signed email, ticke
 | Terms of Service | — | — | — | — | — | No |
 | Consent wording (§1.1) en/hi/gu | — | — | — | — | — | No |
 | Deletion wording (§1.3) en/hi/gu | — | — | — | — | — | No |
+| Crash-reporting wording (R-20) en/hi/gu + Privacy Policy section | — | — | — | — | — | No |
 
 ## 5. Publication steps (for the authorised owner, only after §4 is complete)
 
@@ -131,3 +137,27 @@ No approval has been given. Fill in only with real evidence (signed email, ticke
 6. Rebuild the app (the existing APK links to the dead `balkavach.tech` host) and update the Play
    Console privacy-policy URL to `https://api.balkavach.tech/privacy-policy`.
 7. Record the publication date and production check result in §4.
+
+## 6. Proposed Privacy Policy changes for crash reporting (R-20) — PROPOSED, NOT APPROVED
+
+Engineering proposal only. Do not copy into `app/content/legal/privacy_policy.md` until legal approves
+the wording; the publication rules in §5 still apply.
+
+1. Replace in §2 (line 44): "…and BALKAVACH contains no advertising, analytics or crash-reporting
+   software." with: "BALKAVACH contains no advertising or analytics software. It contains optional crash
+   reporting, which is off unless a parent turns it on (see "Crash reports" below)."
+2. Add a section **"Crash reports (optional)"**: "If a parent turns on *Send crash reports* in Parent
+   Settings, the app sends a report to Firebase Crashlytics, a Google service, when it crashes or hits an
+   unexpected error. A report contains the type of error, where in the app's code it happened, the date
+   and time, the app version, the phone model and Android version, memory and storage state, and random
+   identifiers created by Firebase for this installation. Error text is filtered on the phone so reports
+   do not include names, email addresses, passwords, sign-in codes, photos, voice recordings, messages or
+   what a child types. The setting applies to the phone it is turned on for, including Child Mode on that
+   phone. Turning it off stops new reports and deletes reports that were not sent yet. Reports are kept
+   for `[RETENTION — OWNER/LEGAL]` and used only to find and fix problems in the app."
+3. Add to §9 (third-party services): "**Firebase Crashlytics (Google):** receives crash reports only if a
+   parent turned crash reporting on (see "Crash reports")."
+4. §17 (cookies and analytics): state that no analytics is used and crash reporting is optional.
+5. Same release: update the Play Data Safety form (Q-19) and bump the consent version if legal requires
+   re-consent.
+

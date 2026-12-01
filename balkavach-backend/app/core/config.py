@@ -100,6 +100,9 @@ class Settings(BaseSettings):
 	fcm_service_account_json: str | None = Field(default=None, repr=False)
 	fcm_service_account_file: str | None = None
 	allow_schema_migrations: bool = False
+	# Server-side parental consent gates (app/services/consent_service.py). Emergency switch only:
+	# consent submission validation always applies.
+	consent_enforcement_enabled: bool = True
 	storage_provider: str = "local"
 	upload_dir: str = "uploads"
 	max_upload_bytes: int = Field(default=5_000_000, ge=1024, le=20_000_000)

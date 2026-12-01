@@ -195,6 +195,10 @@ def review_submission(session: Session, submission_id: UUID, reviewer, request: 
 	).with_for_update().one_or_none()
 	if child is None or (task.assigned_child_id is not None and task.assigned_child_id != child.id):
 		raise APIError(404, "submission_not_found", "Task submission not found")
+	from app.services import consent_service
+
+	# No reviews (and so no stars, XP or video time) while the family has no current parental consent.
+	consent_service.require_family_consent(session, task.family_id)
 	if submission.status != "pending":
 		if submission.status == request.decision:
 			# Already applied (a retry after a lost response): report the existing result, change nothing.

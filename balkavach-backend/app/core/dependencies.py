@@ -1,7 +1,7 @@
 import logging
 from uuid import UUID
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
@@ -9,13 +9,19 @@ from app.db.base import get_model
 from app.db.session import get_db
 from app.core.permissions import expand_permissions
 from app.core.security import decode_access_token
+from app.services import consent_service
 from app.services.session_service import is_session_revoked
 
 logger = logging.getLogger(__name__)
 bearer_scheme = HTTPBearer(auto_error=False)
 
+# Requests a child account may make while its family has no current parental consent: signing out and
+# unregistering the device's push token (security). Everything else is refused (consent_service).
+CHILD_PATHS_WITHOUT_CONSENT = frozenset({"/api/v1/auth/logout", "/api/v1/notifications/devices/unregister"})
+
 
 def get_current_user(
+	request: Request,
 	credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
 	session: Session = Depends(get_db),
 ):
@@ -43,6 +49,9 @@ def get_current_user(
 	if user is None:
 		logger.warning("auth.request_rejected reason=inactive_or_unknown_user authorization_attached=true")
 		raise HTTPException(status_code=401, detail="Invalid or inactive account")
+	if user.role == "child" and request.url.path.rstrip("/") not in CHILD_PATHS_WITHOUT_CONSENT:
+		# Every child request, whichever dependency the route uses, needs a current family consent.
+		consent_service.require_child_user_consent(session, user.id)
 	return user
 
 

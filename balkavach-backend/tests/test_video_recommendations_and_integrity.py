@@ -43,6 +43,10 @@ def test_alembic_single_head_includes_0022():
 
 def test_create_task_ignores_client_reward_overrides(monkeypatch):
 	from fastapi.testclient import TestClient
+
+	from tests.harness import bypass_consent_gates
+
+	bypass_consent_gates(monkeypatch)  # fake session; consent gates are tested in test_consent_enforcement.py
 	from app.core.dependencies import require_parent
 	from app.db.session import get_db
 	from app.main import app

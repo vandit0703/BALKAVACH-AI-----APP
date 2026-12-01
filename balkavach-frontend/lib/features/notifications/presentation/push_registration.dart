@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/diagnostics/crash_reporter.dart';
 import '../../../core/errors/api_exception.dart';
 import '../../../core/push/push_token_source.dart';
 import '../../approvals/presentation/approval_providers.dart';
@@ -102,7 +103,17 @@ class PushRegistration extends Notifier<PushStatus> {
       _messages = source.onMessage.listen((_) => _refreshVisibleData());
     } on ApiException {
       if (ref.mounted) state = PushStatus.failed;
-    } on Object {
+    } on Object catch (error, stack) {
+      // Not a server answer: a plugin or programming failure worth fixing.
+      unawaited(
+        ref
+            .read(crashReporterProvider)
+            .recordNonFatal(
+              error,
+              stack,
+              reason: NonFatalReason.pushRegistration,
+            ),
+      );
       if (ref.mounted) state = PushStatus.failed;
     }
   }

@@ -301,8 +301,14 @@ abstract class AppLocalizations {
   /// No description provided for @consentCheckbox.
   ///
   /// In en, this message translates to:
-  /// **'I confirm I am the parent or legal guardian and agree to the Terms of Service & Child Data Protection Policy.'**
+  /// **'I confirm that I am the parent or lawful guardian of each child I add to BALKAVACH, that I have read the Privacy Policy and the Terms of Service, and that I agree to them, including the processing of my child\'s personal data described in the Privacy Policy.'**
   String get consentCheckbox;
+
+  /// No description provided for @consentSelfDeclarationNote.
+  ///
+  /// In en, this message translates to:
+  /// **'This is your own declaration. When you sign up, BALKAVACH checks only that you can receive email at your address. It does not verify your identity, your age or your relationship to the child.'**
+  String get consentSelfDeclarationNote;
 
   /// No description provided for @consentCheckboxRequired.
   ///
@@ -315,6 +321,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'I Agree & Continue'**
   String get consentContinue;
+
+  /// No description provided for @consentReadPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Read the Privacy Policy'**
+  String get consentReadPrivacy;
+
+  /// No description provided for @consentReadTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Read the Terms of Service'**
+  String get consentReadTerms;
+
+  /// No description provided for @settingsContactGrievance.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy & grievance contact'**
+  String get settingsContactGrievance;
+
+  /// No description provided for @settingsWithdrawConsent.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdraw consent'**
+  String get settingsWithdrawConsent;
+
+  /// No description provided for @settingsWithdrawConsentBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You can withdraw consent at any time. To stop online speech recognition for a child, turn off that child\'s microphone in \"Talk to Panda: microphone\". To withdraw consent for BALKAVACH as a whole, delete your account; your family\'s data is then deleted as described in the Privacy Policy.'**
+  String get settingsWithdrawConsentBody;
+
+  /// No description provided for @settingsWithdrawConsentMicrophone.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone settings'**
+  String get settingsWithdrawConsentMicrophone;
+
+  /// No description provided for @settingsWithdrawConsentDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete my account'**
+  String get settingsWithdrawConsentDelete;
 
   /// No description provided for @roleTitle.
   ///
@@ -2901,6 +2949,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That reward was already asked for.'**
   String get errorRewardPending;
+
+  /// No description provided for @errorConsentRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'A parent needs to accept the current Privacy Policy and Terms of Service in the parent app before this can continue.'**
+  String get errorConsentRequired;
+
+  /// No description provided for @errorConsentVersionMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The Privacy Policy or Terms of Service has been updated. Please reopen the app and accept the current version.'**
+  String get errorConsentVersionMismatch;
 
   /// No description provided for @errorRewardUnavailable.
   ///
@@ -6704,6 +6764,450 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Terms of Service'**
   String get settingsTermsOfService;
+
+  /// No description provided for @guideWelcomeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome to BALKAVACH! 👋'**
+  String get guideWelcomeTitle;
+
+  /// No description provided for @guideWelcomeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Let\'s help you get familiar with the app and its features.'**
+  String get guideWelcomeBody;
+
+  /// No description provided for @guideWelcomeCardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a quick tour'**
+  String get guideWelcomeCardTitle;
+
+  /// No description provided for @guideWelcomeCardBodyParent.
+  ///
+  /// In en, this message translates to:
+  /// **'Learn about navigation, notifications, missions and Panda.'**
+  String get guideWelcomeCardBodyParent;
+
+  /// No description provided for @guideWelcomeCardBodyChild.
+  ///
+  /// In en, this message translates to:
+  /// **'See where your missions, rewards, videos and Panda live.'**
+  String get guideWelcomeCardBodyChild;
+
+  /// No description provided for @guideStartTour.
+  ///
+  /// In en, this message translates to:
+  /// **'Start Tour'**
+  String get guideStartTour;
+
+  /// No description provided for @guideMaybeLater.
+  ///
+  /// In en, this message translates to:
+  /// **'Maybe Later'**
+  String get guideMaybeLater;
+
+  /// No description provided for @guideNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
+  String get guideNext;
+
+  /// No description provided for @guideBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get guideBack;
+
+  /// No description provided for @guideSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip tour'**
+  String get guideSkip;
+
+  /// No description provided for @guideDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get guideDone;
+
+  /// No description provided for @guideStepCounter.
+  ///
+  /// In en, this message translates to:
+  /// **'Step {current} of {total}'**
+  String guideStepCounter(int current, int total);
+
+  /// No description provided for @guideTourLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Guided tour'**
+  String get guideTourLabel;
+
+  /// No description provided for @guideAppGuideTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'App Guide'**
+  String get guideAppGuideTitle;
+
+  /// No description provided for @guideAppGuideBodyParent.
+  ///
+  /// In en, this message translates to:
+  /// **'Replay the tour of the Parent Hub any time.'**
+  String get guideAppGuideBodyParent;
+
+  /// No description provided for @guideAppGuideBodyChild.
+  ///
+  /// In en, this message translates to:
+  /// **'Want to see the tour again?'**
+  String get guideAppGuideBodyChild;
+
+  /// No description provided for @guideReplayParent.
+  ///
+  /// In en, this message translates to:
+  /// **'Replay Parent tour'**
+  String get guideReplayParent;
+
+  /// No description provided for @guideReplayChild.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch the tour again'**
+  String get guideReplayChild;
+
+  /// No description provided for @guideParentStep1Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get guideParentStep1Title;
+
+  /// No description provided for @guideParentStep1Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Updates about mission submissions, reward requests and your account appear here. The badge shows how many are unread. You can filter them by type and mark all as read.'**
+  String get guideParentStep1Body;
+
+  /// No description provided for @guideParentStep2Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get guideParentStep2Title;
+
+  /// No description provided for @guideParentStep2Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Change the language and time zone, choose which notifications you get and set quiet hours, invite family, or delete your account. Panda permissions are here too: your child can chat with Panda only after you approve, and in Talk to Panda: microphone you choose which children may talk to Panda out loud.'**
+  String get guideParentStep2Body;
+
+  /// No description provided for @guideParentStep3Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get guideParentStep3Title;
+
+  /// No description provided for @guideParentStep3Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Signs you out of this device straight away.'**
+  String get guideParentStep3Body;
+
+  /// No description provided for @guideParentStep4Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Create your family'**
+  String get guideParentStep4Title;
+
+  /// No description provided for @guideParentStep4Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Name your family to start adding children and missions.'**
+  String get guideParentStep4Body;
+
+  /// No description provided for @guideParentStep5Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals'**
+  String get guideParentStep5Title;
+
+  /// No description provided for @guideParentStep5Body.
+  ///
+  /// In en, this message translates to:
+  /// **'When your child finishes a mission, review their photo or note here. Approve it, ask them to try again, or decline. Stars, XP and video time are given only after you approve.'**
+  String get guideParentStep5Body;
+
+  /// No description provided for @guideParentStep6Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Rewards'**
+  String get guideParentStep6Title;
+
+  /// No description provided for @guideParentStep6Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Create rewards your child can ask for with stars. Approve or decline their requests, mark rewards as given, and see the history.'**
+  String get guideParentStep6Body;
+
+  /// No description provided for @guideParentStep7Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekly reports'**
+  String get guideParentStep7Title;
+
+  /// No description provided for @guideParentStep7Body.
+  ///
+  /// In en, this message translates to:
+  /// **'See each child\'s week: missions, categories and streaks. You can share or copy a report.'**
+  String get guideParentStep7Body;
+
+  /// No description provided for @guideParentStep8Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a child'**
+  String get guideParentStep8Title;
+
+  /// No description provided for @guideParentStep8Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a profile for each child. From a child\'s profile you can set their sign-in details, create a one-time link code for their own device, see their video history and manage devices.'**
+  String get guideParentStep8Body;
+
+  /// No description provided for @guideParentStep9Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Start child mode'**
+  String get guideParentStep9Title;
+
+  /// No description provided for @guideParentStep9Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Hand this phone to your child. To come back, use Parent Gate and sign in with your email and password.'**
+  String get guideParentStep9Body;
+
+  /// No description provided for @guideParentStep10Title.
+  ///
+  /// In en, this message translates to:
+  /// **'New mission'**
+  String get guideParentStep10Title;
+
+  /// No description provided for @guideParentStep10Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a mission: pick an idea or write your own, choose a child or everyone, a due date, stars, XP and video time. You can also ask your child to watch a video first. Your child also gets daily mission choices.'**
+  String get guideParentStep10Body;
+
+  /// No description provided for @guideParentStep11Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Help & App Guide'**
+  String get guideParentStep11Title;
+
+  /// No description provided for @guideParentStep11Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Replay this tour and read answers to common questions any time from Settings, then Help & Support.'**
+  String get guideParentStep11Body;
+
+  /// No description provided for @guideChildStep1Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get guideChildStep1Title;
+
+  /// No description provided for @guideChildStep1Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Your videos live here.'**
+  String get guideChildStep1Body;
+
+  /// No description provided for @guideChildStep2Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Video time'**
+  String get guideChildStep2Title;
+
+  /// No description provided for @guideChildStep2Body.
+  ///
+  /// In en, this message translates to:
+  /// **'This shows how much video time you have left. Approved missions add more.'**
+  String get guideChildStep2Body;
+
+  /// No description provided for @guideChildStep3Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Learn'**
+  String get guideChildStep3Title;
+
+  /// No description provided for @guideChildStep3Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Videos, Quizzes or Shorts to learn something new. Try a quiz!'**
+  String get guideChildStep3Body;
+
+  /// No description provided for @guideChildStep4Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Missions'**
+  String get guideChildStep4Title;
+
+  /// No description provided for @guideChildStep4Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a mission, do it, then send a photo or a note. When a grown-up says yes, you get stars and video time.'**
+  String get guideChildStep4Body;
+
+  /// No description provided for @guideChildStep5Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Rewards'**
+  String get guideChildStep5Title;
+
+  /// No description provided for @guideChildStep5Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Use your stars to ask for rewards. Your badges are here too.'**
+  String get guideChildStep5Body;
+
+  /// No description provided for @guideChildStep6Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Garden'**
+  String get guideChildStep6Title;
+
+  /// No description provided for @guideChildStep6Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Your garden grows when your missions are approved.'**
+  String get guideChildStep6Body;
+
+  /// No description provided for @guideChildStep7Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile'**
+  String get guideChildStep7Title;
+
+  /// No description provided for @guideChildStep7Body.
+  ///
+  /// In en, this message translates to:
+  /// **'See your level and stars, and change the language.'**
+  String get guideChildStep7Body;
+
+  /// No description provided for @guideChildStep8Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Talk to Panda'**
+  String get guideChildStep8Title;
+
+  /// No description provided for @guideChildStep8Body.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap Panda to chat by typing or by holding the microphone. A grown-up has to say yes before you can chat. On the mission screens, tap Panda to hear another line.'**
+  String get guideChildStep8Body;
+
+  /// No description provided for @guideChildStep9Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages'**
+  String get guideChildStep9Title;
+
+  /// No description provided for @guideChildStep9Body.
+  ///
+  /// In en, this message translates to:
+  /// **'The bell shows your news, like when a mission is approved.'**
+  String get guideChildStep9Body;
+
+  /// No description provided for @guideChildStep10Title.
+  ///
+  /// In en, this message translates to:
+  /// **'Grown-ups only'**
+  String get guideChildStep10Title;
+
+  /// No description provided for @guideChildStep10Body.
+  ///
+  /// In en, this message translates to:
+  /// **'This button is for grown-ups.'**
+  String get guideChildStep10Body;
+
+  /// No description provided for @guideChildStep11Title.
+  ///
+  /// In en, this message translates to:
+  /// **'See this again'**
+  String get guideChildStep11Title;
+
+  /// No description provided for @guideChildStep11Body.
+  ///
+  /// In en, this message translates to:
+  /// **'You can watch this tour again from your Profile.'**
+  String get guideChildStep11Body;
+
+  /// No description provided for @crashReportsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Send crash reports'**
+  String get crashReportsTitle;
+
+  /// No description provided for @crashReportsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional. Helps us find and fix app crashes. Off unless you turn it on.'**
+  String get crashReportsSubtitle;
+
+  /// No description provided for @crashReportsUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Crash reporting is not set up in this version of the app.'**
+  String get crashReportsUnavailable;
+
+  /// No description provided for @crashReportsWhatIsSent.
+  ///
+  /// In en, this message translates to:
+  /// **'What is sent'**
+  String get crashReportsWhatIsSent;
+
+  /// No description provided for @crashReportsDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'When the app crashes or hits an unexpected error, a report is sent to Firebase Crashlytics, a Google service. It contains the error, the place in the app\'s code where it happened, the app version, the phone model and Android version, and a random installation ID. Reports do not include names, email addresses, passwords, sign-in codes, photos, voice recordings or anything your child types; error text is filtered on the phone before it is sent.'**
+  String get crashReportsDetails;
+
+  /// No description provided for @crashReportsScope.
+  ///
+  /// In en, this message translates to:
+  /// **'This choice applies to this phone only, including Child Mode on it. Turning it off stops new reports and deletes reports that have not been sent yet.'**
+  String get crashReportsScope;
+
+  /// No description provided for @crashReportsTurnedOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Crash reports turned on.'**
+  String get crashReportsTurnedOn;
+
+  /// No description provided for @crashReportsTurnedOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Crash reports turned off.'**
+  String get crashReportsTurnedOff;
+
+  /// No description provided for @crashReportsSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not change this setting. Please try again.'**
+  String get crashReportsSaveFailed;
+
+  /// No description provided for @crashReportsTestCrash.
+  ///
+  /// In en, this message translates to:
+  /// **'Send test crash (test build only)'**
+  String get crashReportsTestCrash;
+
+  /// No description provided for @crashReportsTestNonFatal.
+  ///
+  /// In en, this message translates to:
+  /// **'Send test non-fatal (test build only)'**
+  String get crashReportsTestNonFatal;
+
+  /// No description provided for @crashReportsTestNonFatalSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Test non-fatal report recorded.'**
+  String get crashReportsTestNonFatalSent;
 }
 
 class _AppLocalizationsDelegate

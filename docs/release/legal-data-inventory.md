@@ -41,13 +41,20 @@
 |---|---|---|---|
 | YouTube / Google | `youtube_player_iframe` (device → YouTube) | Video IDs, IP, device/player data; may serve ads | **OWNER/LEGAL** — no contract in repo; Families status unknown |
 | Firebase Cloud Messaging / Google | `firebase_messaging`; server FCM provider | Device token, generic text, notification id | **OWNER** — project `balkavach-vk` |
+| Firebase Crashlytics / Google (added 2026-12-01, **off by default**) | `firebase_crashlytics` behind `lib/core/diagnostics/firebase_crash_backend.dart`; sends only after a parent turns on "Send crash reports" in Parent Settings | Per crash / non-fatal / ANR (Android 11+): sanitized exception type (+ runtime-written one-line message only), stack trace, timestamp, app version, OS version, device model, RAM/disk, orientation, rooted flag, Crashlytics installation UUID and Firebase Installation ID; IP seen in transit. **No** user/child/family IDs, names, emails, tokens, payloads, URLs or custom user identifier | **OWNER/LEGAL** — same project `balkavach-vk`; retention and Data Safety classification open (register R-20, Q-17…Q-20) |
 | Device speech recogniser (typically Google) | `speech_to_text` (Android `SpeechRecognizer`) | Audio, only in cloud mode with parental consent | **LEGAL** — provider is the device's, not chosen by BALKAVACH |
 | SMTP provider | `app/integrations/email.py` (generic SMTP) | Parent email addresses, codes, links | **OWNER**: which provider, region |
 | Object storage | `app/integrations/storage.py` (local or S3-compatible) | Metadata-stripped proof photos | **OWNER**: which provider, region |
 | Hosting, database, Redis | Ubuntu/nginx VPS observed; PostgreSQL; Redis | All server data | **OWNER**: providers and regions |
 
-Verified absences: no advertising SDK, no analytics SDK and no crash-reporting SDK in
-`balkavach-frontend/pubspec.lock` (only `firebase_core` + `firebase_messaging` from Firebase).
+Verified absences: no advertising SDK and no analytics SDK in `balkavach-frontend/pubspec.lock`
+(Firebase: `firebase_core`, `firebase_messaging` and, since 2026-12-01, `firebase_crashlytics`; **no**
+`firebase_analytics`). **Correction 2026-12-01:** the app now contains a crash-reporting SDK (Firebase
+Crashlytics). Automatic collection is disabled in the Android manifest
+(`firebase_crashlytics_collection_enabled=false`) and is enabled only by a parent's opt-in, stored on the
+device (`diagnostics.crash_reporting_enabled` in SharedPreferences). A test
+(`test/core/crash_reporter_test.dart`, "source guards") fails if `setUserIdentifier` or
+`firebase_analytics` appears in the app. Engineering details: `docs/firebase-crashlytics-setup.md`.
 
 ## 3. Device storage and backup
 

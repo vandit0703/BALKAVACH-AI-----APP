@@ -120,7 +120,11 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get consentCheckbox =>
-      'मैं पुष्टि करता/करती हूँ कि मैं माता-पिता या कानूनी अभिभावक हूँ और सेवा की शर्तों व बाल डेटा सुरक्षा नीति से सहमत हूँ।';
+      'मैं पुष्टि करता/करती हूँ कि BALKAVACH में मैं जिन बच्चों को जोड़ूँगा/जोड़ूँगी, उनका/उनकी मैं माता-पिता या कानूनी अभिभावक हूँ, मैंने गोपनीयता नीति और सेवा की शर्तें पढ़ ली हैं, और मैं उनसे सहमत हूँ, जिसमें गोपनीयता नीति में बताए अनुसार मेरे बच्चे के व्यक्तिगत डेटा की प्रोसेसिंग भी शामिल है।';
+
+  @override
+  String get consentSelfDeclarationNote =>
+      'यह आपकी अपनी घोषणा है। साइन अप करते समय BALKAVACH केवल यह जाँचता है कि आप अपने पते पर ईमेल प्राप्त कर सकते हैं। यह आपकी पहचान, आपकी उम्र या बच्चे से आपके संबंध की जाँच नहीं करता।';
 
   @override
   String get consentCheckboxRequired =>
@@ -128,6 +132,28 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get consentContinue => 'मैं सहमत हूँ, आगे बढ़ें';
+
+  @override
+  String get consentReadPrivacy => 'गोपनीयता नीति पढ़ें';
+
+  @override
+  String get consentReadTerms => 'सेवा की शर्तें पढ़ें';
+
+  @override
+  String get settingsContactGrievance => 'गोपनीयता और शिकायत संपर्क';
+
+  @override
+  String get settingsWithdrawConsent => 'सहमति वापस लें';
+
+  @override
+  String get settingsWithdrawConsentBody =>
+      'आप किसी भी समय सहमति वापस ले सकते हैं। किसी बच्चे के लिए ऑनलाइन स्पीच रिकग्निशन रोकने के लिए, \"पांडा से बात: माइक्रोफ़ोन\" में उस बच्चे का माइक्रोफ़ोन बंद करें। पूरे BALKAVACH के लिए सहमति वापस लेने के लिए अपना खाता हटाएँ; तब आपके परिवार का डेटा गोपनीयता नीति में बताए अनुसार हटा दिया जाएगा।';
+
+  @override
+  String get settingsWithdrawConsentMicrophone => 'माइक्रोफ़ोन सेटिंग';
+
+  @override
+  String get settingsWithdrawConsentDelete => 'मेरा खाता हटाएँ';
 
   @override
   String get roleTitle => 'BALKAVACH कौन इस्तेमाल कर रहा है?';
@@ -1723,6 +1749,14 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get errorRewardPending => 'यह इनाम पहले ही माँगा जा चुका है।';
+
+  @override
+  String get errorConsentRequired =>
+      'आगे बढ़ने से पहले माता-पिता को पैरेंट ऐप में मौजूदा गोपनीयता नीति और सेवा की शर्तें स्वीकार करनी होंगी।';
+
+  @override
+  String get errorConsentVersionMismatch =>
+      'गोपनीयता नीति या सेवा की शर्तें अपडेट हुई हैं। कृपया ऐप फिर से खोलें और मौजूदा संस्करण स्वीकार करें।';
 
   @override
   String get errorRewardUnavailable => 'यह इनाम अब उपलब्ध नहीं है।';
@@ -4024,4 +4058,257 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get settingsTermsOfService => 'सेवा की शर्तें';
+
+  @override
+  String get guideWelcomeTitle => 'BALKAVACH में आपका स्वागत है! 👋';
+
+  @override
+  String get guideWelcomeBody =>
+      'आइए, ऐप और इसकी सुविधाओं से आपकी पहचान कराएँ।';
+
+  @override
+  String get guideWelcomeCardTitle => 'एक छोटा टूर लें';
+
+  @override
+  String get guideWelcomeCardBodyParent =>
+      'नेविगेशन, सूचनाएँ, मिशन और पांडा के बारे में जानें।';
+
+  @override
+  String get guideWelcomeCardBodyChild =>
+      'देखो तुम्हारे मिशन, इनाम, वीडियो और पांडा कहाँ हैं।';
+
+  @override
+  String get guideStartTour => 'टूर शुरू करें';
+
+  @override
+  String get guideMaybeLater => 'बाद में';
+
+  @override
+  String get guideNext => 'आगे';
+
+  @override
+  String get guideBack => 'पीछे';
+
+  @override
+  String get guideSkip => 'टूर छोड़ें';
+
+  @override
+  String get guideDone => 'हो गया';
+
+  @override
+  String guideStepCounter(int current, int total) {
+    return 'चरण $current / $total';
+  }
+
+  @override
+  String get guideTourLabel => 'गाइडेड टूर';
+
+  @override
+  String get guideAppGuideTitle => 'ऐप गाइड';
+
+  @override
+  String get guideAppGuideBodyParent => 'पैरेंट हब का टूर कभी भी दोबारा देखें।';
+
+  @override
+  String get guideAppGuideBodyChild => 'क्या टूर फिर से देखना है?';
+
+  @override
+  String get guideReplayParent => 'पैरेंट टूर दोबारा देखें';
+
+  @override
+  String get guideReplayChild => 'टूर फिर से देखो';
+
+  @override
+  String get guideParentStep1Title => 'सूचनाएँ';
+
+  @override
+  String get guideParentStep1Body =>
+      'मिशन सबमिशन, इनाम अनुरोध और आपके खाते से जुड़ी अपडेट यहाँ दिखती हैं। बैज बताता है कि कितनी बिना पढ़ी हैं। आप उन्हें प्रकार से फ़िल्टर कर सकते हैं और सभी को पढ़ा हुआ चिह्नित कर सकते हैं।';
+
+  @override
+  String get guideParentStep2Title => 'सेटिंग्स';
+
+  @override
+  String get guideParentStep2Body =>
+      'भाषा और समय क्षेत्र बदलें, चुनें कि कौन-सी सूचनाएँ मिलें और शांत समय सेट करें, परिवार को आमंत्रित करें या अपना खाता हटाएँ। पांडा की अनुमतियाँ भी यहीं हैं: आपकी स्वीकृति के बाद ही बच्चा पांडा से चैट कर सकता है, और पांडा से बात: माइक्रोफ़ोन में आप चुनते हैं कि कौन-से बच्चे पांडा से बोलकर बात कर सकते हैं।';
+
+  @override
+  String get guideParentStep3Title => 'साइन आउट';
+
+  @override
+  String get guideParentStep3Body =>
+      'इस डिवाइस से आपको तुरंत साइन आउट कर देता है।';
+
+  @override
+  String get guideParentStep4Title => 'अपना परिवार बनाएँ';
+
+  @override
+  String get guideParentStep4Body =>
+      'बच्चे और मिशन जोड़ना शुरू करने के लिए अपने परिवार का नाम दें।';
+
+  @override
+  String get guideParentStep5Title => 'स्वीकृतियाँ';
+
+  @override
+  String get guideParentStep5Body =>
+      'जब आपका बच्चा मिशन पूरा करता है, तो उसकी फ़ोटो या नोट यहाँ देखें। स्वीकृत करें, दोबारा कोशिश करने को कहें या अस्वीकार करें। स्टार, XP और वीडियो समय आपकी स्वीकृति के बाद ही मिलते हैं।';
+
+  @override
+  String get guideParentStep6Title => 'इनाम';
+
+  @override
+  String get guideParentStep6Body =>
+      'ऐसे इनाम बनाएँ जिन्हें बच्चा स्टार से माँग सके। अनुरोध स्वीकृत या अस्वीकार करें, इनाम दिया गया चिह्नित करें और इतिहास देखें।';
+
+  @override
+  String get guideParentStep7Title => 'साप्ताहिक रिपोर्ट';
+
+  @override
+  String get guideParentStep7Body =>
+      'हर बच्चे का सप्ताह देखें: मिशन, श्रेणियाँ और स्ट्रीक। आप रिपोर्ट शेयर या कॉपी कर सकते हैं।';
+
+  @override
+  String get guideParentStep8Title => 'बच्चा जोड़ें';
+
+  @override
+  String get guideParentStep8Body =>
+      'हर बच्चे के लिए प्रोफ़ाइल बनाएँ। बच्चे की प्रोफ़ाइल से आप साइन-इन विवरण सेट कर सकते हैं, उसके अपने डिवाइस के लिए एक बार का लिंक कोड बना सकते हैं, वीडियो इतिहास देख सकते हैं और डिवाइस प्रबंधित कर सकते हैं।';
+
+  @override
+  String get guideParentStep9Title => 'चाइल्ड मोड शुरू करें';
+
+  @override
+  String get guideParentStep9Body =>
+      'यह फ़ोन अपने बच्चे को दें। वापस आने के लिए पैरेंट गेट का उपयोग करें और अपने ईमेल और पासवर्ड से साइन इन करें।';
+
+  @override
+  String get guideParentStep10Title => 'नया मिशन';
+
+  @override
+  String get guideParentStep10Body =>
+      'मिशन बनाएँ: कोई आइडिया चुनें या अपना लिखें, एक बच्चा या सभी, तारीख, स्टार, XP और वीडियो समय चुनें। आप बच्चे से पहले कोई वीडियो देखने को भी कह सकते हैं। बच्चे को रोज़ के मिशन विकल्प भी मिलते हैं।';
+
+  @override
+  String get guideParentStep11Title => 'सहायता और ऐप गाइड';
+
+  @override
+  String get guideParentStep11Body =>
+      'सेटिंग्स में सहायता और समर्थन से यह टूर कभी भी दोबारा देखें और आम सवालों के जवाब पढ़ें।';
+
+  @override
+  String get guideChildStep1Title => 'होम';
+
+  @override
+  String get guideChildStep1Body => 'तुम्हारे वीडियो यहाँ हैं।';
+
+  @override
+  String get guideChildStep2Title => 'वीडियो समय';
+
+  @override
+  String get guideChildStep2Body =>
+      'यहाँ दिखता है कि तुम्हारे पास कितना वीडियो समय बचा है। स्वीकृत मिशन से और समय मिलता है।';
+
+  @override
+  String get guideChildStep3Title => 'सीखो';
+
+  @override
+  String get guideChildStep3Body =>
+      'कुछ नया सीखने के लिए वीडियो, क्विज़ या शॉर्ट्स पर टैप करो। एक क्विज़ आज़माओ!';
+
+  @override
+  String get guideChildStep4Title => 'मिशन';
+
+  @override
+  String get guideChildStep4Body =>
+      'एक मिशन चुनो, उसे करो, फिर फ़ोटो या नोट भेजो। जब कोई बड़ा हाँ कहता है, तो तुम्हें स्टार और वीडियो समय मिलता है।';
+
+  @override
+  String get guideChildStep5Title => 'इनाम';
+
+  @override
+  String get guideChildStep5Body =>
+      'अपने स्टार से इनाम माँगो। तुम्हारे बैज भी यहीं हैं।';
+
+  @override
+  String get guideChildStep6Title => 'बगीचा';
+
+  @override
+  String get guideChildStep6Body =>
+      'जब तुम्हारे मिशन स्वीकृत होते हैं, तो तुम्हारा बगीचा बढ़ता है।';
+
+  @override
+  String get guideChildStep7Title => 'प्रोफ़ाइल';
+
+  @override
+  String get guideChildStep7Body => 'अपना लेवल और स्टार देखो, और भाषा बदलो।';
+
+  @override
+  String get guideChildStep8Title => 'पांडा से बात करो';
+
+  @override
+  String get guideChildStep8Body =>
+      'पांडा पर टैप करके टाइप करो या माइक दबाकर रखकर बात करो। चैट करने से पहले किसी बड़े को हाँ कहना होगा। मिशन स्क्रीन पर पांडा पर टैप करके दूसरी बात सुनो।';
+
+  @override
+  String get guideChildStep9Title => 'संदेश';
+
+  @override
+  String get guideChildStep9Body =>
+      'घंटी तुम्हारी खबरें दिखाती है, जैसे जब कोई मिशन स्वीकृत होता है।';
+
+  @override
+  String get guideChildStep10Title => 'सिर्फ़ बड़ों के लिए';
+
+  @override
+  String get guideChildStep10Body => 'यह बटन बड़ों के लिए है।';
+
+  @override
+  String get guideChildStep11Title => 'फिर से देखो';
+
+  @override
+  String get guideChildStep11Body =>
+      'तुम यह टूर अपनी प्रोफ़ाइल से फिर से देख सकते हो।';
+
+  @override
+  String get crashReportsTitle => 'क्रैश रिपोर्ट भेजें';
+
+  @override
+  String get crashReportsSubtitle =>
+      'वैकल्पिक। ऐप के क्रैश ढूँढने और ठीक करने में हमारी मदद करता है। जब तक आप इसे चालू नहीं करते, यह बंद रहता है।';
+
+  @override
+  String get crashReportsUnavailable =>
+      'ऐप के इस संस्करण में क्रैश रिपोर्टिंग सेट नहीं है।';
+
+  @override
+  String get crashReportsWhatIsSent => 'क्या भेजा जाता है';
+
+  @override
+  String get crashReportsDetails =>
+      'जब ऐप क्रैश होता है या कोई अनपेक्षित गड़बड़ी आती है, तो Google की सेवा Firebase Crashlytics को एक रिपोर्ट भेजी जाती है। इसमें गड़बड़ी, ऐप के कोड में वह जगह जहाँ यह हुई, ऐप का संस्करण, फ़ोन का मॉडल और Android संस्करण, और एक रैंडम इंस्टॉलेशन ID होती है। रिपोर्ट में नाम, ईमेल पते, पासवर्ड, साइन-इन कोड, फ़ोटो, आवाज़ की रिकॉर्डिंग या आपके बच्चे द्वारा लिखा गया कुछ भी शामिल नहीं होता; भेजने से पहले फ़ोन पर ही गड़बड़ी का टेक्स्ट फ़िल्टर किया जाता है।';
+
+  @override
+  String get crashReportsScope =>
+      'यह विकल्प केवल इस फ़ोन पर लागू होता है, इस पर चलने वाले चाइल्ड मोड सहित। इसे बंद करने से नई रिपोर्ट भेजना बंद हो जाता है और जो रिपोर्ट अभी तक नहीं भेजी गईं, वे हटा दी जाती हैं।';
+
+  @override
+  String get crashReportsTurnedOn => 'क्रैश रिपोर्ट चालू कर दी गईं।';
+
+  @override
+  String get crashReportsTurnedOff => 'क्रैश रिपोर्ट बंद कर दी गईं।';
+
+  @override
+  String get crashReportsSaveFailed =>
+      'यह सेटिंग नहीं बदली जा सकी। कृपया फिर से कोशिश करें।';
+
+  @override
+  String get crashReportsTestCrash => 'टेस्ट क्रैश भेजें (केवल टेस्ट बिल्ड)';
+
+  @override
+  String get crashReportsTestNonFatal =>
+      'टेस्ट नॉन-फैटल भेजें (केवल टेस्ट बिल्ड)';
+
+  @override
+  String get crashReportsTestNonFatalSent =>
+      'टेस्ट नॉन-फैटल रिपोर्ट दर्ज की गई।';
 }

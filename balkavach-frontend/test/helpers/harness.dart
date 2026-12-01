@@ -5,6 +5,7 @@ import 'package:balkavach_app/core/theme/app_theme.dart';
 import 'package:balkavach_app/features/authentication/data/session_storage.dart';
 import 'package:balkavach_app/features/authentication/domain/session.dart';
 import 'package:balkavach_app/features/authentication/presentation/session_controller.dart';
+import 'package:balkavach_app/features/guide/data/guide_store.dart';
 import 'package:balkavach_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -67,15 +68,22 @@ class Harness {
   final AppPreferences prefs;
   final InMemorySessionStorage storage;
 
+  /// Whether the first-run guide welcome is offered (off by default).
+  bool guideAutoOffer = false;
+
   List<Override> get overrides => [
     clockProvider.overrideWithValue(() => Fx.now),
     appPreferencesProvider.overrideWithValue(prefs),
+    // A first-run welcome would cover every Parent Hub and Child Home test;
+    // guide tests turn it back on with [guideAutoOffer].
+    guideAutoOfferProvider.overrideWithValue(guideAutoOffer),
     sessionStorageProvider.overrideWithValue(storage),
     apiDioProvider.overrideWith(
       (ref) => createTestDio(
         backend,
         ref.watch(accessTokenStoreProvider),
-        languageCode: () => ref.read(appPreferencesProvider).languageCode ?? 'en',
+        languageCode: () =>
+            ref.read(appPreferencesProvider).languageCode ?? 'en',
       ),
     ),
   ];

@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/app_config.dart';
 import '../../../core/responsive/breakpoints.dart';
 import '../../../core/routing/app_routes.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../../shared/platform/link_opener.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/brand_logo.dart';
 import '../../../shared/widgets/buttons.dart';
@@ -14,6 +16,9 @@ import 'onboarding_controller.dart';
 
 /// Parent Safety First. The acknowledgement is stored on the device here and
 /// recorded on the server once the parent has a family (`consentSyncProvider`).
+/// Only the server record counts as consent; the device flag just lets
+/// onboarding continue. The declaration is the parent's own: nothing here
+/// verifies identity, age or relationship to the child.
 class ConsentScreen extends ConsumerStatefulWidget {
   const ConsentScreen({super.key});
 
@@ -32,6 +37,15 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
     }
     await ref.read(onboardingControllerProvider.notifier).acknowledgeConsent();
     if (mounted) context.go(AppRoutes.role);
+  }
+
+  Future<void> _openDocument(Uri uri) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final failed = AppLocalizations.of(context).learnOpenFailed;
+    if (await ref.read(linkOpenerProvider).open(uri)) return;
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(failed)));
   }
 
   @override
@@ -131,6 +145,27 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                 ],
               ),
             ),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: [
+              TextButton.icon(
+                key: const Key('consent.privacyPolicy'),
+                onPressed: () =>
+                    _openDocument(ref.read(appConfigProvider).privacyPolicyUri),
+                icon: const Icon(Icons.privacy_tip_outlined, size: 20),
+                label: Text(l10n.consentReadPrivacy),
+              ),
+              TextButton.icon(
+                key: const Key('consent.terms'),
+                onPressed: () =>
+                    _openDocument(ref.read(appConfigProvider).termsUri),
+                icon: const Icon(Icons.description_outlined, size: 20),
+                label: Text(l10n.consentReadTerms),
+              ),
+            ],
+          ),
           AppCard(
             color: colors.surfaceContainerLow,
             elevated: false,
@@ -147,17 +182,29 @@ class _ConsentScreenState extends ConsumerState<ConsentScreen> {
                 horizontal: AppSpacing.sm,
               ),
               title: Text(l10n.consentCheckbox, style: context.text.bodyMedium),
-              subtitle: _showRequired
-                  ? Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    Text(
+                      l10n.consentSelfDeclarationNote,
+                      key: const Key('consent.selfDeclaration'),
+                      style: context.text.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    if (_showRequired)
+                      Text(
                         l10n.consentCheckboxRequired,
                         style: context.text.bodySmall?.copyWith(
                           color: colors.error,
                         ),
                       ),
-                    )
-                  : null,
+                  ],
+                ),
+              ),
             ),
           ),
           PrimaryButton(

@@ -5,6 +5,8 @@ import '../../../../core/routing/app_routes.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_spacing.dart';
 import '../../../../l10n/app_localizations.dart';
+import '../../../guide/presentation/guide_target.dart';
+import '../../../guide/presentation/guide_tours.dart';
 
 /// Home's always-visible way into the Learning Hub: three big tiles that open
 /// the hub on Videos, Quizzes or Shorts. Shown whatever the feeds contain, so
@@ -47,32 +49,35 @@ class LearnHubEntry extends StatelessWidget {
         AppSpacing.md,
         0,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.sm,
-        children: [
-          Text(
-            l10n.learnHubEntryTitle,
-            style: context.text.titleLarge,
-            semanticsLabel: l10n.learnHubEntryTitle,
-          ),
-          Row(
-            spacing: AppSpacing.sm,
-            children: [
-              for (final (tab, icon, label, background, foreground) in tiles)
-                Expanded(
-                  child: _HubTile(
-                    key: Key('watch.learnHub.$tab'),
-                    icon: icon,
-                    label: label,
-                    background: background,
-                    foreground: foreground,
-                    onTap: () => context.push(AppRoutes.childLearnTab(tab)),
+      child: GuideTarget(
+        id: GuideTargets.learnHub,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.sm,
+          children: [
+            Text(
+              l10n.learnHubEntryTitle,
+              style: context.text.titleLarge,
+              semanticsLabel: l10n.learnHubEntryTitle,
+            ),
+            Row(
+              spacing: AppSpacing.sm,
+              children: [
+                for (final (tab, icon, label, background, foreground) in tiles)
+                  Expanded(
+                    child: _HubTile(
+                      key: Key('watch.learnHub.$tab'),
+                      icon: icon,
+                      label: label,
+                      background: background,
+                      foreground: foreground,
+                      onTap: () => context.push(AppRoutes.childLearnTab(tab)),
+                    ),
                   ),
-                ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
