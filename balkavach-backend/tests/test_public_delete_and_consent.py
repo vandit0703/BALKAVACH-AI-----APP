@@ -27,7 +27,8 @@ def test_public_delete_account_page_accessible_with_csp_and_privacy_link(api):
 	assert res.headers.get("Cache-Control") == "no-store"
 	assert res.headers.get("X-Frame-Options") == "DENY"
 	assert "nonce-" in (res.headers.get("Content-Security-Policy") or "")
-	assert "https://balkavach.tech/privacy-policy" in res.text
+	# The legal pages are served by this same (API) host, so the link is relative.
+	assert 'href="/privacy-policy"' in res.text
 	assert "permanently deletes" in res.text
 
 
@@ -129,7 +130,8 @@ def test_public_delete_confirm_reports_503_when_storage_pending(api, monkeypatch
 
 
 def test_consent_versioning_status_and_reconsent_flow(api):
-	ctx = api.family_with_child()
+	parent = api.register_parent()
+	ctx = {"parent": parent, "family": api.create_family(parent["token"])}
 	admin = api.make_admin()
 
 	# Initially unaccepted -> reconsent_required=True, is_draft=True (2026-10-draft)
@@ -168,6 +170,53 @@ def test_consent_versioning_status_and_reconsent_flow(api):
 	assert status3["reconsent_required"] is True
 	assert status3["is_draft"] is False
 	assert set(status3["missing_or_outdated"]) == {"parent_guardian_terms", "privacy_policy"}
+
+
+def test_consent_withdrawal_and_reconsent_end_to_end(api):
+	parent = api.register_parent()
+	ctx = {"parent": parent, "family": api.create_family(parent["token"])}
+	other = api.family_with_child()
+	family_id = ctx["family"]["id"]
+	token = ctx["parent"]["token"]
+	base = f"/settings/families/{family_id}"
+
+	rec = api.post(
+		f"{base}/consents",
+		token,
+		{"consent_type": "parent_guardian_terms", "document_version": "2026-10-draft", "accepted": True},
+	)
+	assert rec.status_code == 201
+	consent = rec.json()
+	assert consent["revoked_at"] is None
+	assert api.get(f"{base}/consent-status", token).json()["reconsent_required"] is False
+
+	# Another family's parent and a child cannot withdraw this parent's consent.
+	ctx["child"] = api.create_child(token, family_id, consent=False)
+	assert api.post(f"/settings/consents/{consent['id']}/revoke", other["parent"]["token"], {}).status_code == 404
+	assert api.post(f"/settings/consents/{consent['id']}/revoke", ctx["child"]["token"], {}).status_code == 403
+
+	revoked = api.post(f"/settings/consents/{consent['id']}/revoke", token, {})
+	assert revoked.status_code == 200
+	first_revoked_at = revoked.json()["revoked_at"]
+	assert first_revoked_at is not None
+	# Withdrawing again is a no-op that keeps the original time.
+	again = api.post(f"/settings/consents/{consent['id']}/revoke", token, {})
+	assert again.status_code == 200 and again.json()["revoked_at"] == first_revoked_at
+
+	# The record is kept (audit trail) but no longer counts.
+	rows = api.get(f"{base}/consents", token).json()
+	assert [r["id"] for r in rows] == [consent["id"]] and rows[0]["revoked_at"] == first_revoked_at
+	status = api.get(f"{base}/consent-status", token).json()
+	assert status["reconsent_required"] is True
+	assert status["missing_or_outdated"] == ["parent_guardian_terms"]
+
+	# Accepting again restores it.
+	assert api.post(
+		f"{base}/consents",
+		token,
+		{"consent_type": "parent_guardian_terms", "document_version": "2026-10-draft", "accepted": True},
+	).status_code == 201
+	assert api.get(f"{base}/consent-status", token).json()["reconsent_required"] is False
 
 
 def test_public_delete_expired_replayed_max_attempts_and_cross_account(api, monkeypatch):

@@ -64,7 +64,10 @@ class _FakeSession:
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
+	from tests.harness import bypass_consent_gates
+
+	bypass_consent_gates(monkeypatch)  # fake sessions; consent gates are tested in test_consent_enforcement.py
 	try:
 		yield TestClient(app)
 	finally:

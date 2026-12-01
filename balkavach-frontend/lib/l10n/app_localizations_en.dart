@@ -119,7 +119,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get consentCheckbox =>
-      'I confirm I am the parent or legal guardian and agree to the Terms of Service & Child Data Protection Policy.';
+      'I confirm that I am the parent or lawful guardian of each child I add to BALKAVACH, that I have read the Privacy Policy and the Terms of Service, and that I agree to them, including the processing of my child\'s personal data described in the Privacy Policy.';
+
+  @override
+  String get consentSelfDeclarationNote =>
+      'This is your own declaration. When you sign up, BALKAVACH checks only that you can receive email at your address. It does not verify your identity, your age or your relationship to the child.';
 
   @override
   String get consentCheckboxRequired =>
@@ -127,6 +131,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get consentContinue => 'I Agree & Continue';
+
+  @override
+  String get consentReadPrivacy => 'Read the Privacy Policy';
+
+  @override
+  String get consentReadTerms => 'Read the Terms of Service';
+
+  @override
+  String get settingsContactGrievance => 'Privacy & grievance contact';
+
+  @override
+  String get settingsWithdrawConsent => 'Withdraw consent';
+
+  @override
+  String get settingsWithdrawConsentBody =>
+      'You can withdraw consent at any time. To stop online speech recognition for a child, turn off that child\'s microphone in \"Talk to Panda: microphone\". To withdraw consent for BALKAVACH as a whole, delete your account; your family\'s data is then deleted as described in the Privacy Policy.';
+
+  @override
+  String get settingsWithdrawConsentMicrophone => 'Microphone settings';
+
+  @override
+  String get settingsWithdrawConsentDelete => 'Delete my account';
 
   @override
   String get roleTitle => 'Who is using BALKAVACH?';
@@ -1727,6 +1753,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorRewardPending => 'That reward was already asked for.';
+
+  @override
+  String get errorConsentRequired =>
+      'A parent needs to accept the current Privacy Policy and Terms of Service in the parent app before this can continue.';
+
+  @override
+  String get errorConsentVersionMismatch =>
+      'The Privacy Policy or Terms of Service has been updated. Please reopen the app and accept the current version.';
 
   @override
   String get errorRewardUnavailable => 'That reward isn\'t available any more.';
@@ -4025,4 +4059,258 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsTermsOfService => 'Terms of Service';
+
+  @override
+  String get guideWelcomeTitle => 'Welcome to BALKAVACH! 👋';
+
+  @override
+  String get guideWelcomeBody =>
+      'Let\'s help you get familiar with the app and its features.';
+
+  @override
+  String get guideWelcomeCardTitle => 'Take a quick tour';
+
+  @override
+  String get guideWelcomeCardBodyParent =>
+      'Learn about navigation, notifications, missions and Panda.';
+
+  @override
+  String get guideWelcomeCardBodyChild =>
+      'See where your missions, rewards, videos and Panda live.';
+
+  @override
+  String get guideStartTour => 'Start Tour';
+
+  @override
+  String get guideMaybeLater => 'Maybe Later';
+
+  @override
+  String get guideNext => 'Next';
+
+  @override
+  String get guideBack => 'Back';
+
+  @override
+  String get guideSkip => 'Skip tour';
+
+  @override
+  String get guideDone => 'Done';
+
+  @override
+  String guideStepCounter(int current, int total) {
+    return 'Step $current of $total';
+  }
+
+  @override
+  String get guideTourLabel => 'Guided tour';
+
+  @override
+  String get guideAppGuideTitle => 'App Guide';
+
+  @override
+  String get guideAppGuideBodyParent =>
+      'Replay the tour of the Parent Hub any time.';
+
+  @override
+  String get guideAppGuideBodyChild => 'Want to see the tour again?';
+
+  @override
+  String get guideReplayParent => 'Replay Parent tour';
+
+  @override
+  String get guideReplayChild => 'Watch the tour again';
+
+  @override
+  String get guideParentStep1Title => 'Notifications';
+
+  @override
+  String get guideParentStep1Body =>
+      'Updates about mission submissions, reward requests and your account appear here. The badge shows how many are unread. You can filter them by type and mark all as read.';
+
+  @override
+  String get guideParentStep2Title => 'Settings';
+
+  @override
+  String get guideParentStep2Body =>
+      'Change the language and time zone, choose which notifications you get and set quiet hours, invite family, or delete your account. Panda permissions are here too: your child can chat with Panda only after you approve, and in Talk to Panda: microphone you choose which children may talk to Panda out loud.';
+
+  @override
+  String get guideParentStep3Title => 'Sign out';
+
+  @override
+  String get guideParentStep3Body =>
+      'Signs you out of this device straight away.';
+
+  @override
+  String get guideParentStep4Title => 'Create your family';
+
+  @override
+  String get guideParentStep4Body =>
+      'Name your family to start adding children and missions.';
+
+  @override
+  String get guideParentStep5Title => 'Approvals';
+
+  @override
+  String get guideParentStep5Body =>
+      'When your child finishes a mission, review their photo or note here. Approve it, ask them to try again, or decline. Stars, XP and video time are given only after you approve.';
+
+  @override
+  String get guideParentStep6Title => 'Rewards';
+
+  @override
+  String get guideParentStep6Body =>
+      'Create rewards your child can ask for with stars. Approve or decline their requests, mark rewards as given, and see the history.';
+
+  @override
+  String get guideParentStep7Title => 'Weekly reports';
+
+  @override
+  String get guideParentStep7Body =>
+      'See each child\'s week: missions, categories and streaks. You can share or copy a report.';
+
+  @override
+  String get guideParentStep8Title => 'Add a child';
+
+  @override
+  String get guideParentStep8Body =>
+      'Create a profile for each child. From a child\'s profile you can set their sign-in details, create a one-time link code for their own device, see their video history and manage devices.';
+
+  @override
+  String get guideParentStep9Title => 'Start child mode';
+
+  @override
+  String get guideParentStep9Body =>
+      'Hand this phone to your child. To come back, use Parent Gate and sign in with your email and password.';
+
+  @override
+  String get guideParentStep10Title => 'New mission';
+
+  @override
+  String get guideParentStep10Body =>
+      'Create a mission: pick an idea or write your own, choose a child or everyone, a due date, stars, XP and video time. You can also ask your child to watch a video first. Your child also gets daily mission choices.';
+
+  @override
+  String get guideParentStep11Title => 'Help & App Guide';
+
+  @override
+  String get guideParentStep11Body =>
+      'Replay this tour and read answers to common questions any time from Settings, then Help & Support.';
+
+  @override
+  String get guideChildStep1Title => 'Home';
+
+  @override
+  String get guideChildStep1Body => 'Your videos live here.';
+
+  @override
+  String get guideChildStep2Title => 'Video time';
+
+  @override
+  String get guideChildStep2Body =>
+      'This shows how much video time you have left. Approved missions add more.';
+
+  @override
+  String get guideChildStep3Title => 'Learn';
+
+  @override
+  String get guideChildStep3Body =>
+      'Tap Videos, Quizzes or Shorts to learn something new. Try a quiz!';
+
+  @override
+  String get guideChildStep4Title => 'Missions';
+
+  @override
+  String get guideChildStep4Body =>
+      'Pick a mission, do it, then send a photo or a note. When a grown-up says yes, you get stars and video time.';
+
+  @override
+  String get guideChildStep5Title => 'Rewards';
+
+  @override
+  String get guideChildStep5Body =>
+      'Use your stars to ask for rewards. Your badges are here too.';
+
+  @override
+  String get guideChildStep6Title => 'Garden';
+
+  @override
+  String get guideChildStep6Body =>
+      'Your garden grows when your missions are approved.';
+
+  @override
+  String get guideChildStep7Title => 'Profile';
+
+  @override
+  String get guideChildStep7Body =>
+      'See your level and stars, and change the language.';
+
+  @override
+  String get guideChildStep8Title => 'Talk to Panda';
+
+  @override
+  String get guideChildStep8Body =>
+      'Tap Panda to chat by typing or by holding the microphone. A grown-up has to say yes before you can chat. On the mission screens, tap Panda to hear another line.';
+
+  @override
+  String get guideChildStep9Title => 'Messages';
+
+  @override
+  String get guideChildStep9Body =>
+      'The bell shows your news, like when a mission is approved.';
+
+  @override
+  String get guideChildStep10Title => 'Grown-ups only';
+
+  @override
+  String get guideChildStep10Body => 'This button is for grown-ups.';
+
+  @override
+  String get guideChildStep11Title => 'See this again';
+
+  @override
+  String get guideChildStep11Body =>
+      'You can watch this tour again from your Profile.';
+
+  @override
+  String get crashReportsTitle => 'Send crash reports';
+
+  @override
+  String get crashReportsSubtitle =>
+      'Optional. Helps us find and fix app crashes. Off unless you turn it on.';
+
+  @override
+  String get crashReportsUnavailable =>
+      'Crash reporting is not set up in this version of the app.';
+
+  @override
+  String get crashReportsWhatIsSent => 'What is sent';
+
+  @override
+  String get crashReportsDetails =>
+      'When the app crashes or hits an unexpected error, a report is sent to Firebase Crashlytics, a Google service. It contains the error, the place in the app\'s code where it happened, the app version, the phone model and Android version, and a random installation ID. Reports do not include names, email addresses, passwords, sign-in codes, photos, voice recordings or anything your child types; error text is filtered on the phone before it is sent.';
+
+  @override
+  String get crashReportsScope =>
+      'This choice applies to this phone only, including Child Mode on it. Turning it off stops new reports and deletes reports that have not been sent yet.';
+
+  @override
+  String get crashReportsTurnedOn => 'Crash reports turned on.';
+
+  @override
+  String get crashReportsTurnedOff => 'Crash reports turned off.';
+
+  @override
+  String get crashReportsSaveFailed =>
+      'Could not change this setting. Please try again.';
+
+  @override
+  String get crashReportsTestCrash => 'Send test crash (test build only)';
+
+  @override
+  String get crashReportsTestNonFatal =>
+      'Send test non-fatal (test build only)';
+
+  @override
+  String get crashReportsTestNonFatalSent => 'Test non-fatal report recorded.';
 }

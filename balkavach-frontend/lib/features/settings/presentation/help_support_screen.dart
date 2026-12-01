@@ -6,6 +6,8 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/brand_header.dart';
+import '../../guide/domain/guide_models.dart';
+import '../../guide/presentation/app_guide_card.dart';
 
 /// Localized Help & Support screen (DEC-07 / Workstream 5).
 ///
@@ -38,10 +40,7 @@ class HelpSupportScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               spacing: AppSpacing.xs,
               children: [
-                Text(
-                  l10n.settingsHelpTitle,
-                  style: context.text.titleLarge,
-                ),
+                Text(l10n.settingsHelpTitle, style: context.text.titleLarge),
                 Text(
                   l10n.settingsHelpSubtitle,
                   style: context.text.bodyMedium?.copyWith(
@@ -50,6 +49,11 @@ class HelpSupportScreen extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          const AppGuideCard(
+            key: Key('help.appGuide'),
+            mode: GuideMode.parent,
+            buttonKey: Key('help.appGuide.parentTour'),
           ),
           for (var i = 0; i < faqs.length; i++)
             AppCard(
@@ -113,7 +117,7 @@ class HelpSupportScreen extends StatelessWidget {
       ),
       (
         'મિશન અને માતા-પિતાની મંજૂરી કેવી રીતે કામ કરે છે?',
-        'બાળક મિશન પૂર્ણ કરીને ફોટો અથવા નોંધ સબમિટ કરે છે. માતા-પિતા મંજૂર કરે ત્યારે જ 10 સ્ટાર, 15 XP અને 15 મિનિટનો વિડિયો સમય મળે છે.',
+        'બાળક મિશન પૂર્ણ કરીને ફોટો અથવા નોંધ સબમિટ કરે છે. સ્ટાર, XP અને વિડિયો સમય માતા-પિતા મંજૂર કરે પછી જ મળે છે. દૈનિક મિશનમાં 10 સ્ટાર અને 15 XP મળે છે; તમે બનાવેલા મિશન માટે સ્ટાર અને XP તમે નક્કી કરો છો.',
       ),
       (
         'સ્ટાર, XP અને ઇનામનો ઇતિહાસ',
@@ -121,7 +125,7 @@ class HelpSupportScreen extends StatelessWidget {
       ),
       (
         'કમાયેલો વિડિયો સમય અને કેરી-ફોરવર્ડ',
-        'દરેક મંજૂર મિશન પર 15 મિનિટ (900 સેકન્ડ) મળે છે. મફત દૈનિક સમય શૂન્ય છે. વણવપરાયેલ કમાયેલો સમય આગળના દિવસે પણ જળવાઈ રહે છે અને સમય શૂન્ય થતાં પ્લેબેક બંધ થાય છે.',
+        'દરેક બાળકને દરરોજ 15 મિનિટ મફત વિડિયો સમય મળે છે; ન વપરાયેલો મફત સમય બીજા દિવસે આગળ જતો નથી. દરેક મંજૂર દૈનિક મિશન 3 મિનિટ 45 સેકન્ડ (225 સેકન્ડ) ઉમેરે છે. તમે બનાવેલા મિશન માટે વિડિયો સમય તમે નક્કી કરો છો. તમે બનાવેલું પુનરાવર્તિત મિશન દરેક બાળકને દિવસમાં વધુમાં વધુ એક વખત વિડિયો સમય આપે છે; તેના સ્ટાર અને XP દરેક મંજૂરી પર મળે છે. મિશનથી મળતો વિડિયો સમય પરિવારની દૈનિક મર્યાદા સુધી જ મળે છે, અને ન વપરાયેલો કમાયેલો મિશન સમય આગળના દિવસોમાં પણ જળવાઈ રહે છે. સમય પૂરો થતાં વિડિયો બંધ થાય છે.',
       ),
       (
         'વિડિયો સલામતી',
@@ -143,7 +147,7 @@ class HelpSupportScreen extends StatelessWidget {
       ),
       (
         'मिशन और माता-पिता की स्वीकृति कैसे काम करती है?',
-        'बच्चा मिशन पूरा करके फ़ोटो या नोट सबमिट करता है। माता-पिता की स्वीकृति पर ही 10 स्टार, 15 XP और 15 मिनट का वीडियो समय मिलता है।',
+        'बच्चा मिशन पूरा करके फ़ोटो या नोट सबमिट करता है। स्टार, XP और वीडियो समय माता-पिता की स्वीकृति के बाद ही मिलते हैं। दैनिक मिशन पर 10 स्टार और 15 XP मिलते हैं; आपके बनाए मिशन के स्टार और XP आप तय करते हैं।',
       ),
       (
         'स्टार, XP और इनाम इतिहास',
@@ -151,7 +155,7 @@ class HelpSupportScreen extends StatelessWidget {
       ),
       (
         'अर्जित वीडियो समय और कैरी-फ़ॉरवर्ड',
-        'प्रत्येक स्वीकृत मिशन पर 15 मिनट (900 सेकंड) मिलते हैं। निःशुल्क दैनिक समय शून्य है। बचा हुआ अर्जित समय अगले दिन भी उपलब्ध रहता है और शून्य होने पर प्लेबैक रुक जाता है।',
+        'हर बच्चे को रोज़ 15 मिनट का निःशुल्क वीडियो समय मिलता है; बचा हुआ निःशुल्क समय अगले दिन नहीं जुड़ता। हर स्वीकृत दैनिक मिशन 3 मिनट 45 सेकंड (225 सेकंड) जोड़ता है। आपके बनाए मिशन का वीडियो समय आप तय करते हैं। आपका बनाया दोहराने वाला मिशन हर बच्चे को दिन में अधिकतम एक बार वीडियो समय देता है; उसके स्टार और XP हर स्वीकृति पर मिलते हैं। मिशन से मिलने वाला वीडियो समय परिवार की दैनिक सीमा तक ही मिलता है, और बचा हुआ अर्जित मिशन समय आगे के दिनों में भी उपलब्ध रहता है। समय खत्म होने पर वीडियो रुक जाता है।',
       ),
       (
         'वीडियो सुरक्षा',
@@ -173,7 +177,7 @@ class HelpSupportScreen extends StatelessWidget {
       ),
       (
         'How do missions and parent approvals work?',
-        'Children complete a mission and submit a photo or note. Only after parent approval are 10 Stars, 15 XP, and 15 minutes of video time granted.',
+        'Children complete a mission and submit a photo or note. Stars, XP and video time are granted only after a parent approves. Daily missions give 10 Stars and 15 XP; for missions you create, you choose the Stars and XP.',
       ),
       (
         'How do Stars, XP, and reward history work?',
@@ -181,7 +185,7 @@ class HelpSupportScreen extends StatelessWidget {
       ),
       (
         'How does earned video time and carry-forward work?',
-        'Each approved mission grants 15 minutes (900 seconds). Free daily allowance is zero. Unused earned time carries forward across days, and playback stops immediately at zero.',
+        'Each child gets 15 minutes of free video time every day; unused free time does not carry over to the next day. Each approved daily mission adds 3 minutes 45 seconds (225 seconds). For missions you create, you choose the video time. A repeating mission you create adds video time at most once per day for each child; its Stars and XP are given on every approval. Mission video time is granted up to the family\'s daily limit, and unused earned mission time carries forward to later days. Videos stop when no time is left.',
       ),
       (
         'How is video safety controlled?',

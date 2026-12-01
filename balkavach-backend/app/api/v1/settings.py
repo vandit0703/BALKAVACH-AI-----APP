@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user, require_parent
@@ -14,6 +14,7 @@ from app.schemas.companion import (
 	PandaVoiceConsentPublic,
 	PandaVoiceConsentUpdate,
 )
+from app.services import consent_service
 from app.services import notification_preferences_service as notification_preferences
 from app.services import panda_chat_access_service as panda_chat_access
 from app.services import panda_voice_consent_service as panda_voice
@@ -191,27 +192,55 @@ def update_notification_preferences(
 def create_consent(
 	family_id: UUID,
 	request: ConsentCreate,
+	response: Response,
 	parent=Depends(require_parent),
 	session: Session = Depends(get_db),
 ) -> ConsentPublic:
+	"""Record that this parent accepted the server's *current* version of a configured document.
+
+	The version is owned by the server (``consent_versions``): any other version, a refusal, a child scope
+	or an unconfigured type is rejected (``consent_service.validate_submission``). Re-sending an accepted
+	version returns the existing record (200) instead of a duplicate.
+	"""
 	_require_family(session, family_id, parent.id)
-	if request.child_id:
-		ChildProfile = get_model("ChildProfile")
-		if not session.query(ChildProfile.id).filter(
-			ChildProfile.id == request.child_id,
-			ChildProfile.family_id == family_id,
-		).first():
-			raise HTTPException(status_code=404, detail="Child profile not found")
-	ConsentRecord = get_model("ConsentRecord")
-	now = utc_naive(datetime.now(timezone.utc))
-	consent = ConsentRecord(
-		family_id=family_id,
-		child_id=request.child_id,
-		parent_user_id=parent.id,
+	version = consent_service.validate_submission(
+		session,
 		consent_type=request.consent_type,
 		document_version=request.document_version,
 		accepted=request.accepted,
-		accepted_at=now if request.accepted else None,
+		child_id=request.child_id,
+	)
+	Family = get_model("Family")
+	# Serialise concurrent submissions for one family so a double tap cannot create two active records.
+	session.query(Family.id).filter(Family.id == family_id).with_for_update().first()
+	ConsentRecord = get_model("ConsentRecord")
+	existing = (
+		session.query(ConsentRecord)
+		.filter(
+			ConsentRecord.family_id == family_id,
+			ConsentRecord.parent_user_id == parent.id,
+			ConsentRecord.consent_type == request.consent_type,
+			ConsentRecord.child_id.is_(None),
+			ConsentRecord.document_version == version,
+			ConsentRecord.accepted.is_(True),
+			ConsentRecord.revoked_at.is_(None),
+		)
+		.order_by(ConsentRecord.created_at.desc())
+		.first()
+	)
+	if existing is not None:
+		session.rollback()
+		response.status_code = 200
+		return ConsentPublic.model_validate(existing)
+	now = utc_naive(datetime.now(timezone.utc))
+	consent = ConsentRecord(
+		family_id=family_id,
+		child_id=None,
+		parent_user_id=parent.id,
+		consent_type=request.consent_type,
+		document_version=version,
+		accepted=True,
+		accepted_at=now,
 		revoked_at=None,
 		created_at=now,
 	)
@@ -241,38 +270,54 @@ def get_family_consent_status(
 	parent=Depends(require_parent),
 	session: Session = Depends(get_db),
 ) -> dict:
-	"""Compare family's active accepted consents against server-configured document versions."""
-	from app.services import app_settings_service
+	"""Compare the family's counting consents with the server-configured document versions.
 
+	Only accepted, unrevoked records from parents who are still active members count, the same rule the
+	access gates use. ``family_consent_active`` / ``parent_consent_active`` describe the enforced type.
+	"""
 	_require_family(session, family_id, parent.id)
-	values, _ = app_settings_service.read_all(session)
-	required: dict[str, str] = dict(values.get("consent_versions") or {})
+	required = consent_service.required_versions(session)
 	ConsentRecord = get_model("ConsentRecord")
+	FamilyMember = get_model("FamilyMember")
+	User = get_model("User")
 	rows = (
 		session.query(ConsentRecord)
+		.join(
+			FamilyMember,
+			(FamilyMember.user_id == ConsentRecord.parent_user_id) & (FamilyMember.family_id == ConsentRecord.family_id),
+		)
+		.join(User, User.id == ConsentRecord.parent_user_id)
 		.filter(
 			ConsentRecord.family_id == family_id,
+			ConsentRecord.child_id.is_(None),
+			ConsentRecord.consent_type.in_(list(required)),
 			ConsentRecord.accepted.is_(True),
 			ConsentRecord.revoked_at.is_(None),
+			FamilyMember.is_active.is_(True),
+			User.role == "parent",
+			User.is_active.is_(True),
 		)
-		.order_by(ConsentRecord.created_at.desc())
 		.all()
 	)
+	current_types = {row.consent_type for row in rows if row.document_version == required.get(row.consent_type)}
 	accepted: dict[str, str] = {}
-	for row in rows:
-		if row.consent_type not in accepted:
-			accepted[row.consent_type] = row.document_version
-	missing = [
-		ctype
-		for ctype, ver in required.items()
-		if accepted.get(ctype) != ver
-	]
+	for row in sorted(rows, key=lambda r: r.created_at, reverse=True):
+		if row.consent_type in current_types:
+			if row.document_version == required[row.consent_type]:
+				accepted[row.consent_type] = row.document_version
+		else:
+			accepted.setdefault(row.consent_type, row.document_version)
+	missing = [ctype for ctype in required if ctype not in current_types]
 	return {
 		"required_versions": required,
 		"accepted_versions": accepted,
 		"missing_or_outdated": missing,
 		"reconsent_required": bool(missing),
 		"is_draft": any(str(v).endswith("-draft") for v in required.values()),
+		"enforced_type": consent_service.ENFORCED_TYPE,
+		"family_consent_active": consent_service.family_has_consent(session, family_id),
+		"parent_consent_active": consent_service.parent_has_consent(session, family_id, parent.id),
+		"enforcement_enabled": consent_service.enforcement_enabled(),
 	}
 
 

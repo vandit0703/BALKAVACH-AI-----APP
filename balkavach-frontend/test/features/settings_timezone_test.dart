@@ -235,10 +235,20 @@ void main() {
       'email is honest: stored setting with no delivery is not a switch',
       (tester) async {
         await pump(tester, zone: 'Asia/Kolkata');
+        // Only settings that really work are switches: push and the
+        // optional crash reporting. Email (stored, never delivered) is not.
         expect(
-          find.byType(SwitchListTile),
-          findsOneWidget,
-          reason: 'only push is a working switch',
+          [
+            for (final tile in tester.widgetList<SwitchListTile>(
+              find.byType(SwitchListTile, skipOffstage: false),
+            ))
+              tile.key,
+          ],
+          unorderedEquals(const [
+            Key('settings.push'),
+            Key('settings.crashReports.switch'),
+          ]),
+          reason: 'only push and crash reporting are working switches',
         );
         expect(find.text("BALKAVACH doesn't send emails yet."), findsOneWidget);
       },

@@ -206,6 +206,9 @@ def _get_model(name: str):
 def approval_db(monkeypatch) -> Session:
 	"""A session shaped like production (``autoflush=False``) with every ``get_model`` pointing at this world."""
 	import app.db.base as db_base
+	from tests.harness import bypass_consent_gates
+
+	bypass_consent_gates(monkeypatch)  # this world has no consent tables
 
 	original = db_base.get_model
 	original_has = db_base.has_model

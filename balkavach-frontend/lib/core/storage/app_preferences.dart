@@ -19,6 +19,22 @@ class AppPreferences {
   static const _levelSeenPrefix = 'child.milestone.level.';
   static const _badgesSeenPrefix = 'child.milestone.badges.';
   static const _approvalBaselinePrefix = 'child.approval_baseline.';
+  static const _guidePrefix = 'guide.';
+  static const _crashReportingKey = 'diagnostics.crash_reporting_enabled';
+
+  /// Whether a parent allowed crash reports from this phone. Off until a
+  /// parent turns it on in Parent Settings; applies to Child Mode too.
+  bool get crashReportingEnabled => _prefs.getBool(_crashReportingKey) ?? false;
+
+  Future<void> setCrashReportingEnabled(bool enabled) =>
+      _prefs.setBool(_crashReportingKey, enabled);
+
+  /// Stored guided-tour progress for [key] (a mode, version and id such as
+  /// `parent.v1.<userId>`; never a name), or `null` when never stored.
+  String? guideProgress(String key) => _prefs.getString('$_guidePrefix$key');
+
+  Future<void> setGuideProgress(String key, String value) =>
+      _prefs.setString('$_guidePrefix$key', value);
 
   String? get languageCode => _prefs.getString(_languageKey);
 

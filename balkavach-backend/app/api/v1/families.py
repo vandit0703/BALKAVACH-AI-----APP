@@ -11,6 +11,7 @@ from app.core.security import hash_password
 from app.core.child_credentials import encrypt_child_password, decrypt_child_password
 from app.db.base import get_model
 from app.db.session import get_db
+from app.services import consent_service
 from app.schemas.user import (
 	ChildCreate,
 	ChildCredentialsPublic,
@@ -105,6 +106,8 @@ def create_child(
 	session: Session = Depends(get_db),
 ) -> ChildPublic:
 	_require_membership(session, family_id, user.id)
+	# Server-side gate (not only the app): the acting parent must have accepted the current documents.
+	consent_service.require_parent_consent(session, family_id, user.id)
 	User = get_model("User")
 	ChildProfile = get_model("ChildProfile")
 	FamilyMember = get_model("FamilyMember")
@@ -197,6 +200,7 @@ def set_child_credentials(
 	).one_or_none()
 	if child is None:
 		raise HTTPException(status_code=404, detail="Child profile not found")
+	consent_service.require_family_consent(session, family_id)
 	User = get_model("User")
 	child_user = session.query(User).filter(User.id == child.user_id, User.role == "child").with_for_update().one_or_none()
 	if child_user is None:
@@ -254,6 +258,9 @@ def update_child(
 	)
 	if child is None:
 		raise HTTPException(status_code=404, detail="Child profile not found")
+	# Pausing a child only reduces processing, so it stays available without a current consent.
+	if request.model_dump(exclude_unset=True) != {"is_active": False}:
+		consent_service.require_family_consent(session, family_id)
 	updates = request.model_dump(exclude_unset=True)
 	for field in ("display_name", "date_of_birth", "is_active"):
 		if field in updates:
@@ -381,6 +388,7 @@ def update_child_interests(
 	)
 	if child is None:
 		raise HTTPException(status_code=404, detail="Child profile not found")
+	consent_service.require_family_consent(session, family_id)
 	if not hasattr(child, "interests"):
 		# Schema without migration 0022: refuse rather than report a save that
 		# was never stored.
@@ -431,6 +439,7 @@ def create_child_link_code(
 	)
 	if child is None:
 		raise HTTPException(status_code=404, detail="Child profile not found")
+	consent_service.require_family_consent(session, family_id)
 
 	ChildLinkCode = get_model("ChildLinkCode")
 	now_utc = datetime.now(timezone.utc)

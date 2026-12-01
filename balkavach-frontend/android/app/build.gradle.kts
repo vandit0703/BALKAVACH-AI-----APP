@@ -102,9 +102,14 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
 
-// Push notifications need the Firebase configuration file from your own
-// Firebase project (see docs/push-notifications-setup.md). Without it the app
-// still builds and runs; push is simply not available.
+// Push notifications and crash reporting need the Firebase configuration file
+// from your own Firebase project (see docs/push-notifications-setup.md and
+// docs/firebase-crashlytics-setup.md). Without it the app still builds and
+// runs; push and crash reporting are simply not available.
+// The Crashlytics plugin uploads the R8 mapping file for release builds so
+// stack traces are readable. Collection itself stays off until a parent opts
+// in (see the manifest meta-data `firebase_crashlytics_collection_enabled`).
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
 }

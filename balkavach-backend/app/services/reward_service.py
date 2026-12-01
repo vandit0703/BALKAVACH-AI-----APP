@@ -184,6 +184,9 @@ def review_redemption(session: Session, redemption_id: UUID, parent, request: Re
 	ChildProfile = get_model("ChildProfile")
 	child = session.query(ChildProfile).filter(ChildProfile.id == redemption.child_id).with_for_update().one()
 	_family_membership(session, child.family_id, parent.id)
+	from app.services import consent_service
+
+	consent_service.require_family_consent(session, child.family_id)
 	if redemption.status != "pending":
 		raise APIError(409, "redemption_already_reviewed", "This redemption has already been reviewed")
 
@@ -237,6 +240,9 @@ def fulfill_redemption(session: Session, redemption_id: UUID, parent):
 	ChildProfile = get_model("ChildProfile")
 	child = session.query(ChildProfile).filter(ChildProfile.id == redemption.child_id).with_for_update().one()
 	_family_membership(session, child.family_id, parent.id)
+	from app.services import consent_service
+
+	consent_service.require_family_consent(session, child.family_id)
 	if redemption.status != "approved":
 		raise APIError(409, "redemption_not_approved", "Only an approved redemption can be fulfilled")
 	Reward = get_model("Reward")

@@ -24,6 +24,7 @@ import '../../child_profile/presentation/family_providers.dart';
 import '../../onboarding/presentation/onboarding_controller.dart';
 import '../../sharing/presentation/invite_screen.dart';
 import '../data/settings_repository.dart';
+import 'crash_reporting_card.dart';
 import 'settings_providers.dart';
 
 const languageNames = {'en': 'English', 'gu': 'ગુજરાતી', 'hi': 'हिन्दी'};
@@ -106,6 +107,7 @@ class ParentSettingsScreen extends ConsumerWidget {
             ),
           ),
           if (family != null) _PrivacyCard(familyId: family.id),
+          const CrashReportingCard(),
           AppCard(
             key: const Key('settings.deleteAccount'),
             onTap: () => _confirmDeleteAccount(context, ref),
@@ -630,6 +632,37 @@ class _PrivacyCard extends ConsumerWidget {
             ),
             _ => const LinearProgressIndicator(),
           },
+          const Divider(height: 1),
+          // Withdrawal paths that exist today: per-child microphone consent,
+          // or deleting the account (the existing deletion flow). There is no
+          // in-app revoke of the parent terms on its own: the app cannot run
+          // without it, and onboarding would record it again.
+          Text(
+            l10n.settingsWithdrawConsent,
+            key: const Key('settings.withdrawConsent'),
+            style: context.text.titleSmall,
+          ),
+          Text(l10n.settingsWithdrawConsentBody, style: context.text.bodySmall),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            children: [
+              TextButton.icon(
+                key: const Key('settings.withdrawConsent.microphone'),
+                onPressed: () =>
+                    context.push(AppRoutes.parentPandaVoiceConsent),
+                icon: const Icon(Icons.mic_off_rounded, size: 20),
+                label: Text(l10n.settingsWithdrawConsentMicrophone),
+              ),
+              TextButton.icon(
+                key: const Key('settings.withdrawConsent.delete'),
+                style: TextButton.styleFrom(foregroundColor: colors.error),
+                onPressed: () => _confirmDeleteAccount(context, ref),
+                icon: const Icon(Icons.delete_forever_outlined, size: 20),
+                label: Text(l10n.settingsWithdrawConsentDelete),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -804,9 +837,11 @@ class _SafetyCard extends ConsumerWidget {
             leading: const Icon(Icons.privacy_tip_outlined, size: 20),
             title: Text(l10n.settingsPrivacyPolicy),
             trailing: const Icon(Icons.open_in_new_rounded, size: 18),
-            onTap: () => ref
-                .read(linkOpenerProvider)
-                .open(ref.read(appConfigProvider).privacyPolicyUri),
+            onTap: () => _openLegalLink(
+              context,
+              ref,
+              ref.read(appConfigProvider).privacyPolicyUri,
+            ),
           ),
           ListTile(
             key: const Key('settings.termsOfService'),
@@ -815,14 +850,43 @@ class _SafetyCard extends ConsumerWidget {
             leading: const Icon(Icons.description_outlined, size: 20),
             title: Text(l10n.settingsTermsOfService),
             trailing: const Icon(Icons.open_in_new_rounded, size: 18),
-            onTap: () => ref
-                .read(linkOpenerProvider)
-                .open(ref.read(appConfigProvider).termsUri),
+            onTap: () => _openLegalLink(
+              context,
+              ref,
+              ref.read(appConfigProvider).termsUri,
+            ),
+          ),
+          ListTile(
+            key: const Key('settings.contactGrievance'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            leading: const Icon(Icons.support_agent_rounded, size: 20),
+            title: Text(l10n.settingsContactGrievance),
+            trailing: const Icon(Icons.open_in_new_rounded, size: 18),
+            onTap: () => _openLegalLink(
+              context,
+              ref,
+              ref.read(appConfigProvider).contactUri,
+            ),
           ),
         ],
       ),
     );
   }
+}
+
+/// Opens a published legal page in the browser; says so when nothing could.
+Future<void> _openLegalLink(
+  BuildContext context,
+  WidgetRef ref,
+  Uri uri,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final failed = AppLocalizations.of(context).learnOpenFailed;
+  if (await ref.read(linkOpenerProvider).open(uri)) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(failed)));
 }
 
 /// Account deletion. Three confirmed outcomes are kept apart:

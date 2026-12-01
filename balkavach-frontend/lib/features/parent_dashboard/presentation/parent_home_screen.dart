@@ -23,6 +23,10 @@ import '../../authentication/presentation/session_controller.dart';
 import '../../child_profile/domain/family_models.dart';
 import '../../child_profile/presentation/child_mode_launcher.dart';
 import '../../child_profile/presentation/family_providers.dart';
+import '../../guide/domain/guide_models.dart';
+import '../../guide/presentation/guide_host.dart';
+import '../../guide/presentation/guide_target.dart';
+import '../../guide/presentation/guide_tours.dart';
 import '../../missions/domain/mission_models.dart';
 import '../../missions/presentation/mission_providers.dart';
 import '../../notifications/domain/notification_category.dart';
@@ -39,62 +43,79 @@ class ParentHomeScreen extends ConsumerWidget {
     final session = ref.watch(sessionControllerProvider).value;
     final family = ref.watch(currentFamilyProvider);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: BrandTitle(title: l10n.parentHubTitle),
-        actions: [
-          const NotificationBell(audience: NotificationAudience.parent),
-          IconButton(
-            key: const Key('parent.settings'),
-            tooltip: l10n.settingsAppBar,
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () => context.push(AppRoutes.parentSettings),
-          ),
-          IconButton(
-            tooltip: l10n.parentSignOut,
-            icon: const Icon(Icons.logout_rounded),
-            onPressed: () =>
-                ref.read(sessionControllerProvider.notifier).signOut(),
-          ),
-          const SizedBox(width: AppSpacing.xs),
-        ],
-      ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          ref
-            ..invalidate(currentFamilyProvider)
-            ..invalidate(parentNotificationsProvider);
-          await refreshQuietly(ref.read(currentFamilyProvider.future));
-        },
-        child: switch (family) {
-          AsyncData(value: null) => _scroll([
-            if (session != null)
-              Text(
-                l10n.parentGreeting(session.user.fullName),
-                style: context.text.headlineMedium,
-              ),
-            const _CreateFamilyCard(),
-          ]),
-          AsyncData(value: final Family f) => _scroll([
-            if (session != null)
-              Text(
-                l10n.parentGreeting(session.user.fullName),
-                style: context.text.headlineMedium,
-              ),
-            _ConsentSyncNotice(familyId: f.id),
-            _TimezoneSync(familyId: f.id),
-            _QuickActions(familyId: f.id),
-            _ChildrenSection(familyId: f.id),
-            _MissionsSection(familyId: f.id),
-          ]),
-          AsyncError(:final error) => _scroll([
-            ErrorView(
-              error: error,
-              onRetry: () => ref.invalidate(currentFamilyProvider),
+    return GuideHost(
+      mode: GuideMode.parent,
+      steps: parentTourSteps,
+      // Offered once the hub knows whether a family exists, so the tour can
+      // tell which steps apply.
+      atHome: family.hasValue || family.hasError,
+      child: Scaffold(
+        appBar: AppBar(
+          title: BrandTitle(title: l10n.parentHubTitle),
+          actions: [
+            const GuideTarget(
+              id: GuideTargets.notificationsBell,
+              child: NotificationBell(audience: NotificationAudience.parent),
             ),
-          ]),
-          _ => const LoadingView(),
-        },
+            GuideTarget(
+              id: GuideTargets.parentSettings,
+              child: IconButton(
+                key: const Key('parent.settings'),
+                tooltip: l10n.settingsAppBar,
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () => context.push(AppRoutes.parentSettings),
+              ),
+            ),
+            GuideTarget(
+              id: GuideTargets.parentSignOut,
+              child: IconButton(
+                key: const Key('parent.signOut'),
+                tooltip: l10n.parentSignOut,
+                icon: const Icon(Icons.logout_rounded),
+                onPressed: () =>
+                    ref.read(sessionControllerProvider.notifier).signOut(),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+          ],
+        ),
+        body: RefreshIndicator(
+          onRefresh: () async {
+            ref
+              ..invalidate(currentFamilyProvider)
+              ..invalidate(parentNotificationsProvider);
+            await refreshQuietly(ref.read(currentFamilyProvider.future));
+          },
+          child: switch (family) {
+            AsyncData(value: null) => _scroll([
+              if (session != null)
+                Text(
+                  l10n.parentGreeting(session.user.fullName),
+                  style: context.text.headlineMedium,
+                ),
+              const _CreateFamilyCard(),
+            ]),
+            AsyncData(value: final Family f) => _scroll([
+              if (session != null)
+                Text(
+                  l10n.parentGreeting(session.user.fullName),
+                  style: context.text.headlineMedium,
+                ),
+              _ConsentSyncNotice(familyId: f.id),
+              _TimezoneSync(familyId: f.id),
+              _QuickActions(familyId: f.id),
+              _ChildrenSection(familyId: f.id),
+              _MissionsSection(familyId: f.id),
+            ]),
+            AsyncError(:final error) => _scroll([
+              ErrorView(
+                error: error,
+                onRetry: () => ref.invalidate(currentFamilyProvider),
+              ),
+            ]),
+            _ => const LoadingView(),
+          },
+        ),
       ),
     );
   }
@@ -170,11 +191,14 @@ class _CreateFamilyCardState extends ConsumerState<_CreateFamilyCard> {
               textInputAction: TextInputAction.done,
               onFieldSubmitted: (_) => _create(),
             ),
-            PrimaryButton(
-              key: const Key('family.create'),
-              label: l10n.familyCreateButton,
-              loading: _busy,
-              onPressed: _create,
+            GuideTarget(
+              id: GuideTargets.familyCreate,
+              child: PrimaryButton(
+                key: const Key('family.create'),
+                label: l10n.familyCreateButton,
+                loading: _busy,
+                onPressed: _create,
+              ),
             ),
           ],
         ),
@@ -242,12 +266,24 @@ class _QuickActions extends ConsumerWidget {
       subtitle: l10n.reportsOpen,
       onTap: () => context.push(AppRoutes.parentReports),
     );
+    final approvalsTarget = GuideTarget(
+      id: GuideTargets.parentApprovals,
+      child: approvals,
+    );
+    final rewardsTarget = GuideTarget(
+      id: GuideTargets.parentRewards,
+      child: rewards,
+    );
+    final reportsTarget = GuideTarget(
+      id: GuideTargets.parentReports,
+      child: reports,
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 520) {
           return Column(
             spacing: AppSpacing.sm + 4,
-            children: [approvals, rewards, reports],
+            children: [approvalsTarget, rewardsTarget, reportsTarget],
           );
         }
         return Column(
@@ -257,11 +293,11 @@ class _QuickActions extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: AppSpacing.md,
               children: [
-                Expanded(child: approvals),
-                Expanded(child: rewards),
+                Expanded(child: approvalsTarget),
+                Expanded(child: rewardsTarget),
               ],
             ),
-            reports,
+            reportsTarget,
           ],
         );
       },
@@ -285,12 +321,15 @@ class _ChildrenSection extends ConsumerWidget {
         SectionHeader(
           title: l10n.childrenTitle,
           icon: Icons.family_restroom_rounded,
-          trailing: SecondaryButton(
-            key: const Key('children.add'),
-            dense: true,
-            label: l10n.childrenAdd,
-            icon: Icons.person_add_alt_1_rounded,
-            onPressed: () => context.push(AppRoutes.parentNewChild),
+          trailing: GuideTarget(
+            id: GuideTargets.childrenAdd,
+            child: SecondaryButton(
+              key: const Key('children.add'),
+              dense: true,
+              label: l10n.childrenAdd,
+              icon: Icons.person_add_alt_1_rounded,
+              onPressed: () => context.push(AppRoutes.parentNewChild),
+            ),
           ),
         ),
         switch (children) {
@@ -325,10 +364,10 @@ class _ChildGrid extends StatelessWidget {
           spacing: AppSpacing.md,
           runSpacing: AppSpacing.md,
           children: [
-            for (final child in children)
+            for (final (i, child) in children.indexed)
               SizedBox(
                 width: width,
-                child: _ChildCard(child: child),
+                child: _ChildCard(child: child, guideTarget: i == 0),
               ),
           ],
         );
@@ -338,9 +377,12 @@ class _ChildGrid extends StatelessWidget {
 }
 
 class _ChildCard extends ConsumerStatefulWidget {
-  const _ChildCard({required this.child});
+  const _ChildCard({required this.child, this.guideTarget = false});
 
   final ChildProfile child;
+
+  /// Only the first card's button is the tour's "Start child mode" target.
+  final bool guideTarget;
 
   @override
   ConsumerState<_ChildCard> createState() => _ChildCardState();
@@ -357,6 +399,10 @@ class _ChildCardState extends ConsumerState<_ChildCard> {
       if (mounted) setState(() => _busy = busy);
     },
   );
+
+  Widget _asGuideTarget(Widget button) => widget.guideTarget
+      ? GuideTarget(id: GuideTargets.childStart, child: button)
+      : button;
 
   @override
   Widget build(BuildContext context) {
@@ -389,12 +435,14 @@ class _ChildCardState extends ConsumerState<_ChildCard> {
               ),
             ],
           ),
-          PrimaryButton(
-            key: Key('child.start.${widget.child.id}'),
-            label: l10n.childStartMode,
-            icon: Icons.rocket_launch_rounded,
-            loading: _busy,
-            onPressed: _startChildMode,
+          _asGuideTarget(
+            PrimaryButton(
+              key: Key('child.start.${widget.child.id}'),
+              label: l10n.childStartMode,
+              icon: Icons.rocket_launch_rounded,
+              loading: _busy,
+              onPressed: _startChildMode,
+            ),
           ),
         ],
       ),
@@ -433,12 +481,15 @@ class _MissionsSectionState extends ConsumerState<_MissionsSection> {
         SectionHeader(
           title: l10n.parentMissionsTitle,
           icon: Icons.rocket_launch_outlined,
-          trailing: SecondaryButton(
-            key: const Key('missions.new'),
-            dense: true,
-            label: l10n.parentMissionsNew,
-            icon: Icons.add_rounded,
-            onPressed: () => context.push(AppRoutes.parentNewMission),
+          trailing: GuideTarget(
+            id: GuideTargets.missionsNew,
+            child: SecondaryButton(
+              key: const Key('missions.new'),
+              dense: true,
+              label: l10n.parentMissionsNew,
+              icon: Icons.add_rounded,
+              onPressed: () => context.push(AppRoutes.parentNewMission),
+            ),
           ),
         ),
         switch (missions) {

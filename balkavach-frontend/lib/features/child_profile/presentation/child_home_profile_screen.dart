@@ -5,6 +5,8 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../guide/domain/guide_models.dart';
+import '../../guide/presentation/app_guide_card.dart';
 import '../../missions/presentation/child_home_screen.dart';
 import '../../onboarding/presentation/onboarding_controller.dart';
 import '../../settings/presentation/settings_providers.dart';
@@ -22,7 +24,14 @@ class ChildHomeProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return const ChildDashboard(
       key: Key('profile.dashboard'),
-      trailing: [_LanguageCard()],
+      trailing: [
+        _LanguageCard(),
+        AppGuideCard(
+          key: Key('profile.appGuide'),
+          mode: GuideMode.child,
+          buttonKey: Key('profile.appGuide.start'),
+        ),
+      ],
     );
   }
 }

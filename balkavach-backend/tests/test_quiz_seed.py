@@ -74,6 +74,7 @@ def test_invalid_pack_is_rejected_without_writes():
 def _child(api, *, language: str = "en", age_years: int = 8):
 	parent = api.register_parent()
 	family = api.create_family(parent["token"])
+	assert api.accept_consent(parent["token"], family["id"]).status_code == 201
 	dob = (date.today() - timedelta(days=age_years * 365 + 30)).isoformat()
 	username = f"kid_{uuid4().hex[:8]}"
 	res = api.post(

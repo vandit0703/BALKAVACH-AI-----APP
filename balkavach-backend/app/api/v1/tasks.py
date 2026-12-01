@@ -37,6 +37,7 @@ from app.services.mission_video_service import (
 	start_mission_video_watch,
 )
 from app.services.notification_service import notify_task_assigned
+from app.services import consent_service
 from app.services.task_service import submit_completion
 from app.utils import utc_naive
 
@@ -127,6 +128,7 @@ def create_task(
 	session: Session = Depends(get_db),
 ) -> TaskPublic:
 	_require_family(session, request.family_id, parent.id)
+	consent_service.require_family_consent(session, request.family_id)
 	if request.category_id is not None:
 		TaskCategory = get_model("TaskCategory")
 		category = session.query(TaskCategory.id).filter(
@@ -239,6 +241,7 @@ def update_task(
 	if task is None:
 		raise HTTPException(status_code=404, detail="Task not found")
 	_require_family(session, task.family_id, parent.id)
+	consent_service.require_family_consent(session, task.family_id)
 	updates = request.model_dump(exclude_unset=True)
 	# Mission rewards are fixed server-side (10 Stars / 15 XP, set at creation). Like create_task, ignore any
 	# amounts a client sends: otherwise a scripted parent client could make approval pay inflated rewards.

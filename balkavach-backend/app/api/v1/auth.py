@@ -384,6 +384,9 @@ def issue_child_session(
 	).one_or_none()
 	if child_user is None:
 		raise HTTPException(status_code=404, detail="Child profile not found")
+	from app.services import consent_service
+
+	consent_service.require_family_consent(session, child.family_id)
 	response = start_session(session, child_user, issued_by=parent.id)
 	response.child_id = child.id
 	# Handing the device back to the child ends a parent-mode session on the server, atomically with the
@@ -661,6 +664,10 @@ def redeem_child_link_code(
 	)
 	if child is None or child_user is None:
 		raise APIError(404, "child_not_found", "Child profile not found")
+	from app.services import consent_service
+
+	# Checked before the code is used up, so it still works once a parent accepts again (until it expires).
+	consent_service.require_family_consent(session, child.family_id)
 
 	row.used_at = now
 	response = start_session(session, child_user, issued_by=row.created_by)

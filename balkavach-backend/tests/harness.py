@@ -62,7 +62,21 @@ class ApiHarness:
         assert response.status_code == 201, response.text
         return response.json()
 
-    def create_child(self, parent_token: str, family_id: str, name: str = "Kid") -> dict:
+    def accept_consent(self, parent_token: str, family_id: str, version: str | None = None):
+        """Accept the server's current parent terms for this family (what the app does after onboarding)."""
+        if version is None:
+            version = self.get("/app-config").json()["consent_versions"]["parent_guardian_terms"]
+        return self.post(
+            f"/settings/families/{family_id}/consents",
+            parent_token,
+            {"consent_type": "parent_guardian_terms", "document_version": version, "accepted": True},
+        )
+
+    def create_child(self, parent_token: str, family_id: str, name: str = "Kid", consent: bool = True) -> dict:
+        """Create a child; by default first records the parent's current consent (now required by the server)."""
+        if consent:
+            accepted = self.accept_consent(parent_token, family_id)
+            assert accepted.status_code in (200, 201), accepted.text
         username = f"kid-{uuid4().hex[:12]}"
         response = self.post(
             f"/families/{family_id}/children",
@@ -142,6 +156,42 @@ class ApiHarness:
         self.session.commit()
         token, _ = create_access_token(str(user.id))
         return {"id": str(user.id), "token": token, "email": user.email}
+
+
+def bypass_consent_gates(monkeypatch) -> None:
+    """For in-memory/fake-session worlds that do not model consent tables (approval, push, contract tests).
+
+    Those tests target other logic; the consent gates themselves are covered on PostgreSQL by
+    tests/test_consent_enforcement.py. Never use this in a test about consent.
+    """
+    from app.services import consent_service
+
+    monkeypatch.setattr(consent_service, "family_has_consent", lambda session, family_id: True)
+    monkeypatch.setattr(consent_service, "parent_has_consent", lambda session, family_id, parent_id: True)
+    monkeypatch.setattr(consent_service, "child_user_allowed", lambda session, user_id: True)
+
+
+def seed_consent(session, family_id, parent_id) -> None:
+    """Directly record the parent's acceptance of the server's current terms (for tests that seed rows by hand)."""
+    from datetime import datetime, timezone
+
+    from app.services.consent_service import ENFORCED_TYPE, required_version
+
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    session.add(
+        get_model("ConsentRecord")(
+            family_id=family_id,
+            child_id=None,
+            parent_user_id=parent_id,
+            consent_type=ENFORCED_TYPE,
+            document_version=required_version(session),
+            accepted=True,
+            accepted_at=now,
+            revoked_at=None,
+            created_at=now,
+        )
+    )
+    session.flush()
 
 
 def in_days(days: int) -> str:

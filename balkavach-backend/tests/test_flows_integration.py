@@ -26,6 +26,7 @@ from app.services.reward_service import (
 from app.services.task_service import review_submission
 from app.services.video_access_service import record_heartbeat, start_playback
 from app.utils import utc_naive
+from tests.harness import seed_consent
 
 
 def _seed_family(session):
@@ -81,6 +82,7 @@ def _seed_family(session):
         ]
     )
     session.flush()
+    seed_consent(session, family.id, parent.id)
     return parent, family, child, child_user
 
 

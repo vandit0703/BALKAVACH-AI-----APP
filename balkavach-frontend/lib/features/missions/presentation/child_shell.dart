@@ -8,6 +8,10 @@ import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/brand_header.dart';
 import '../../../shared/widgets/buttons.dart';
 import '../../companion/presentation/panda_talk_sheet.dart';
+import '../../guide/domain/guide_models.dart';
+import '../../guide/presentation/guide_host.dart';
+import '../../guide/presentation/guide_target.dart';
+import '../../guide/presentation/guide_tours.dart';
 import '../../notifications/domain/notification_category.dart';
 import '../../notifications/presentation/notification_center_screen.dart';
 import 'mission_approval_celebrator.dart';
@@ -36,6 +40,16 @@ class ChildShell extends StatelessWidget {
   }
 
   void _go(BuildContext context, int index) => context.go(_tabs[index]);
+
+  /// Marks tab [index] as its tour target and gives it a stable test key
+  /// (`child.nav.home` …); the same ids are used by the bar and the rail.
+  static Widget _navTarget(int index, Widget destination) {
+    final id = GuideTargets.childNav[index];
+    return GuideTarget(
+      id: id,
+      child: KeyedSubtree(key: Key(id), child: destination),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -68,57 +82,78 @@ class ChildShell extends StatelessWidget {
       toolbarHeight: 68,
       title: BrandTitle(title: title),
       actions: const [
-        PandaTalkButton(),
-        NotificationBell(audience: NotificationAudience.child),
-        ParentGateButton(),
+        GuideTarget(id: GuideTargets.pandaTalk, child: PandaTalkButton()),
+        GuideTarget(
+          id: GuideTargets.notificationsBell,
+          child: NotificationBell(audience: NotificationAudience.child),
+        ),
+        GuideTarget(id: GuideTargets.parentGate, child: ParentGateButton()),
         SizedBox(width: AppSpacing.sm),
       ],
     );
 
+    // The welcome and tour run only on the Home tab; switching tab ends them.
+    Widget guided(Widget shell) => GuideHost(
+      mode: GuideMode.child,
+      steps: childTourSteps,
+      atHome: _index == 0,
+      child: shell,
+    );
+
     if (expanded) {
-      return MissionApprovalCelebrator(
-        child: Scaffold(
-          appBar: appBar,
-          body: SafeArea(
-            top: false,
-            child: Row(
-              children: [
-                NavigationRail(
-                  selectedIndex: _index,
-                  onDestinationSelected: (i) => _go(context, i),
-                  labelType: NavigationRailLabelType.all,
-                  destinations: [
-                    for (final (icon, selected, label) in destinations)
-                      NavigationRailDestination(
-                        icon: Icon(icon),
-                        selectedIcon: Icon(selected),
-                        label: Text(label),
-                      ),
-                  ],
-                ),
-                Expanded(child: child),
-              ],
+      return guided(
+        MissionApprovalCelebrator(
+          child: Scaffold(
+            appBar: appBar,
+            body: SafeArea(
+              top: false,
+              child: Row(
+                children: [
+                  NavigationRail(
+                    selectedIndex: _index,
+                    onDestinationSelected: (i) => _go(context, i),
+                    labelType: NavigationRailLabelType.all,
+                    destinations: [
+                      // A rail destination is not a widget: its icon is the
+                      // tour target (only one of the two icons is built).
+                      for (final (i, (icon, selected, label))
+                          in destinations.indexed)
+                        NavigationRailDestination(
+                          icon: _navTarget(i, Icon(icon)),
+                          selectedIcon: _navTarget(i, Icon(selected)),
+                          label: Text(label),
+                        ),
+                    ],
+                  ),
+                  Expanded(child: child),
+                ],
+              ),
             ),
           ),
         ),
       );
     }
 
-    return MissionApprovalCelebrator(
-      child: Scaffold(
-        appBar: appBar,
-        body: child,
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: (i) => _go(context, i),
-          destinations: [
-            for (final (icon, selected, label) in destinations)
-              NavigationDestination(
-                icon: Icon(icon),
-                selectedIcon: Icon(selected),
-                label: label,
-              ),
-          ],
+    return guided(
+      MissionApprovalCelebrator(
+        child: Scaffold(
+          appBar: appBar,
+          body: child,
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _index,
+            onDestinationSelected: (i) => _go(context, i),
+            destinations: [
+              for (final (i, (icon, selected, label)) in destinations.indexed)
+                _navTarget(
+                  i,
+                  NavigationDestination(
+                    icon: Icon(icon),
+                    selectedIcon: Icon(selected),
+                    label: label,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );

@@ -331,6 +331,13 @@ def _deliver_with_session(session: Session, provider, items) -> Counter:
 		user_row = session.query(User.preferred_language, User.role).filter(User.id == user_id).first()
 		language = (user_row[0] if user_row else None) or "en"
 		role = user_row[1] if user_row else None
+		if role == "child":
+			from app.services import consent_service
+
+			if not consent_service.child_user_allowed(session, user_id):
+				# The in-app row stays; no push reaches a child while the family has no current consent.
+				stats["suppressed_no_consent"] += 1
+				continue
 		decision = _preference_decision(session, user_id, role, notification_type)
 		if decision != "send":
 			stats[f"suppressed_{decision}"] += 1

@@ -26,6 +26,9 @@ class AppConfig {
   Uri get privacyPolicyUri => Uri.parse('$apiBaseUrl/privacy-policy');
   Uri get termsUri => Uri.parse('$apiBaseUrl/terms');
 
+  /// Operator, privacy and grievance contact details (always published).
+  Uri get contactUri => Uri.parse('$apiBaseUrl/contact');
+
   /// Trims whitespace and trailing slashes and rejects non-http(s) URLs.
   static String normalizeBaseUrl(String raw) {
     var value = raw.trim();

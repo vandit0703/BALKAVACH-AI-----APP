@@ -176,6 +176,7 @@ def test_child_username_login_requires_an_active_family_link(api, isolated_test_
 def test_child_creation_requires_valid_unique_credentials(api):
     parent = api.register_parent()
     family = api.create_family(parent["token"])
+    assert api.accept_consent(parent["token"], family["id"]).status_code == 201
     path = f"/families/{family['id']}/children"
     assert api.post(path, parent["token"], {"display_name": "Missing"}).status_code == 422
     assert api.post(path, parent["token"], {
