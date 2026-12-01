@@ -20,7 +20,7 @@ import sys
 import threading
 import time
 import warnings
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -317,17 +317,15 @@ def test_if_the_entitlement_table_requires_a_video_target_every_mission_approval
 			"sqlstate=23502 table=video_access_entitlements column=redemption_id",
 		),
 		(
-			"ALTER TABLE video_access_entitlements ALTER COLUMN expires_at SET NOT NULL",
-			"sqlstate=23502 table=video_access_entitlements column=expires_at",
-		),
-		(
 			"ALTER TABLE notifications ADD CONSTRAINT assumed_notification_types CHECK "
 			"(notification_type IN ('task_submitted','task_approved','task_rejected','task_resubmission_requested',"
 			"'badge_unlocked','streak_continued','streak_milestone','streak_new_after_break')) NOT VALID",
 			"sqlstate=23514 constraint=assumed_notification_types table=notifications",
 		),
 	],
-	ids=["one-target-check", "video_id-not-null", "redemption_id-not-null", "expires_at-not-null", "notification-type-check"],
+	# "expires_at NOT NULL" is no longer a candidate: since B-18 every mission grant stores its expiry
+	# (see test_a_not_null_expires_at_rule_no_longer_breaks_approval).
+	ids=["one-target-check", "video_id-not-null", "redemption_id-not-null", "notification-type-check"],
 )
 def test_each_candidate_production_rule_leaves_a_distinct_log_signature(api, caplog, ddl, signature):
 	ctx, sid = _pending(api)
@@ -339,6 +337,21 @@ def test_each_candidate_production_rule_leaves_a_distinct_log_signature(api, cap
 	logged = " ".join(r.getMessage() for r in caplog.records if "rolled back" in r.getMessage())
 	assert "error_type=IntegrityError" in logged, logged
 	assert signature in logged, logged
+
+
+def test_a_not_null_expires_at_rule_no_longer_breaks_approval(api):
+	"""B-18: the grant stores the end of the family-local day, so a NOT NULL expires_at rule is satisfied."""
+	ctx, sid = _pending(api)
+	api.session.execute(text("ALTER TABLE video_access_entitlements ALTER COLUMN expires_at SET NOT NULL"))
+	response = api.review(ctx["parent"]["token"], sid, "approved")
+	assert response.status_code == 200, response.text
+	counts = _counts(api.session, sid)
+	assert (counts["grants"], counts["seconds"], counts["status"]) == (1, 225, "approved")
+	granted_at, expires_at = api.session.execute(
+		text("select granted_at, expires_at from video_access_entitlements where submission_id = :s"),
+		{"s": UUID(str(sid))},
+	).one()
+	assert expires_at is not None and granted_at < expires_at <= granted_at + timedelta(days=1)
 
 
 # ---- 4. concurrency on committed data, separate connections ------------------------------------------------------------------

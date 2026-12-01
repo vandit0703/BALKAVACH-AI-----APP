@@ -10,6 +10,9 @@ Mission reward allowance rules:
 - The daily cap is enforced against the total mission allowance *granted today* in the
   family's local calendar day, NOT remaining balance. Consumed time does not create room.
 - Idempotency is enforced by unique submission_id on video_access_entitlements.
+- Daily expiry (B-18): a mission grant can only be spent until the end of the family-local day it was granted
+  on (stored in ``expires_at``; derived for legacy NULL rows, never written back). Unused time never carries
+  over, and an expired grant is never charged or renewed. See "daily expiry" below.
 
 Custom (parent-created) missions:
 - The parent configures the seconds per mission (``tasks.reward_video_seconds``, migration 0026); approval grants
@@ -116,6 +119,61 @@ def entitlement_expiry_for_playback(session: Session, family_id: UUID, entitleme
     # Legacy mission grant without a stored expiry: derive it (the zone is only needed here).
     zone = parse_timezone(family_timezone_name(session, family_id))
     return mission_grant_expiry(entitlement, zone)
+
+
+def legacy_expiry_report(session: Session, now_utc: datetime | None = None) -> dict[str, int]:
+    """Read-only counts of mission grants without a stored expiry and how their expiry is derived.
+
+    "utc_fallback" counts grants whose family has no (valid) time zone configured: their original zone
+    cannot be established and UTC is used. "configured_zone" grants use the family's *current* zone,
+    since the zone in force at grant time was never recorded. No identifiers are returned.
+    """
+    now_naive = utc_naive(now_utc or datetime.now(timezone.utc))
+    VideoAccessEntitlement = get_model("VideoAccessEntitlement")
+    ChildProfile = get_model("ChildProfile")
+    FamilySetting = get_model("FamilySetting")
+    rows = (
+        session.query(VideoAccessEntitlement, ChildProfile.family_id)
+        .outerjoin(ChildProfile, ChildProfile.id == VideoAccessEntitlement.child_id)
+        .filter(
+            VideoAccessEntitlement.source_type == "mission_reward",
+            VideoAccessEntitlement.expires_at.is_(None),
+        )
+        .all()
+    )
+    zones: dict[Any, tuple[ZoneInfo, bool]] = {}
+    report = {
+        "legacy_grants": 0,
+        "configured_zone": 0,
+        "utc_fallback": 0,
+        "no_family": 0,
+        "no_timestamp": 0,
+        "still_spendable_now": 0,
+        "unspent_seconds_still_spendable": 0,
+    }
+    for entitlement, family_id in rows:
+        report["legacy_grants"] += 1
+        if family_id is None:
+            report["no_family"] += 1
+            zone, configured = parse_timezone("UTC"), False
+        else:
+            if family_id not in zones:
+                row = session.query(FamilySetting.mission_settings).filter(FamilySetting.family_id == family_id).first()
+                raw = (row[0] or {}).get("timezone") if row else None
+                try:
+                    zones[family_id] = (parse_timezone(raw), True)
+                except ValueError:
+                    zones[family_id] = (parse_timezone("UTC"), False)
+            zone, configured = zones[family_id]
+        report["configured_zone" if configured else "utc_fallback"] += 1
+        if mission_grant_expiry(entitlement, zone) == _UNKNOWN_GRANT_EXPIRY:
+            report["no_timestamp"] += 1
+        if mission_grant_is_spendable(entitlement, zone, now_naive):
+            report["still_spendable_now"] += 1
+            report["unspent_seconds_still_spendable"] += int(entitlement.granted_seconds or 0) - int(
+                entitlement.consumed_seconds or 0
+            )
+    return report
 
 
 def _spendable_mission_grants(

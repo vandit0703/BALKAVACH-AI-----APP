@@ -393,3 +393,39 @@ def test_the_child_endpoint_reports_no_mission_time_after_expiry(db):
 		app.dependency_overrides.pop(get_db, None)
 	assert before["mission_remaining_seconds"] == MISSION_REWARD_ALLOWANCE_SECONDS
 	assert after["mission_remaining_seconds"] == 0
+
+
+# --------------------------------------------------------------------------- read-only legacy report
+
+
+def test_legacy_report_counts_derivations_and_writes_nothing(db, capsys):
+	import contextlib
+
+	from app import cli
+	from app.services.video_entitlement_service import legacy_expiry_report
+
+	at(2026, 11, 30, 6, 0)
+	zoned, _ = make_child(db, timezone_name="Asia/Kolkata", free_left=0)
+	unzoned, _ = make_child(db, free_left=0)
+	db.query(FamilySetting).filter_by(family_id=unzoned.family_id).one().mission_settings = {}
+	db.commit()
+	spendable = legacy_grant(db, zoned, datetime(2026, 11, 30, 5, 0), seconds=900, consumed=300)  # today, IST
+	legacy_grant(db, unzoned, datetime(2026, 11, 28, 5, 0))  # earlier day, zone unknown -> UTC
+	approve(db, zoned, at(2026, 11, 30, 6, 0))  # new grant with a stored expiry: not legacy
+
+	report = legacy_expiry_report(db, at(2026, 11, 30, 6, 0))
+	assert report == {
+		"legacy_grants": 2,
+		"configured_zone": 1,
+		"utc_fallback": 1,
+		"no_family": 0,
+		"no_timestamp": 0,
+		"still_spendable_now": 1,
+		"unspent_seconds_still_spendable": 600,
+	}
+	assert reload(db, spendable).expires_at is None  # derived, never written back
+
+	# The operator command runs it inside a database-enforced read-only transaction.
+	assert cli._video_expiry_report(lambda: contextlib.nullcontext(db)) == 0
+	out = capsys.readouterr().out
+	assert "zone not established (UTC used):       1" in out and "Nothing was changed" in out

@@ -536,6 +536,27 @@ def _consent_coverage(session_factory) -> int:
 	return 0 if report["families_without_current_consent"] == 0 else 1
 
 
+def _video_expiry_report(session_factory) -> int:
+	"""Read-only: mission video grants without a stored expiry (B-18) and how their expiry is derived."""
+	from app.services.video_entitlement_service import legacy_expiry_report
+
+	try:
+		with session_factory() as session, _read_only(session):
+			report = legacy_expiry_report(session)
+	except Exception as error:  # noqa: BLE001 - report and exit non-zero, never crash the operator's shell
+		print(f"video-expiry-report failed: {type(error).__name__}", file=sys.stderr)
+		return 2
+	print(f"mission grants without a stored expiry:  {report['legacy_grants']}")
+	print(f"  expiry from the family's current zone: {report['configured_zone']}")
+	print(f"  zone not established (UTC used):       {report['utc_fallback']}")
+	print(f"    of which the child has no family:    {report['no_family']}")
+	print(f"  no grant timestamp (treated expired):  {report['no_timestamp']}")
+	print(f"still spendable right now:               {report['still_spendable_now']}")
+	print(f"  unspent seconds in those:              {report['unspent_seconds_still_spendable']}")
+	print("Nothing was changed. Each such grant expires at the end of the local day it was granted on.")
+	return 0
+
+
 def _youtube_report(session_factory) -> int:
 	"""Read-only: status counts and the reason each unapproved video is waiting."""
 	from app.db.base import get_model as model
@@ -960,6 +981,10 @@ def main(argv: list[str] | None = None) -> int:
 		help="Read-only: families with children but no current parental consent (counts, no identifiers)",
 	)
 	commands.add_parser(
+		"video-expiry-report",
+		help="Read-only: mission video grants without a stored expiry and how their daily expiry is derived (counts)",
+	)
+	commands.add_parser(
 		"legal-status",
 		help="Read-only: whether /privacy-policy and /terms would be published (markers, hash, approval)",
 	)
@@ -1044,6 +1069,8 @@ def main(argv: list[str] | None = None) -> int:
 		return _youtube_report(SessionLocal)
 	if args.command == "consent-coverage":
 		return _consent_coverage(SessionLocal)
+	if args.command == "video-expiry-report":
+		return _video_expiry_report(SessionLocal)
 	if args.command == "youtube-recheck-health":
 		return _recheck_health(SessionLocal, args.max_age_hours)
 	if args.command == "video-feed-diagnose":

@@ -369,7 +369,7 @@ These don't change the release decision: none is an authorization or child-safet
 
 | ID | Decision | Consequences / required work | Status |
 |---|---|---|---|
-| **DEC-03** | **Rejected:** no unrestricted carry-forward. The previously approved daily expiry policy is kept: earned mission video time expires at the end of the family-local day, and the 900 s free allowance resets daily. | 1. `grant_mission_video_entitlement` must set `expires_at` to the end of the family-local day again (it sets `None` today, since `a1d19f5`). 2. `get_child_video_allowance_today` and consumption must count only unexpired entitlements (today they ignore `expires_at`). 3. Flip the 5 carry-forward tests listed in §18.4 back to expiry assertions. 4. **Production data:** rows granted with `expires_at=NULL` since `a1d19f5` stay spendable until handled. Options: treat NULL as expiring at the end of the `granted_at` local day (code-only, no data change), or backfill (a production data mutation that needs separate approval). Correct the docstring changed in §18.4. 5. Redeploy; no migration needed (the column already exists). | **Recorded; not implemented** (awaiting go-ahead) |
+| **DEC-03** | **Rejected** (implemented as B-18, §19): no unrestricted carry-forward. The previously approved daily expiry policy is kept: earned mission video time expires at the end of the family-local day, and the 900 s free allowance resets daily. | 1. `grant_mission_video_entitlement` must set `expires_at` to the end of the family-local day again (it sets `None` today, since `a1d19f5`). 2. `get_child_video_allowance_today` and consumption must count only unexpired entitlements (today they ignore `expires_at`). 3. Flip the 5 carry-forward tests listed in §18.4 back to expiry assertions. 4. **Production data:** rows granted with `expires_at=NULL` since `a1d19f5` stay spendable until handled. Options: treat NULL as expiring at the end of the `granted_at` local day (code-only, no data change), or backfill (a production data mutation that needs separate approval). Correct the docstring changed in §18.4. 5. Redeploy; no migration needed (the column already exists). | **Implemented locally (§19)** |
 | **B-16** | **Approved for design:** a Parent Mode supervised-viewing product design, subject to legal review. **Child Mode YouTube embeds stay disabled** (`childYouTubeEmbedEnabledProvider=false`) until written legal approval. | Design only; no build yet. It must answer L-1–L-3 (§18.5) and address: a parent-session player route (none exists today); whether supervised viewing spends the child's earned video time; the fallback copy, which becomes accurate once the parent path exists; and the Play Families/Ads declaration. | **Recorded; design not started** |
 
 ### 18.7 Updated Blockers
@@ -382,8 +382,82 @@ These don't change the release decision: none is an authorization or child-safet
 | B-13 | High | **PARTIAL** | AAB + mapping identity verified; keep the upload log (§18.2); live FCM (§18.3) |
 | B-15 | Medium | **RESOLVED locally** (uncommitted); reopened in part by DEC-03 | Restore daily expiry (DEC-03 rejected) and flip the 5 carry-forward tests (§18.6) |
 | B-16 | High (product) | **DECIDED; design not started** | Parent Mode supervised viewing, subject to legal review; Child Mode embeds stay off until written approval (§18.6) |
-| B-18 | High | **OPEN** | Implement the DEC-03 rejection: daily expiry in code + tests; decide what happens to production rows already granted with `expires_at=NULL` (§18.6) |
+| B-18 | High | **IMPLEMENTED + auto-verified locally; core pushed in `c471962`; deployment unverified (no version endpoint)** | Deploy when approved; run `python -m app.cli video-expiry-report` read-only on production first (§19) |
 | B-17 | Medium | **OPEN (pre-existing)** | Triage and fix the 36 Postgres-only failures (§18.4); obtain production `baseline.sql` |
 | C-02 | — | **CLOSED** | Non-fatal Console verified by the owner |
 
-**FINAL RELEASE DECISION: `NO-GO`.** Still open: legal approval of the privacy and Crashlytics disclosures (B-01), legal approval of Parent Mode supervised viewing and of any Child Mode re-enable (B-05, B-16), restoring daily video-time expiry (B-18), read-only confirmation of the production schema (B-10), retained evidence of the mapping upload, and live FCM verification (B-13).
+**FINAL RELEASE DECISION: `NO-GO`.** Still open: legal approval of the privacy and Crashlytics disclosures (B-01), legal approval of Parent Mode supervised viewing and of any Child Mode re-enable (B-05, B-16), deploying the daily video-time expiry (B-18), read-only confirmation of the production schema (B-10), retained evidence of the mapping upload, and live FCM verification (B-13).
+
+
+---
+
+## 19. B-18 — Daily Video-Time Expiry Restored (2026-12-01)
+
+Owner authorisation: implementation and isolated testing. I deployed nothing and read or changed no production data. Whether the owner has redeployed `c471962` is unknown (no version endpoint).
+
+> **Commit note.** The owner's commit `c471962` ("okay", 13:06, pushed to `origin/main`) captured the B-18 core mid-session: the service and playback changes, the flipped tests and the first 23 new tests. That snapshot's backend suite passes; the only failures are 3 fixture tests that need the Flutter folder, which the backend-only check did not include. **Still uncommitted:** the read-only `video-expiry-report` command and its test, one docstring paragraph, and the `NOT NULL` diagnostic test change. Pushing is not deploying: production changes only when the API is redeployed from that commit.
+
+### 19.1 Previous vs New Behaviour
+
+| Aspect | Before (since `a1d19f5`, 25 Nov) | After (B-18) |
+|---|---|---|
+| New mission grant | `expires_at = NULL` (DEC-03 carry-forward) | `expires_at` = end of the family-local calendar day of the grant (UTC, stored) |
+| Allowance (`get_child_video_allowance_today`) | All active, unspent grants counted, whatever their age | Only grants still inside their grant day; `now == expiry` is already expired |
+| Consumption (`consume_video_allowance`) | Charged any active grant, oldest first | Charges only unexpired grants (locked `FOR UPDATE`); expired grants are never charged or revived |
+| Playback sessions (`video_access_service`) | A NULL `expires_at` on a mission grant meant "never expires" | Mission grants use the daily rule (stored or derived); reward-redemption entitlements keep their own rule (NULL = no expiry) |
+| Legacy rows (`expires_at NULL`) | Spendable indefinitely | Expire at the end of the local day of `granted_at`; derived on read, **never written** |
+| Free 900 s/day, 225 s/mission, daily cap, idempotency, repeat-once-per-day | — | **Unchanged** |
+
+### 19.2 Time-Zone Source and Expiry Calculation
+
+- **Authoritative zone:** `family_settings.mission_settings["timezone"]` (IANA name), via `timezone_service.family_timezone_name`; UTC when unset or invalid. Only a parent can change it (`PATCH /settings/families/{id}`, `require_parent`). The app fills it once from the parent's phone if empty. The server never reads a child's device zone or the server's own zone.
+- **Calculation:** `end_of_local_day_utc_naive(zone, granted_at)` takes the local calendar date of the grant instant and returns the zone's real next midnight converted to UTC, via `local_day_bounds_utc_naive`. A 23-hour spring-forward day and a 25-hour fall-back day are handled by `zoneinfo`.
+- **Determinism:** new grants store this instant once, at grant time. A later zone change cannot move it (tested), and device clock or zone changes have no effect because all times are server time.
+- **Late/offline reports:** the server charges on its own clock. A report after midnight cannot spend yesterday's grant, and offline time across midnight is not charged. Play tickets already charge only the seconds before family-local midnight and then expire. The app pauses playback when reports fail (`PlaybackVerdict.offline`, `TicketStop.offline`), so no unverified offline playback exists.
+
+### 19.3 Legacy Grants (expires_at NULL)
+
+- **Derived** as the end of the local day of `granted_at` (or `valid_from`), in the family's **current** zone. The zone in force at grant time was never stored, so this cannot be reconstructed exactly; whatever the zone, the derived expiry is at most one local day after the grant, so no grant is extended beyond one local day.
+- A row with neither timestamp is **treated as expired** (fail closed).
+- **No writes:** allowance, consumption and playback never store a derived expiry or flip `status` on legacy rows (tested).
+- **Reporting the unknown-zone cases:** new read-only command `python -m app.cli video-expiry-report`. It runs in a database-enforced read-only transaction and prints counts only: legacy grants, how many use a configured zone vs the UTC fallback ("zone not established"), grants with no timestamp, and how many are still spendable now. **Recommended before deploying:** run it on the VPS and record the output.
+
+### 19.4 Files Changed
+
+| File | Change |
+|---|---|
+| `balkavach-backend/app/services/video_entitlement_service.py` | Daily-expiry helpers (`as_utc_naive`, `end_of_local_day_utc_naive`, `mission_grant_expiry`, `mission_grant_is_spendable`, `entitlement_expiry_for_playback`, `_spendable_mission_grants`, `legacy_expiry_report`); grant stores `expires_at=end`; allowance and consumption use only spendable grants; docstrings |
+| `balkavach-backend/app/services/video_access_service.py` | Session resume, start and heartbeat use the effective expiry; derived expiry never persisted (`_mark_expired`) |
+| `balkavach-backend/app/cli.py` | Read-only `video-expiry-report` command |
+| `balkavach-backend/tests/test_video_daily_expiry.py` | **New**, 24 tests |
+| `tests/test_mission_video_entitlements.py`, `test_mission_approval_video_grant.py`, `test_video_recommendations_and_integrity.py`, `test_video_time_alerts.py` | 6 carry-forward assertions flipped back to expiry (same scenarios, opposite rule) |
+| `tests/test_parent_approval_postgres.py` | The `expires_at NOT NULL` failure-signature case is no longer possible; replaced by a positive test that approval succeeds and stores an expiry under that rule |
+
+Flutter: **no code change needed.** The allowance comes from the server, the app has no carry-over wording, and offline playback is already fail-closed.
+
+### 19.5 Tests and Results
+
+New tests (`test_video_daily_expiry.py`, 24) cover:
+- grants just before midnight, just after midnight, and expiry exactly at midnight;
+- Kolkata, New York and UTC families, and a family with no zone set;
+- the DST spring-forward (23 h) and fall-back (25 h, two 01:30s) days;
+- a zone change after the grant, and an expired grant never being renewed;
+- an offline report after midnight, no ticket from an expired grant, and a ticket across midnight charging 20 s only;
+- legacy grants: today's still usable then expiring, an earlier day's not extended, missing timestamps failing closed, aware PostgreSQL timestamps;
+- playback authorisation for mission vs redemption entitlements, and derived expiry never being written;
+- parent→child and child→parent endpoint refusals (403), and the child endpoint after expiry;
+- the read-only legacy report, including the CLI.
+
+| Run | Result |
+|---|---|
+| Backend, no test DB (`pytest tests`) | **1,402 passed / 0 failed / 451 skipped** (before the 24th test, the report test, was added; it passes) |
+| Backend, isolated local PostgreSQL (`testenv.py test`) | 1,815 passed / 37 failed. 36 = the pre-existing §18.4 baseline; 1 new = the stale `expires_at NOT NULL` diagnostic, now replaced (file re-run: 29 passed, only the baseline failure left) |
+| Pushed commit `c471962` snapshot (backend only) | 1,398 passed; 3 failures are Flutter-fixture tests that need the frontend folder |
+| Flutter video/allowance/learning/shorts suites (21 files) | **392 passed, 0 failed** |
+
+### 19.6 Production Migration Requirements
+
+- **No schema migration.** `video_access_entitlements.expires_at` already exists (0013).
+- **No data migration and no backfill.** Legacy rows stay as they are; their expiry is derived at read time.
+- **Deploy:** redeploy the API from a commit containing B-18 and restart it. Do this only with deployment approval, and run `video-expiry-report` before and after.
+- **User-visible effect at deploy:** any unused mission time from earlier days disappears from children's balances immediately. Today's grants stay usable until local midnight. Consider telling parents.
