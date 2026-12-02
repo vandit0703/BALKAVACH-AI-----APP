@@ -135,6 +135,13 @@ class _NotificationCenterScreenState
     try {
       await ref.read(missionsRepositoryProvider).markAllNotificationsRead();
     } on ApiException {
+      if (mounted) {
+        setState(() {
+          for (final n in unread) {
+            _readHere.remove(n.id);
+          }
+        });
+      }
       await Future.wait(unread.map(_markRead));
     }
     if (mounted) _refresh(ref, widget.audience);

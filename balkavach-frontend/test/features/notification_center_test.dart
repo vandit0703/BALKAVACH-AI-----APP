@@ -253,6 +253,7 @@ void main() {
       expect(
         posts,
         unorderedEquals([
+          '/api/v1/notifications/read-all',
           '/api/v1/notifications/a1/read',
           '/api/v1/notifications/a2/read',
         ]),

@@ -140,3 +140,25 @@ def test_family_child_activities_endpoint_and_authorization(api):
     assert len(c2_items) == 1
     assert c2_items[0]["child_name"] == "Arav"
     assert c2_items[0]["category"] == "rewards"
+
+
+def test_unread_count_is_accurate_beyond_50_notifications(api):
+    family = api.family_with_child()
+    parent_id = family["parent"]["id"]
+    family_id = family["family"]["id"]
+    child_id = family["child"]["id"]
+
+    for i in range(55):
+        notification_service.create_notification(
+            api.session,
+            parent_id,
+            "task_submitted",
+            f"Mission {i}",
+            f"Submitted mission {i}",
+            family_id=family_id,
+            child_id=child_id,
+            idempotency_key=f"bulk:{i}",
+        )
+    api.session.commit()
+
+    assert api.get("/notifications/unread-count", family["parent"]["token"]).json() == {"unread_count": 55}
