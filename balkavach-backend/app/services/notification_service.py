@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db.base import get_model, has_model
 from app.services.push_service import stage_push
-from app.utils import utc_naive
+from app.utils import utc_aware, utc_naive
 
 APPROVAL_NOTIFICATION_TYPES = {
 	"task_submitted",
@@ -325,7 +325,7 @@ def list_family_child_activities(
 			"event_type": event_type,
 			"title": title,
 			"description": description,
-			"occurred_at": occurred_at,
+			"occurred_at": utc_aware(occurred_at),
 			"is_read": is_read,
 		})
 
@@ -354,18 +354,30 @@ def list_family_child_activities(
 			)
 
 	# 2. Reward requests & decisions
-	if has_model("RewardRedemption"):
-		RewardRedemption = get_model("RewardRedemption")
-		reds = (
-			session.query(RewardRedemption)
-			.filter(RewardRedemption.child_id.in_(child_ids))
-			.order_by(RewardRedemption.requested_at.desc())
-			.limit(100)
-			.all()
-		)
-		for red in reds:
+	if has_model("RedemptionRequest"):
+		RedemptionRequest = get_model("RedemptionRequest")
+		Reward = get_model("Reward") if has_model("Reward") else None
+		if Reward is not None:
+			reds = (
+				session.query(RedemptionRequest, Reward.name)
+				.outerjoin(Reward, Reward.id == RedemptionRequest.reward_id)
+				.filter(RedemptionRequest.child_id.in_(child_ids))
+				.order_by(RedemptionRequest.requested_at.desc())
+				.limit(100)
+				.all()
+			)
+		else:
+			reds = [
+				(red, None)
+				for red in session.query(RedemptionRequest)
+				.filter(RedemptionRequest.child_id.in_(child_ids))
+				.order_by(RedemptionRequest.requested_at.desc())
+				.limit(100)
+				.all()
+			]
+		for red, reward_title in reds:
 			child_name = children_by_id[red.child_id].display_name
-			reward_name = getattr(red, "reward_name_snapshot", None) or "Reward"
+			reward_name = getattr(red, "reward_name_snapshot", None) or reward_title or "Reward"
 			add_item(
 				f"red:{red.id}",
 				red.child_id,
@@ -442,14 +454,14 @@ def list_family_child_activities(
 				)
 
 	# 5. Video/Shorts watch history (title & watched seconds only, no private content)
-	if has_model("VideoWatchHistory") and has_model("Video"):
-		VideoWatchHistory = get_model("VideoWatchHistory")
+	if has_model("ChildVideoWatchHistory") and has_model("Video"):
+		ChildVideoWatchHistory = get_model("ChildVideoWatchHistory")
 		Video = get_model("Video")
 		watches = (
-			session.query(VideoWatchHistory, Video.title)
-			.join(Video, Video.id == VideoWatchHistory.video_id)
-			.filter(VideoWatchHistory.child_id.in_(child_ids))
-			.order_by(VideoWatchHistory.last_watched_at.desc())
+			session.query(ChildVideoWatchHistory, Video.title)
+			.join(Video, Video.id == ChildVideoWatchHistory.video_id)
+			.filter(ChildVideoWatchHistory.child_id.in_(child_ids))
+			.order_by(ChildVideoWatchHistory.last_watched_at.desc())
 			.limit(100)
 			.all()
 		)

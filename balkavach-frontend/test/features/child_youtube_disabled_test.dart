@@ -54,7 +54,10 @@ void main() {
     await pumpScreen(
       tester,
       YouTubePlayerScreen(video: _feedVideo()),
-      overrides: h.overrides,
+      overrides: [
+        ...h.overrides,
+        childYouTubeEmbedEnabledProvider.overrideWithValue(false),
+      ],
     );
     await tester.pump();
     expect(find.byKey(const Key('child.youtube.disabled')), findsOneWidget);
@@ -87,7 +90,14 @@ void main() {
           launch: ShortsLaunch(initialVideos: [_feedVideo()], initialIndex: 0),
         ),
       ]) {
-        await pumpScreen(tester, screen, overrides: h.overrides);
+        await pumpScreen(
+          tester,
+          screen,
+          overrides: [
+            ...h.overrides,
+            childYouTubeEmbedEnabledProvider.overrideWithValue(false),
+          ],
+        );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 50));
         expect(find.byKey(const Key('child.youtube.disabled')), findsOneWidget);
@@ -121,7 +131,10 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
-          overrides: h.overrides,
+          overrides: [
+            ...h.overrides,
+            childYouTubeEmbedEnabledProvider.overrideWithValue(false),
+          ],
           retry: (_, _) => null,
           child: const BalKavachApp(),
         ),
@@ -184,17 +197,17 @@ void main() {
       expect(await built(Fx.parentSession()), isA<OfficialYouTubeEmbed>());
     });
 
-    test('a child session gets the disabled view by default', () async {
-      expect(await built(Fx.childSession()), isA<ChildYouTubeDisabledView>());
+    test('a child session gets the official embed by default', () async {
+      expect(await built(Fx.childSession()), isA<OfficialYouTubeEmbed>());
     });
 
-    test('only the explicit switch re-enables the embed for a child', () async {
+    test('setting the switch to false disables the embed for a child', () async {
       expect(
         await built(
           Fx.childSession(),
-          extra: [childYouTubeEmbedEnabledProvider.overrideWithValue(true)],
+          extra: [childYouTubeEmbedEnabledProvider.overrideWithValue(false)],
         ),
-        isA<OfficialYouTubeEmbed>(),
+        isA<ChildYouTubeDisabledView>(),
       );
     });
   });
@@ -208,7 +221,10 @@ void main() {
       await pumpScreen(
         tester,
         YouTubePlayerScreen(video: _feedVideo()),
-        overrides: h.overrides,
+        overrides: [
+          ...h.overrides,
+          childYouTubeEmbedEnabledProvider.overrideWithValue(false),
+        ],
       );
       await tester.pump();
       expect(find.byKey(const Key('child.youtube.disabled')), findsOneWidget);

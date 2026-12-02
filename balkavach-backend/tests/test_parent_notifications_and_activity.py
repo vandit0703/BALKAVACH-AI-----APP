@@ -162,3 +162,59 @@ def test_unread_count_is_accurate_beyond_50_notifications(api):
     api.session.commit()
 
     assert api.get("/notifications/unread-count", family["parent"]["token"]).json() == {"unread_count": 55}
+
+
+def test_family_child_activities_handles_mixed_naive_and_aware_timestamps(api):
+    family = api.family_with_child()
+    child = family["child"]
+    parent_token = family["parent"]["token"]
+    family_id = family["family"]["id"]
+
+    # 1. Mission submission (naive timestamp)
+    task = api.create_task(parent_token, family_id, title="Clean desk")
+    assert api.submit(child["token"], task["id"], note="Done").status_code == 201
+
+    # 2. Reward redemption request (naive timestamp)
+    api.grant_stars(child["id"], 20)
+    reward = api.create_reward(parent_token, family_id, name="Ice Cream", star_cost=5).json()
+    assert (
+        api.post(
+            "/redemptions",
+            child["token"],
+            {"reward_id": reward["id"]},
+            headers={"Idempotency-Key": "r-act-12345"},
+        ).status_code
+        == 201
+    )
+
+    # 3. Feed permission request (naive timestamp)
+    assert api.post("/feed-permission/me/request", child["token"]).status_code == 200
+
+    # 4. Watch history (TIMESTAMPTZ / timezone-aware timestamp)
+    Video = get_model("Video")
+    ChildVideoWatchHistory = get_model("ChildVideoWatchHistory")
+    video = Video(
+        title="Space Facts",
+        video_source="hosted",
+        duration_seconds=120,
+        age_min=5,
+        age_max=15,
+        content_rating="educational",
+        is_published=True,
+    )
+    api.session.add(video)
+    api.session.flush()
+    api.session.add(
+        ChildVideoWatchHistory(
+            child_id=child["id"],
+            video_id=video.id,
+            video_format="regular",
+            last_watched_at=datetime.now(timezone.utc),
+        )
+    )
+    api.session.commit()
+
+    resp = api.get(f"/notifications/families/{family_id}/activities", parent_token)
+    assert resp.status_code == 200, resp.text
+    categories = {row["category"] for row in resp.json()}
+    assert {"missions", "rewards", "videos"} <= categories

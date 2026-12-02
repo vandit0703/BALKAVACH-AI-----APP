@@ -114,10 +114,7 @@ class YouTubeEmbedConfig {
 typedef YouTubeEmbedBuilder = Widget Function(YouTubeEmbedConfig config);
 
 /// Whether child sessions may construct the embedded YouTube player.
-///
-/// Kept `false` by default until Google Play Families Policy compliance for
-/// ad-capable YouTube embeds in child sessions (`B-05`) is established.
-final childYouTubeEmbedEnabledProvider = Provider<bool>((ref) => false);
+final childYouTubeEmbedEnabledProvider = Provider<bool>((ref) => true);
 
 /// Seam so widget tests can replace the web view with a stand-in.
 ///

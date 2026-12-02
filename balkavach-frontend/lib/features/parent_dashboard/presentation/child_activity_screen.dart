@@ -136,7 +136,7 @@ class _ChildActivityScreenState extends ConsumerState<ChildActivityScreen> {
                       child: Row(
                         spacing: AppSpacing.xs,
                         children: [
-                          FilterChip(
+                          ChoiceChip(
                             key: const Key('activity.child.all'),
                             label: Text(l10n.parentActivityAllChildren),
                             selected: _selectedChildId == null,
@@ -146,7 +146,7 @@ class _ChildActivityScreenState extends ConsumerState<ChildActivityScreen> {
                             },
                           ),
                           for (final child in children)
-                            FilterChip(
+                            ChoiceChip(
                               key: Key('activity.child.${child.id}'),
                               label: Text(child.displayName),
                               selected: _selectedChildId == child.id,
@@ -170,7 +170,7 @@ class _ChildActivityScreenState extends ConsumerState<ChildActivityScreen> {
                           'rewards',
                           'permissions',
                         ])
-                          FilterChip(
+                          ChoiceChip(
                             key: Key('activity.cat.$cat'),
                             label: Text(_categoryLabel(l10n, cat)),
                             selected: _selectedCategory == cat,
