@@ -45,6 +45,11 @@ GENERIC_TEXT: dict[str, dict[str, tuple[str, str]]] = {
 		"hi": ("वीडियो अनुरोध", "आपके बच्चे ने आपके साथ YouTube वीडियो देखने की अनुमति माँगी है।"),
 		"gu": ("વિડિયો વિનંતી", "તમારા બાળકે તમારી સાથે YouTube વિડિયો જોવાની પરવાનગી માગી છે."),
 	},
+	"child_feed_access_requested": {
+		"en": ("Video access request", "Your child asked for access to videos and Shorts."),
+		"hi": ("वीडियो एक्सेस का अनुरोध", "आपके बच्चे ने वीडियो और Shorts देखने की अनुमति माँगी है।"),
+		"gu": ("વિડિયો ઍક્સેસની વિનંતી", "તમારા બાળકે વિડિયો અને Shorts જોવાની પરવાનગી માગી છે."),
+	},
 	"panda_chat_access_requested": {
 		"en": ("Panda chat request", "Your child asked to chat with Panda."),
 		"hi": ("पांडा चैट का अनुरोध", "आपके बच्चे ने पांडा से चैट करने की अनुमति माँगी है।"),

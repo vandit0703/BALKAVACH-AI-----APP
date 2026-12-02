@@ -12,10 +12,12 @@ import '../../../shared/models/app_assets.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/lazy_list_page.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../data/feed_permission_repository.dart';
 import '../data/video_feed_repository.dart';
 import 'shorts_feed.dart';
 import 'video_lock_screen.dart';
 import 'video_player_screen.dart' show formatPlaybackTime;
+import 'widgets/feed_access_gate.dart';
 
 export 'shorts_feed.dart' show ShortsFeed, ShortsFeedScreen;
 
@@ -68,8 +70,14 @@ class _VideoFeedScreenState extends State<VideoFeedScreen>
       body: TabBarView(
         controller: _tabs,
         children: const [
-          VideoFeedList(kind: VideoFeedKind.learn),
-          _KeepAlive(child: ShortsFeed()),
+          FeedAccessGate(
+            kind: FeedKind.videos,
+            child: VideoFeedList(kind: VideoFeedKind.learn),
+          ),
+          FeedAccessGate(
+            kind: FeedKind.shorts,
+            child: _KeepAlive(child: ShortsFeed()),
+          ),
         ],
       ),
     );

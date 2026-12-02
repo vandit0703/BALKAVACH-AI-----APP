@@ -27,10 +27,15 @@ AsyncValue<List<AppNotification>> _notificationsFor(
     ? ref.watch(childNotificationsProvider)
     : ref.watch(parentNotificationsProvider);
 
-void _refresh(WidgetRef ref, NotificationAudience audience) =>
-    audience == NotificationAudience.child
-    ? ref.invalidate(childNotificationsProvider)
-    : ref.invalidate(parentNotificationsProvider);
+void _refresh(WidgetRef ref, NotificationAudience audience) {
+  if (audience == NotificationAudience.child) {
+    ref.invalidate(childNotificationsProvider);
+  } else {
+    ref
+      ..invalidate(parentNotificationsProvider)
+      ..invalidate(parentUnreadNotificationCountProvider);
+  }
+}
 
 /// Bell with an unread count that opens the notification centre.
 class NotificationBell extends ConsumerWidget {
@@ -41,22 +46,34 @@ class NotificationBell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final unread =
-        _notificationsFor(
-          ref,
-          audience,
-        ).value?.where((n) => !n.isRead).length ??
-        0;
+    final colors = Theme.of(context).colorScheme;
+    final unread = audience == NotificationAudience.parent
+        ? (ref.watch(parentUnreadNotificationCountProvider).value ??
+              _notificationsFor(
+                ref,
+                audience,
+              ).value?.where((n) => !n.isRead).length ??
+              0)
+        : (_notificationsFor(
+                ref,
+                audience,
+              ).value?.where((n) => !n.isRead).length ??
+              0);
     return IconButton(
       key: const Key('notifications.bell'),
       tooltip: l10n.notifTitle,
-      onPressed: () => Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) => NotificationCenterScreen(audience: audience),
-        ),
-      ),
+      onPressed: () async {
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute<void>(
+            builder: (_) => NotificationCenterScreen(audience: audience),
+          ),
+        );
+        if (context.mounted) _refresh(ref, audience);
+      },
       icon: Badge(
         isLabelVisible: unread > 0,
+        backgroundColor: colors.error,
+        textColor: colors.onError,
         label: Text(unread > 99 ? '99+' : '$unread'),
         child: const Icon(Icons.notifications_none_rounded),
       ),
@@ -76,7 +93,17 @@ class NotificationCenterScreen extends ConsumerStatefulWidget {
 
 class _NotificationCenterScreenState
     extends ConsumerState<NotificationCenterScreen> {
+  static const _approvalTypes = {
+    'task_submitted',
+    'reward_requested',
+    'child_feed_access_requested',
+    'panda_chat_access_requested',
+  };
+
   NotificationCategory _filter = NotificationCategory.all;
+  bool _unreadOnly = false;
+  String _parentScope = 'all'; // 'all', 'approvals', 'activities'
+  String? _selectedChildId;
 
   /// Ids read in this session, so the dot disappears at once and stays gone
   /// even before the list is reloaded.
@@ -89,6 +116,9 @@ class _NotificationCenterScreenState
     setState(() => _readHere.add(n.id));
     try {
       await ref.read(missionsRepositoryProvider).markNotificationRead(n.id);
+      if (mounted && widget.audience == NotificationAudience.parent) {
+        ref.invalidate(parentUnreadNotificationCountProvider);
+      }
     } on ApiException {
       // Keep it unread so the child or parent can try again.
       if (mounted) setState(() => _readHere.remove(n.id));
@@ -97,7 +127,16 @@ class _NotificationCenterScreenState
 
   Future<void> _markAll(List<AppNotification> items) async {
     final unread = items.where((n) => !_isRead(n)).toList();
-    await Future.wait(unread.map(_markRead));
+    setState(() {
+      for (final n in unread) {
+        _readHere.add(n.id);
+      }
+    });
+    try {
+      await ref.read(missionsRepositoryProvider).markAllNotificationsRead();
+    } on ApiException {
+      await Future.wait(unread.map(_markRead));
+    }
     if (mounted) _refresh(ref, widget.audience);
   }
 
@@ -108,7 +147,7 @@ class _NotificationCenterScreenState
         type: n.type,
         audience: widget.audience,
         relatedTaskId: n.relatedTaskId,
-        childId: ref.read(sessionControllerProvider).value?.childId,
+        childId: n.childId ?? ref.read(sessionControllerProvider).value?.childId,
       ),
     );
   }
@@ -136,10 +175,21 @@ class _NotificationCenterScreenState
     final async = _notificationsFor(ref, widget.audience);
     final items = async.value ?? const <AppNotification>[];
     final present = {for (final n in items) categoryOf(n.type)};
+    final childOptions = <String, String>{
+      for (final n in items)
+        if (n.childId != null && n.childName != null) n.childId!: n.childName!,
+    };
     final shown = [
       for (final n in items)
-        if (_filter == NotificationCategory.all ||
-            categoryOf(n.type) == _filter)
+        if ((_filter == NotificationCategory.all ||
+                categoryOf(n.type) == _filter) &&
+            (!_unreadOnly || !_isRead(n)) &&
+            (_selectedChildId == null || n.childId == _selectedChildId) &&
+            (_parentScope == 'all' ||
+                (_parentScope == 'approvals' &&
+                    _approvalTypes.contains(n.type)) ||
+                (_parentScope == 'activities' &&
+                    !_approvalTypes.contains(n.type))))
           n,
     ];
     final anyUnread = items.any((n) => !_isRead(n));
@@ -169,6 +219,50 @@ class _NotificationCenterScreenState
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(AppSpacing.md),
             children: [
+              if (widget.audience == NotificationAudience.parent &&
+                  items.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                  child: Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      FilterChip(
+                        key: const Key('notifications.filter.unread'),
+                        label: Text(l10n.notifCatUnread),
+                        selected: _unreadOnly,
+                        onSelected: (v) => setState(() => _unreadOnly = v),
+                      ),
+                      ChoiceChip(
+                        key: const Key('notifications.scope.approvals'),
+                        label: Text(l10n.notifCatApprovals),
+                        selected: _parentScope == 'approvals',
+                        onSelected: (selected) => setState(
+                          () => _parentScope = selected ? 'approvals' : 'all',
+                        ),
+                      ),
+                      ChoiceChip(
+                        key: const Key('notifications.scope.activities'),
+                        label: Text(l10n.notifCatActivities),
+                        selected: _parentScope == 'activities',
+                        onSelected: (selected) => setState(
+                          () => _parentScope = selected ? 'activities' : 'all',
+                        ),
+                      ),
+                      if (childOptions.length > 1)
+                        for (final entry in childOptions.entries)
+                          ChoiceChip(
+                            key: Key('notifications.child.${entry.key}'),
+                            label: Text(entry.value),
+                            selected: _selectedChildId == entry.key,
+                            onSelected: (selected) => setState(
+                              () =>
+                                  _selectedChildId = selected ? entry.key : null,
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
               if (present.length > 1)
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -213,6 +307,7 @@ class _NotificationCenterScreenState
                       read: _isRead(n),
                       icon: _icon(categoryOf(n.type)),
                       onTap: () => _open(n),
+                      onMarkRead: _isRead(n) ? null : () => _markRead(n),
                     ),
                   ),
             ],
@@ -230,12 +325,14 @@ class _NotificationCard extends StatelessWidget {
     required this.read,
     required this.icon,
     required this.onTap,
+    this.onMarkRead,
   });
 
   final AppNotification notification;
   final bool read;
   final IconData icon;
   final VoidCallback onTap;
+  final VoidCallback? onMarkRead;
 
   @override
   Widget build(BuildContext context) {
@@ -244,6 +341,9 @@ class _NotificationCard extends StatelessWidget {
     final when = DateFormat.MMMd(
       Localizations.localeOf(context).toString(),
     ).add_jm().format(notification.createdAt.toLocal());
+    final childName = notification.childName?.trim();
+    final hasChild = childName != null && childName.isNotEmpty;
+    final initial = hasChild ? childName.characters.first.toUpperCase() : null;
     return Semantics(
       label: read ? null : l10n.notifUnread,
       child: AppCard(
@@ -254,13 +354,29 @@ class _NotificationCard extends StatelessWidget {
           children: [
             CircleAvatar(
               backgroundColor: colors.primary.withValues(alpha: 0.12),
-              child: Icon(icon, color: colors.primary),
+              child: initial != null
+                  ? Text(
+                      initial,
+                      style: context.text.titleSmall?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    )
+                  : Icon(icon, color: colors.primary),
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (hasChild)
+                    Text(
+                      childName,
+                      style: context.text.labelLarge?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   Text(
                     notification.title,
                     style: context.text.titleMedium?.copyWith(
@@ -274,7 +390,14 @@ class _NotificationCard extends StatelessWidget {
                 ],
               ),
             ),
-            if (!read)
+            if (!read) ...[
+              if (onMarkRead != null)
+                IconButton(
+                  key: Key('notifications.markOne.${notification.id}'),
+                  tooltip: l10n.notifMarkOneRead,
+                  icon: const Icon(Icons.done_rounded, size: 18),
+                  onPressed: onMarkRead,
+                ),
               Padding(
                 padding: const EdgeInsets.only(top: 6),
                 child: Container(
@@ -287,6 +410,7 @@ class _NotificationCard extends StatelessWidget {
                   ),
                 ),
               ),
+            ],
           ],
         ),
       ),

@@ -329,6 +329,11 @@ class AppNotification {
     required this.message,
     required this.isRead,
     required this.createdAt,
+    this.familyId,
+    this.childId,
+    this.childName,
+    this.childAvatarUrl,
+    this.category,
     this.relatedTaskId,
     this.relatedSubmissionId,
   });
@@ -339,6 +344,11 @@ class AppNotification {
         type: json['notification_type'] as String,
         title: json['title'] as String,
         message: json['message'] as String,
+        familyId: json['family_id'] as String?,
+        childId: json['child_id'] as String?,
+        childName: json['child_name'] as String?,
+        childAvatarUrl: json['child_avatar_url'] as String?,
+        category: json['category'] as String?,
         relatedTaskId: json['related_task_id'] as String?,
         relatedSubmissionId: json['related_submission_id'] as String?,
         isRead: json['is_read'] as bool? ?? false,
@@ -349,10 +359,52 @@ class AppNotification {
   final String type;
   final String title;
   final String message;
+  final String? familyId;
+  final String? childId;
+  final String? childName;
+  final String? childAvatarUrl;
+  final String? category;
   final String? relatedTaskId;
   final String? relatedSubmissionId;
   final bool isRead;
   final DateTime createdAt;
+}
+
+class ChildActivityItem {
+  const ChildActivityItem({
+    required this.id,
+    required this.childId,
+    required this.childName,
+    required this.category,
+    required this.eventType,
+    required this.title,
+    required this.description,
+    required this.occurredAt,
+    this.childAvatarUrl,
+  });
+
+  factory ChildActivityItem.fromJson(Map<String, dynamic> json) =>
+      ChildActivityItem(
+        id: json['id'] as String,
+        childId: json['child_id'] as String,
+        childName: json['child_name'] as String,
+        childAvatarUrl: json['child_avatar_url'] as String?,
+        category: json['category'] as String,
+        eventType: json['event_type'] as String,
+        title: json['title'] as String,
+        description: json['description'] as String,
+        occurredAt: DateTime.parse(json['occurred_at'] as String),
+      );
+
+  final String id;
+  final String childId;
+  final String childName;
+  final String? childAvatarUrl;
+  final String category;
+  final String eventType;
+  final String title;
+  final String description;
+  final DateTime occurredAt;
 }
 
 /// A ready-made mission idea from the administrator's library

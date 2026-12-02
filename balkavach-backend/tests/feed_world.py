@@ -128,6 +128,23 @@ class YouTubeContentReview(Base):
 	updated_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
+class ChildFeedPermission(Base):
+	"""Migration 0033. Present so the feed-permission tests run the real check; every other test gets both
+	feeds enabled from the ``conftest`` fixture and never reads this table."""
+
+	__tablename__ = "child_feed_permissions"
+	child_id: Mapped[UUID] = mapped_column(Uuid, primary_key=True)
+	videos_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+	shorts_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+	request_status: Mapped[str] = mapped_column(String, default="none")
+	requested_at: Mapped[datetime | None] = mapped_column(DateTime)
+	decided_at: Mapped[datetime | None] = mapped_column(DateTime)
+	decided_by: Mapped[UUID | None] = mapped_column(Uuid)
+	revoked_at: Mapped[datetime | None] = mapped_column(DateTime)
+	updated_at: Mapped[datetime | None] = mapped_column(DateTime)
+	updated_by: Mapped[UUID | None] = mapped_column(Uuid)
+
+
 class AuditLog(Base):
 	__tablename__ = "audit_logs"
 	id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -167,6 +184,7 @@ def feed_db(monkeypatch) -> Session:
 	import app.api.v1.tasks as tasks_api
 	import app.services.admin_service as admin
 	import app.services.charging_path as charging
+	import app.services.feed_permission_service as feed_permission
 	import app.services.notification_service as notifications
 	import app.services.timezone_service as zones
 	import app.services.video_entitlement_service as entitlements
@@ -180,7 +198,7 @@ def feed_db(monkeypatch) -> Session:
 	for module in (
 		videos_api, video_access_api, tasks_api, admin, notifications, zones, entitlements, diagnostics, videos,
 		alerts, history, mission_video,
-		reviews,
+		reviews, feed_permission,
 	):
 		if hasattr(module, "get_model"):
 			monkeypatch.setattr(module, "get_model", _get_model)

@@ -98,6 +98,9 @@ def submit_completion(session: Session, task_id: UUID, child, request: TaskSubmi
 			f"{child.display_name} submitted {task.title}.",
 			task_id=task.id,
 			submission_id=submission.id,
+			family_id=task.family_id,
+			child_id=child.id,
+			idempotency_key=f"task_submitted:{submission.id}",
 		)
 	try:
 		session.commit()

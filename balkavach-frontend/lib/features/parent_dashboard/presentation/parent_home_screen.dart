@@ -34,11 +34,38 @@ import '../../notifications/presentation/notification_center_screen.dart';
 import '../../rewards/data/rewards_repository.dart';
 import '../../settings/presentation/settings_providers.dart';
 
-class ParentHomeScreen extends ConsumerWidget {
+class ParentHomeScreen extends ConsumerStatefulWidget {
   const ParentHomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ParentHomeScreen> createState() => _ParentHomeScreenState();
+}
+
+class _ParentHomeScreenState extends ConsumerState<ParentHomeScreen>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      ref
+        ..invalidate(parentUnreadNotificationCountProvider)
+        ..invalidate(parentNotificationsProvider);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final session = ref.watch(sessionControllerProvider).value;
     final family = ref.watch(currentFamilyProvider);
@@ -83,6 +110,7 @@ class ParentHomeScreen extends ConsumerWidget {
           onRefresh: () async {
             ref
               ..invalidate(currentFamilyProvider)
+              ..invalidate(parentUnreadNotificationCountProvider)
               ..invalidate(parentNotificationsProvider);
             await refreshQuietly(ref.read(currentFamilyProvider.future));
           },
@@ -266,6 +294,15 @@ class _QuickActions extends ConsumerWidget {
       subtitle: l10n.reportsOpen,
       onTap: () => context.push(AppRoutes.parentReports),
     );
+    final activity = NavTile(
+      key: const Key('parent.activity'),
+      icon: Icons.history_rounded,
+      tint: colors.primaryFixed,
+      iconColor: colors.primary,
+      title: l10n.parentActivityTitle,
+      subtitle: l10n.parentActivitySubtitle,
+      onTap: () => context.push(AppRoutes.parentActivity),
+    );
     final approvalsTarget = GuideTarget(
       id: GuideTargets.parentApprovals,
       child: approvals,
@@ -278,12 +315,21 @@ class _QuickActions extends ConsumerWidget {
       id: GuideTargets.parentReports,
       child: reports,
     );
+    final activityTarget = GuideTarget(
+      id: GuideTargets.parentActivity,
+      child: activity,
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 520) {
           return Column(
             spacing: AppSpacing.sm + 4,
-            children: [approvalsTarget, rewardsTarget, reportsTarget],
+            children: [
+              approvalsTarget,
+              rewardsTarget,
+              reportsTarget,
+              activityTarget,
+            ],
           );
         }
         return Column(
@@ -297,7 +343,14 @@ class _QuickActions extends ConsumerWidget {
                 Expanded(child: rewardsTarget),
               ],
             ),
-            reportsTarget,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: AppSpacing.md,
+              children: [
+                Expanded(child: reportsTarget),
+                Expanded(child: activityTarget),
+              ],
+            ),
           ],
         );
       },
@@ -408,6 +461,33 @@ class _ChildCardState extends ConsumerState<_ChildCard> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final avatar = ref.watch(childAvatarProvider(widget.child.id));
+    final headerRow = Row(
+      children: [
+        ChildAvatar(
+          name: widget.child.displayName,
+          option: avatar,
+          size: 56,
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Text(
+            widget.child.displayName,
+            style: context.text.titleLarge,
+          ),
+        ),
+        IconButton(
+          key: Key('child.activity.${widget.child.id}'),
+          tooltip: l10n.parentActivityViewHistory,
+          onPressed: () =>
+              context.push(AppRoutes.parentChildActivity(widget.child.id)),
+          icon: const Icon(Icons.history_rounded),
+        ),
+        Icon(
+          Icons.chevron_right_rounded,
+          color: context.colors.onSurfaceVariant,
+        ),
+      ],
+    );
     return AppCard(
       onTap: () => context.push(AppRoutes.parentChild(widget.child.id)),
       semanticLabel: l10n.childOpenProfile(widget.child.displayName),
@@ -415,26 +495,9 @@ class _ChildCardState extends ConsumerState<_ChildCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.md,
         children: [
-          Row(
-            children: [
-              ChildAvatar(
-                name: widget.child.displayName,
-                option: avatar,
-                size: 56,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Text(
-                  widget.child.displayName,
-                  style: context.text.titleLarge,
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: context.colors.onSurfaceVariant,
-              ),
-            ],
-          ),
+          widget.guideTarget
+              ? GuideTarget(id: GuideTargets.childProfileCard, child: headerRow)
+              : headerRow,
           _asGuideTarget(
             PrimaryButton(
               key: Key('child.start.${widget.child.id}'),

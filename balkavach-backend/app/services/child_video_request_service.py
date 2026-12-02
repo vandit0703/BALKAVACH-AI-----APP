@@ -1,3 +1,9 @@
+"""Read-only history of the retired per-video requests (migration 0032).
+
+New requests are not created any more; feed access is a one-time parent
+permission (``feed_permission_service``). Deciding an old pending row records the
+answer for the record and grants nothing."""
+
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
@@ -7,7 +13,6 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import APIError
 from app.db.base import get_model
-from app.services import notification_service
 from app.utils import utc_naive
 
 Decision = Literal["approve", "reject"]
@@ -32,58 +37,6 @@ def _public(row) -> dict:
         "decided_at": row.decided_at,
         "decided_by": row.decided_by,
     }
-
-
-def request_video(session: Session, child, youtube_video_id: str) -> dict:
-    ChildProfile = get_model("ChildProfile")
-    locked_child = _active_child(
-        session.query(ChildProfile).filter(ChildProfile.id == child.id), ChildProfile
-    ).with_for_update().one_or_none()
-    if locked_child is None:
-        raise HTTPException(status_code=404, detail="Child profile not found")
-
-    Video = get_model("Video")
-    video = session.query(Video).filter(
-        Video.video_source == "youtube",
-        Video.external_video_id == youtube_video_id,
-        Video.is_published.is_(True),
-    ).one_or_none()
-    if video is None:
-        raise APIError(404, "video_not_requestable", "This video is not available to request.")
-
-    Request = get_model("ChildVideoRequest")
-    existing = session.query(Request).filter(
-        Request.child_id == child.id,
-        Request.youtube_video_id == youtube_video_id,
-        Request.status == "pending",
-    ).one_or_none()
-    if existing is not None:
-        return _public(existing)
-
-    now = utc_naive(datetime.now(timezone.utc))
-    row = Request(
-        child_id=child.id,
-        video_id=video.id,
-        youtube_video_id=youtube_video_id,
-        title=video.title,
-        thumbnail_url=video.thumbnail_url or f"https://i.ytimg.com/vi/{youtube_video_id}/hqdefault.jpg",
-        status="pending",
-        requested_at=now,
-    )
-    session.add(row)
-    session.flush()
-    for parent_id in notification_service.family_parent_ids(session, locked_child.family_id):
-        notification_service.create_notification(
-            session,
-            parent_id,
-            "child_video_requested",
-            "Video request",
-            f"{locked_child.display_name} asked to watch a video with a grown-up.",
-            now=now,
-        )
-    session.commit()
-    session.refresh(row)
-    return _public(row)
 
 
 def child_requests(session: Session, child_id: UUID) -> list[dict]:

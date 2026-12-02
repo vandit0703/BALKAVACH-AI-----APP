@@ -47,6 +47,9 @@ class ChildVideoPermissionRequest {
   final DateTime? decidedAt;
 }
 
+/// Read-only history of the retired per-video requests. New access is a
+/// one-time feed permission (`feed_permission_repository.dart`); the server
+/// refuses new per-video requests with 410.
 class ChildVideoRequestRepository {
   ChildVideoRequestRepository(this._dio);
 
@@ -60,22 +63,6 @@ class ChildVideoRequestRepository {
       return parseJsonList(response.data, ChildVideoPermissionRequest.fromJson);
     },
   );
-
-  Future<ChildVideoPermissionRequest> request({
-    required String youtubeVideoId,
-    required String title,
-    required String thumbnailUrl,
-  }) => guardApi(() async {
-    final response = await _dio.post<Map<String, dynamic>>(
-      '/api/v1/video-requests/me',
-      data: {
-        'youtube_video_id': youtubeVideoId,
-        'title': title,
-        'thumbnail_url': thumbnailUrl,
-      },
-    );
-    return ChildVideoPermissionRequest.fromJson(response.data!);
-  });
 
   Future<List<ChildVideoPermissionRequest>> familyChildRequests({
     required String familyId,

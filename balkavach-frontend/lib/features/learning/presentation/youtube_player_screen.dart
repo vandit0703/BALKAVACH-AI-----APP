@@ -15,7 +15,6 @@ import '../../../shared/diag/video_diag.dart';
 import '../../../shared/widgets/buttons.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../authentication/presentation/session_controller.dart';
-import '../data/child_video_request_repository.dart';
 import '../data/learning_repository.dart';
 import '../data/play_ticket_client.dart' show TicketStop;
 import '../data/playback_guard.dart';
@@ -136,41 +135,24 @@ final youtubeEmbedBuilderProvider = Provider<YouTubeEmbedBuilder>((ref) {
 
 /// Safe explanatory view shown when a child session reaches a YouTube embed
 /// while [childYouTubeEmbedEnabledProvider] is `false`.
-class ChildYouTubeDisabledView extends ConsumerStatefulWidget {
+///
+/// There is no per-video request here: video access is a one-time parent
+/// permission for the whole feed (`FeedAccessGate`), and YouTube stays off in
+/// Child Mode whatever that permission says.
+class ChildYouTubeDisabledView extends StatelessWidget {
   const ChildYouTubeDisabledView({this.config, super.key});
 
+  /// The video the child opened (kept so callers need not change).
   final YouTubeEmbedConfig? config;
-
-  @override
-  ConsumerState<ChildYouTubeDisabledView> createState() =>
-      _ChildYouTubeDisabledViewState();
-}
-
-class _ChildYouTubeDisabledViewState
-    extends ConsumerState<ChildYouTubeDisabledView> {
-  bool _submitting = false;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = context.colors;
-    final video = widget.config;
-    final requestThumbnailUrl = video == null
-        ? null
-        : video.thumbnailUrl ??
-              'https://i.ytimg.com/vi/${video.videoId}/hqdefault.jpg';
-    final session = ref.watch(sessionControllerProvider).value;
-    final requestList = session?.isChild == true
-        ? ref.watch(childVideoRequestsProvider('me'))
-        : null;
-    final request = requestList?.value
-        ?.where((item) => item.youtubeVideoId == video?.videoId)
-        .firstOrNull;
-    final status = request?.status;
     return Container(
       key: const Key('child.youtube.disabled'),
       width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.xs),
+      padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
         color: colors.surfaceContainerLow,
         borderRadius: BorderRadius.circular(16),
@@ -184,7 +166,7 @@ class _ChildYouTubeDisabledViewState
               children: [
                 Icon(
                   Icons.pause_circle_outline_rounded,
-                  size: 24,
+                  size: 32,
                   color: colors.primary,
                 ),
                 const SizedBox(height: AppSpacing.xs),
@@ -201,85 +183,12 @@ class _ChildYouTubeDisabledViewState
                     color: colors.onSurfaceVariant,
                   ),
                 ),
-                if (session?.isChild == true && video != null) ...[
-                  const SizedBox(height: AppSpacing.xs),
-                  if (requestList?.isLoading == true)
-                    const SizedBox(
-                      height: 24,
-                      width: 24,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  else if (status != null)
-                    Chip(
-                      label: Text(switch (status) {
-                        'pending' => l10n.videoPermissionPending,
-                        'approved' => l10n.videoPermissionApproved,
-                        _ => l10n.videoPermissionRejected,
-                      }),
-                    )
-                  else
-                    FilledButton.icon(
-                      key: const Key('child.youtube.requestPermission'),
-                      onPressed: _submitting || requestThumbnailUrl == null
-                          ? null
-                          : () => _requestPermission(l10n, video),
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(44),
-                      ),
-                      icon: _submitting
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.family_restroom_rounded),
-                      label: Text(
-                        _submitting
-                            ? l10n.videoPermissionSubmitting
-                            : l10n.videoPermissionRequest,
-                      ),
-                    ),
-                  if (requestList?.hasError == true)
-                    TextButton(
-                      onPressed: () =>
-                          ref.invalidate(childVideoRequestsProvider('me')),
-                      child: Text(l10n.retry),
-                    ),
-                ],
               ],
             ),
           ),
         ),
       ),
     );
-  }
-
-  Future<void> _requestPermission(
-    AppLocalizations l10n,
-    YouTubeEmbedConfig video,
-  ) async {
-    final thumbnailUrl =
-        video.thumbnailUrl ??
-        'https://i.ytimg.com/vi/${video.videoId}/hqdefault.jpg';
-    if (video.title == null) return;
-    final messenger = ScaffoldMessenger.of(context);
-    setState(() => _submitting = true);
-    try {
-      await ref
-          .read(childVideoRequestRepositoryProvider)
-          .request(
-            youtubeVideoId: video.videoId,
-            title: video.title!,
-            thumbnailUrl: thumbnailUrl,
-          );
-      ref.invalidate(childVideoRequestsProvider('me'));
-      messenger.showSnackBar(SnackBar(content: Text(l10n.videoPermissionSent)));
-    } on ApiException {
-      messenger.showSnackBar(
-        SnackBar(content: Text(l10n.videoPermissionFailed)),
-      );
-    } finally {
-      if (mounted) setState(() => _submitting = false);
-    }
   }
 }
 

@@ -322,6 +322,30 @@ abstract final class Fx {
     'active_entitlements_count': active,
   };
 
+  /// `GET /feed-permission/...`: both feeds enabled unless told otherwise.
+  static Map<String, Object?> feedPermission({
+    String videos = 'enabled',
+    String shorts = 'enabled',
+    String request = 'approved',
+    bool canRequest = false,
+    bool available = true,
+  }) => {
+    'child_id': childId,
+    'available': available,
+    'videos_enabled': videos == 'enabled',
+    'shorts_enabled': shorts == 'enabled',
+    'videos_status': videos,
+    'shorts_status': shorts,
+    'request_status': request,
+    'requested_at': null,
+    'decided_at': null,
+    'decided_by': null,
+    'revoked_at': null,
+    'updated_at': null,
+    'can_request': canRequest,
+    'request_available_at': null,
+  };
+
   static Session parentSession() => Session.fromTokenResponse(token());
 
   static Session childSession() =>

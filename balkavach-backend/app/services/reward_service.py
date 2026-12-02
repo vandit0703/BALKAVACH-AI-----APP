@@ -160,6 +160,9 @@ def request_redemption(session: Session, child, reward_id: UUID, idempotency_key
 				"Reward requested",
 				f"{child.display_name} asked for {reward.name}.",
 				redemption_id=redemption.id,
+				family_id=child.family_id,
+				child_id=child.id,
+				idempotency_key=f"reward_requested:{redemption.id}",
 			)
 		session.commit()
 		session.refresh(redemption)

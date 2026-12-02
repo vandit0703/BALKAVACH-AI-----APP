@@ -20,6 +20,7 @@ from app.services.video_entitlement_service import (
 	get_child_video_allowance_today,
 )
 from app.services.charging_path import play_tickets_active
+from app.services.feed_permission_service import require_feed_access
 from app.services.video_time_alerts import emit_video_time_alert
 from app.services.youtube_review_service import youtube_visibility_clause
 from app.utils import utc_aware, utc_naive
@@ -228,11 +229,13 @@ def find_eligible_video(session: Session, child, video_id: UUID):
 	"""The video if ``record_progress`` would accept it for this child, else None.
 
 	Same rules as ``_eligible_video`` (published, rating, YouTube visibility, age,
-	language, active category), without raising.
+	language, active category) plus the parent's feed permission, without raising.
 	"""
 	try:
-		return _eligible_video(session, child, video_id)
-	except HTTPException:
+		video = _eligible_video(session, child, video_id)
+		require_feed_access(session, child, video)
+		return video
+	except (HTTPException, APIError):
 		return None
 
 
@@ -254,6 +257,9 @@ def record_progress(
 		# Exactly one charging path: with tickets active, only ticket heartbeats charge.
 		raise APIError(409, "play_ticket_required", "This app version must use play tickets")
 	video = _eligible_video(session, child, video_id)
+	# Checked on every report, so a parent turning the feed off stops a video that
+	# is already playing (the app stops on any 403).
+	require_feed_access(session, child, video)
 	# One instant for the whole report: aware for the allowance/timezone helpers
 	# (utc_naive() refuses naive values), naive for the stored timestamps.
 	now_aware = datetime.now(timezone.utc)

@@ -14,6 +14,8 @@ import '../../../shared/diag/video_diag.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/buttons.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../data/feed_permission_repository.dart'
+    show childFeedPermissionProvider;
 import '../data/play_ticket_client.dart' show TicketStop;
 import '../data/playable_video.dart';
 import '../data/playback_guard.dart';
@@ -164,6 +166,11 @@ class _VideoDetailPlayerScreenState
     if (_tickets.stopReason == TicketStop.exhausted) {
       _stopForExhaustedAllowance();
       return;
+    }
+    if (_tickets.stopReason == TicketStop.revoked) {
+      scheduleMicrotask(() {
+        if (mounted) ref.invalidate(childFeedPermissionProvider);
+      });
     }
     final controller = _controller;
     if (controller != null && controller.isInitialised) {

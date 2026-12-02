@@ -110,7 +110,7 @@ def award_qualifying_badges(session: Session, child, now: datetime | None = None
 
 	Stages rows in the caller's transaction (the caller commits). Safe to call repeatedly or concurrently:
 	an already-held badge is never inserted again and never notified again."""
-	from app.services.notification_service import create_notification
+	from app.services.notification_service import create_notification, family_parent_ids
 
 	now = now or utc_naive(datetime.now(timezone.utc))
 	Badge = get_model("Badge")
@@ -132,5 +132,17 @@ def award_qualifying_badges(session: Session, child, now: datetime | None = None
 		create_notification(
 			session, child.user_id, "badge_unlocked", "New badge unlocked", f"You earned {badge.name}.", now=now
 		)
+		for parent_id in family_parent_ids(session, child.family_id):
+			create_notification(
+				session,
+				parent_id,
+				"badge_unlocked",
+				"Badge earned",
+				f"{child.display_name} earned the {badge.name} badge.",
+				family_id=child.family_id,
+				child_id=child.id,
+				idempotency_key=f"parent_badge:{child.id}:{badge.id}",
+				now=now,
+			)
 		newly.append(badge)
 	return newly

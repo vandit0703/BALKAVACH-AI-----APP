@@ -10,6 +10,29 @@ from app.core.config import get_database_url
 from app.db.base import prepare_models
 
 
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers",
+        "real_feed_permission: run the real, fail-closed parent feed permission check (migration 0033)",
+    )
+
+
+@pytest.fixture(autouse=True)
+def _parent_enabled_both_feeds(request, monkeypatch):
+    """Tests written before the parent feed permission (0033) are about a child whose parent has
+    already enabled the video and Shorts feeds: allowance, expiry, eligibility, moderation. They keep
+    that assumption here instead of each seeding a permission row, so their bodies stay unchanged.
+
+    Tests of the permission itself are marked ``real_feed_permission`` and get the real check, which
+    is fail closed (no row: neither feed). Those tests also assert refusals, so a missing marker
+    makes them fail rather than pass silently."""
+    if request.node.get_closest_marker("real_feed_permission"):
+        return
+    from app.services import feed_permission_service
+
+    monkeypatch.setattr(feed_permission_service, "allowed_kinds", lambda session, child_id: {"videos", "shorts"})
+
+
 @pytest.fixture
 def isolated_test_engine():
     test_url = os.environ.get("TEST_DATABASE_URL")

@@ -69,6 +69,7 @@ CATEGORIES: tuple[Category, ...] = (
 				"interest_requested",
 				"panda_chat_access_requested",
 				"child_video_requested",
+				"child_feed_access_requested",
 			}
 		),
 	),

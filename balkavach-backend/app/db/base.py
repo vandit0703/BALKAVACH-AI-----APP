@@ -43,6 +43,7 @@ MODEL_TABLES = {
 	"ChildVideoDailyUsage": "child_video_daily_usage",
 	"ChildVideoRequest": "child_video_requests",
 	"ChildPandaAccessSettings": "child_panda_access_settings",
+	"ChildFeedPermission": "child_feed_permissions",
 	"MissionVideoWatchSession": "mission_video_watch_sessions",
 	"Reward": "rewards",
 	"RedemptionRequest": "redemption_requests",

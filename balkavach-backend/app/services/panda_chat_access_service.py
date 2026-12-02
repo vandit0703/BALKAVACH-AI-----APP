@@ -102,6 +102,9 @@ def request_access(session: Session, child) -> dict:
 			"panda_chat_access_requested",
 			"Panda chat request",
 			f"{locked_child.display_name} asked to chat with Panda.",
+			family_id=locked_child.family_id,
+			child_id=locked_child.id,
+			idempotency_key=f"panda_req:{locked_child.id}:{int(now.timestamp())}",
 			now=now,
 		)
 	session.commit()

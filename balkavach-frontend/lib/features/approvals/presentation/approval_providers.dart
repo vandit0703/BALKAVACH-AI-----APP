@@ -29,6 +29,16 @@ final parentNotificationsProvider = FutureProvider<List<AppNotification>>((
   return ref.watch(missionsRepositoryProvider).listNotifications();
 });
 
+final parentUnreadNotificationCountProvider = FutureProvider<int>((ref) async {
+  ref.watch(sessionUserIdProvider);
+  try {
+    return await ref.watch(missionsRepositoryProvider).unreadNotificationCount();
+  } on ApiException {
+    final list = await ref.watch(parentNotificationsProvider.future);
+    return list.where((n) => !n.isRead).length;
+  }
+});
+
 /// Number of submissions waiting for this parent, or `null` until known (or
 /// if notifications could not be loaded; the badge then simply stays hidden).
 final unreviewedCountProvider = Provider<int?>((ref) {

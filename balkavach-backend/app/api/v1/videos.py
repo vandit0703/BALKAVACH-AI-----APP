@@ -68,7 +68,7 @@ from app.services.video_service import (
 	set_video_published,
 	update_video,
 )
-from app.services import video_watch_history_service
+from app.services import feed_permission_service, video_watch_history_service
 from app.services.video_entitlement_service import get_child_video_allowance_today
 
 router = APIRouter(prefix="/videos", tags=["videos"])
@@ -222,6 +222,15 @@ def _feed_page(session: Session, child, videos, locked: bool) -> list[VideoFeedI
 	]
 
 
+def _permitted_history(session: Session, child, rows: list[dict]) -> list[dict]:
+	"""Drop history items from a feed a parent has not enabled (or has turned off)."""
+	allowed = feed_permission_service.allowed_kinds(session, child.id)
+	return [
+		row for row in rows
+		if ("shorts" if row.get("video_format") == "short" else "videos") in allowed
+	]
+
+
 @router.get("/feed", response_model=list[VideoFeedItem])
 def video_feed(
 	category_id: UUID | None = None,
@@ -231,6 +240,10 @@ def video_feed(
 	child=Depends(require_child),
 	session: Session = Depends(get_db),
 ) -> list[VideoFeedItem]:
+	# A parent must have enabled the video feed for this child. Nothing is listed
+	# otherwise; the app reads /feed-permission/me to explain why.
+	if not feed_permission_service.feed_allowed(session, child.id, "videos"):
+		return []
 	# Regular videos only: Shorts (1-60 s) have their own feed, so no video
 	# appears in both.
 	videos = eligible_feed(
@@ -248,6 +261,8 @@ def video_shorts(
 	child=Depends(require_child),
 	session: Session = Depends(get_db),
 ) -> list[VideoFeedItem]:
+	if not feed_permission_service.feed_allowed(session, child.id, "shorts"):
+		return []
 	videos = eligible_feed(
 		session, child, category_id, limit, offset, video_format="short", seed=seed
 	)
@@ -273,11 +288,20 @@ def next_videos(
 	current = session.query(Video).filter(Video.id == video_id, Video.is_published.is_(True)).one_or_none()
 	if current is None:
 		raise HTTPException(status_code=404, detail="Video not found")
+	# Only from the feeds a parent has enabled for this child.
+	allowed = feed_permission_service.allowed_kinds(session, child.id)
 	same_format = video_format(current.video_source, current.duration_seconds)
 	other_format = "regular" if same_format == "short" else "short"
-	pool = eligible_feed(session, child, None, 60, 0, video_format=same_format)
+
+	def pool_for(format_name: str, size: int) -> list:
+		kind = "shorts" if format_name == "short" else "videos"
+		return eligible_feed(session, child, None, size, 0, video_format=format_name) if kind in allowed else []
+
+	pool = pool_for(same_format, 60)
 	if len(pool) < limit + 1:
-		pool = pool + eligible_feed(session, child, None, 30, 0, video_format=other_format)
+		pool = pool + pool_for(other_format, 30)
+	if not pool:
+		return []
 	channels = _channel_names(session, pool + [current]) if any(v.video_source == "youtube" for v in pool) else {}
 	ranked = rank_next_videos(current, pool, channels, limit)
 	positions = _resume_positions(session, child, ranked)
@@ -303,6 +327,7 @@ def child_video_history(
 	session: Session = Depends(get_db),
 ) -> list[VideoWatchHistoryPublic]:
 	rows = video_watch_history_service.list_child_history(session, child.id, eligible_child=child, limit=limit)
+	rows = _permitted_history(session, child, rows)
 	if _allowance_exhausted(session, child):
 		rows = [{**row, "youtube_video_id": None} for row in rows]
 	return [VideoWatchHistoryPublic(**row) for row in rows]
@@ -317,6 +342,7 @@ def continue_watching(
 	rows = video_watch_history_service.list_child_history(
 		session, child.id, continue_watching=True, eligible_child=child, limit=limit
 	)
+	rows = _permitted_history(session, child, rows)
 	if _allowance_exhausted(session, child):
 		rows = [{**row, "youtube_video_id": None} for row in rows]
 	return [VideoWatchHistoryPublic(**row) for row in rows]

@@ -85,6 +85,14 @@ class Harness {
         'GET',
         '/api/v1/video-requests/families/${Fx.familyId}/children/${Fx.childId}',
         <Object?>[],
+      )
+      // Tests written before the parent feed permission assume a parent has
+      // enabled both feeds; feed-permission tests override these.
+      ..reply('GET', '/api/v1/feed-permission/me', Fx.feedPermission())
+      ..reply(
+        'GET',
+        '/api/v1/feed-permission/families/${Fx.familyId}/children/${Fx.childId}',
+        Fx.feedPermission(),
       );
     return harness;
   }

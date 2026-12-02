@@ -13,6 +13,8 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/models/app_assets.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../data/feed_permission_repository.dart'
+    show FeedKind, childFeedPermissionProvider;
 import '../data/play_ticket_client.dart' show TicketStop;
 import '../data/playable_video.dart';
 import '../data/playback_guard.dart';
@@ -21,6 +23,7 @@ import '../data/video_feed_repository.dart';
 import '../data/video_playback_controller.dart';
 import 'video_lock_screen.dart';
 import 'video_player_screen.dart' show formatPlaybackTime;
+import 'widgets/feed_access_gate.dart';
 import 'widgets/ticket_notice.dart';
 import 'widgets/video_actions.dart';
 import 'youtube_player_screen.dart';
@@ -45,17 +48,21 @@ class ShortsFeedScreen extends StatelessWidget {
   final ShortsLaunch launch;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: _ShortsColors.stage,
-    // Edge to edge: the video runs under the status and navigation bars;
-    // each page pads its own controls with the system insets.
-    body: AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: ShortsFeed(
-        launch: launch,
-        showMissionsAction: true,
-        manageSystemUi: true,
-        onBack: () => Navigator.of(context).maybePop(),
+  Widget build(BuildContext context) => FeedAccessGate(
+    kind: FeedKind.shorts,
+    fullScreen: true,
+    child: Scaffold(
+      backgroundColor: _ShortsColors.stage,
+      // Edge to edge: the video runs under the status and navigation bars;
+      // each page pads its own controls with the system insets.
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: ShortsFeed(
+          launch: launch,
+          showMissionsAction: true,
+          manageSystemUi: true,
+          onBack: () => Navigator.of(context).maybePop(),
+        ),
       ),
     ),
   );
@@ -546,6 +553,11 @@ class _ShortsPageState extends ConsumerState<_ShortsPage>
     if (_tickets.stopReason == TicketStop.exhausted) {
       _stopForExhaustedAllowance();
       return;
+    }
+    if (_tickets.stopReason == TicketStop.revoked) {
+      scheduleMicrotask(() {
+        if (mounted) ref.invalidate(childFeedPermissionProvider);
+      });
     }
     // Any refusal (another device, revoked, expired, offline) stops at once.
     if (_tickets.phase == TicketPhase.stopped) unawaited(_controller?.pause());

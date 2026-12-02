@@ -5,11 +5,13 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../quizzes/presentation/quizzes_tab.dart';
+import '../data/feed_permission_repository.dart' show FeedKind;
 import '../data/learning_repository.dart';
 import '../data/video_feed_repository.dart';
 import 'learning_screen.dart' show LearningCard;
 import 'shorts_tab.dart';
 import 'video_feed_screen.dart' show VideoFeedList;
+import 'widgets/feed_access_gate.dart';
 
 /// The Learning Hub: three working sections, each backed by its own server
 /// data: Videos, Quizzes and Shorts. Switching tabs keeps each section's
@@ -98,12 +100,15 @@ class _LearningHubScreenState extends ConsumerState<LearningHubScreen>
           child: TabBarView(
             controller: _tabs,
             children: [
-              VideoFeedList(
-                kind: VideoFeedKind.learn,
-                header: _curatedPicks(l10n),
+              FeedAccessGate(
+                kind: FeedKind.videos,
+                child: VideoFeedList(
+                  kind: VideoFeedKind.learn,
+                  header: _curatedPicks(l10n),
+                ),
               ),
               const QuizzesTab(),
-              const ShortsTab(),
+              const FeedAccessGate(kind: FeedKind.shorts, child: ShortsTab()),
             ],
           ),
         ),

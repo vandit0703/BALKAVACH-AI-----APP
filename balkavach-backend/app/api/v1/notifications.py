@@ -3,11 +3,25 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user
+from app.core.dependencies import get_current_user, require_parent
 from app.db.session import get_db
-from app.schemas.notification import DeviceRegistration, DeviceUnregistration, NotificationPublic
+from app.schemas.notification import (
+	ChildActivityItem,
+	DeviceRegistration,
+	DeviceUnregistration,
+	MarkAllReadPublic,
+	NotificationPublic,
+	UnreadCountPublic,
+)
 from app.services.device_service import register_device, unregister_device
-from app.services.notification_service import get_notification, list_notifications, mark_notification_read
+from app.services.notification_service import (
+	get_notification,
+	list_family_child_activities,
+	list_notifications,
+	mark_all_notifications_read,
+	mark_notification_read,
+	unread_count,
+)
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -16,12 +30,68 @@ router = APIRouter(prefix="/notifications", tags=["notifications"])
 def get_notifications(
 	limit: int = Query(default=50, ge=1, le=100),
 	offset: int = Query(default=0, ge=0),
+	unread_only: bool = Query(default=False),
+	child_id: UUID | None = Query(default=None),
+	category: str | None = Query(default=None),
 	user=Depends(get_current_user),
 	session: Session = Depends(get_db),
 ) -> list[NotificationPublic]:
 	return [
 		NotificationPublic.model_validate(item)
-		for item in list_notifications(session, user.id, limit, offset)
+		for item in list_notifications(
+			session,
+			user.id,
+			limit,
+			offset,
+			unread_only=unread_only,
+			child_id=child_id,
+			category=category,
+		)
+	]
+
+
+@router.get("/unread-count", response_model=UnreadCountPublic)
+def get_unread_count(
+	child_id: UUID | None = Query(default=None),
+	user=Depends(get_current_user),
+	session: Session = Depends(get_db),
+) -> UnreadCountPublic:
+	return UnreadCountPublic(unread_count=unread_count(session, user.id, child_id=child_id))
+
+
+@router.post("/read-all", response_model=MarkAllReadPublic)
+def mark_all_read(
+	child_id: UUID | None = Query(default=None),
+	category: str | None = Query(default=None),
+	user=Depends(get_current_user),
+	session: Session = Depends(get_db),
+) -> MarkAllReadPublic:
+	return MarkAllReadPublic(
+		marked_read=mark_all_notifications_read(session, user.id, child_id=child_id, category=category)
+	)
+
+
+@router.get("/families/{family_id}/activities", response_model=list[ChildActivityItem])
+def get_family_child_activities(
+	family_id: UUID,
+	child_id: UUID | None = Query(default=None),
+	category: str | None = Query(default=None),
+	limit: int = Query(default=50, ge=1, le=100),
+	offset: int = Query(default=0, ge=0),
+	parent=Depends(require_parent),
+	session: Session = Depends(get_db),
+) -> list[ChildActivityItem]:
+	return [
+		ChildActivityItem(**item)
+		for item in list_family_child_activities(
+			session,
+			family_id,
+			parent.id,
+			child_id=child_id,
+			category=category,
+			limit=limit,
+			offset=offset,
+		)
 	]
 
 

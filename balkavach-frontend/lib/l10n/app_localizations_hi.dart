@@ -4361,6 +4361,72 @@ class AppLocalizationsHi extends AppLocalizations {
       'अनुरोध अपडेट नहीं हो सका। फिर से कोशिश करें।';
 
   @override
+  String get feedAccessTitle => 'वीडियो और Shorts एक्सेस';
+
+  @override
+  String get feedAccessParentDescription =>
+      'इस बच्चे के लिए वीडियो और Shorts एक्सेस एक बार मंज़ूर करें। इसके बाद आपका बच्चा रोज़ अनुमति माँगे बिना योग्य सामग्री देख सकेगा। आप कभी भी एक्सेस बंद कर सकते हैं।';
+
+  @override
+  String get feedAccessSafetyNote =>
+      'केवल वही सामग्री दिखती है जो BALKAVACH की सुरक्षा जाँच पास करती है, और रोज़ का वीडियो समय लागू रहता है। चाइल्ड मोड में YouTube बंद रहेगा।';
+
+  @override
+  String get feedAccessVideos => 'वीडियो फ़ीड एक्सेस';
+
+  @override
+  String get feedAccessShorts => 'Shorts फ़ीड एक्सेस';
+
+  @override
+  String get feedAccessStatusEnabled => 'चालू';
+
+  @override
+  String get feedAccessStatusDisabled => 'बंद';
+
+  @override
+  String get feedAccessStatusPending => 'मंज़ूरी का इंतज़ार';
+
+  @override
+  String feedAccessRequestBanner(String name) {
+    return '$name ने वीडियो और Shorts एक्सेस माँगा है।';
+  }
+
+  @override
+  String get feedAccessSaved => 'वीडियो एक्सेस अपडेट किया गया।';
+
+  @override
+  String get feedAccessSaveFailed =>
+      'वीडियो एक्सेस अपडेट नहीं हो सका। फिर से कोशिश करें।';
+
+  @override
+  String get feedAccessUnavailable =>
+      'वीडियो एक्सेस सेटिंग्स अभी उपलब्ध नहीं हैं।';
+
+  @override
+  String get feedAccessChildTitleVideos =>
+      'वीडियो के लिए माता-पिता की अनुमति चाहिए';
+
+  @override
+  String get feedAccessChildTitleShorts =>
+      'Shorts के लिए माता-पिता की अनुमति चाहिए';
+
+  @override
+  String get feedAccessChildTitleBoth =>
+      'वीडियो और Shorts के लिए माता-पिता की अनुमति चाहिए';
+
+  @override
+  String get feedAccessChildDescription =>
+      'वीडियो एक्सेस चालू करने के लिए अपने माता-पिता से कहें। एक बार मंज़ूरी मिलने पर आपको रोज़ पूछना नहीं पड़ेगा।';
+
+  @override
+  String get feedAccessChildPending =>
+      'आपका अनुरोध माता-पिता के जवाब का इंतज़ार कर रहा है।';
+
+  @override
+  String get feedAccessChildOff =>
+      'आपके माता-पिता ने इसे बंद किया है। आप बाद में फिर से पूछ सकते हैं।';
+
+  @override
   String get pandaAccessTitle => 'Panda की पहुँच';
 
   @override
@@ -4409,4 +4475,51 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get childYouTubeDisabledBody =>
       'यह वीडियो देखने के लिए किसी बड़े की मदद लें। YouTube प्लेयर में विज्ञापन दिख सकते हैं, इसलिए चाइल्ड मोड में यह बंद रहता है।';
+
+  @override
+  String get notifCatUnread => 'अपठित';
+
+  @override
+  String get notifCatApprovals => 'मंजूरी';
+
+  @override
+  String get notifCatActivities => 'गतिविधियाँ';
+
+  @override
+  String get notifMarkOneRead => 'पठित चिह्नित करें';
+
+  @override
+  String get parentActivityTitle => 'बच्चों की गतिविधि';
+
+  @override
+  String get parentActivitySubtitle => 'मिशन, वीडियो गतिविधि, इनाम और अनुरोध';
+
+  @override
+  String get parentActivityAllChildren => 'सभी बच्चे';
+
+  @override
+  String get parentActivityCatPermissions => 'अनुमतियाँ';
+
+  @override
+  String get parentActivityEmpty => 'अभी तक कोई गतिविधि नहीं है।';
+
+  @override
+  String get parentActivityViewHistory => 'गतिविधि';
+
+  @override
+  String get parentActivityLoadMore => 'और लोड करें';
+
+  @override
+  String get guideParentTourActivityTitle => 'बच्चों की गतिविधि';
+
+  @override
+  String get guideParentTourActivityBody =>
+      'यहाँ हर बच्चे के मिशन, वीडियो गतिविधि, इनाम और अनुरोध देखें।';
+
+  @override
+  String get guideParentTourVideoControlsTitle => 'वीडियो और शॉर्ट्स नियंत्रण';
+
+  @override
+  String get guideParentTourVideoControlsBody =>
+      'एक बार वीडियो और शॉर्ट्स की अनुमति देने के लिए बच्चे की प्रोफ़ाइल खोलें, और कभी भी चालू या बंद करें।';
 }

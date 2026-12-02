@@ -42,58 +42,50 @@ def _catalog_video(api, parent_id, youtube_id=YOUTUBE_ID):
     return video
 
 
-def test_child_video_request_is_deduplicated_and_parent_approval_is_child_scoped(api):
+def _legacy_request(api, child_id, video):
+    """A per-video request left over from before feed permission (0033): history only."""
+    Request = get_model("ChildVideoRequest")
+    row = Request(
+        child_id=child_id,
+        video_id=video.id,
+        youtube_video_id=video.external_video_id,
+        title=video.title,
+        thumbnail_url=video.thumbnail_url,
+        status="pending",
+    )
+    api.session.add(row)
+    api.session.commit()
+    return row
+
+
+def test_legacy_video_requests_stay_readable_and_decidable_but_grant_nothing(api):
     _require_permission_tables()
     family = api.family_with_child()
     video = _catalog_video(api, family["parent"]["id"])
-    payload = {
-        "youtube_video_id": YOUTUBE_ID,
-        "title": "Client title is not authoritative",
-        "thumbnail_url": f"https://i.ytimg.com/vi/{YOUTUBE_ID}/hqdefault.jpg",
-    }
+    row = _legacy_request(api, family["child"]["id"], video)
 
-    first = api.post("/video-requests/me", family["child"]["token"], payload)
-    second = api.post("/video-requests/me", family["child"]["token"], payload)
-    assert first.status_code == 200, first.text
-    assert second.status_code == 200, second.text
-    assert first.json()["id"] == second.json()["id"]
-    assert first.json()["video_id"] == str(video.id)
-    assert first.json()["title"] == video.title
-    assert len(api.get("/video-requests/me", family["child"]["token"]).json()) == 1
-
-    listed = api.get(
-        f"/video-requests/families/{family['family']['id']}/children/{family['child']['id']}",
-        family["parent"]["token"],
-    )
+    assert [item["id"] for item in api.get("/video-requests/me", family["child"]["token"]).json()] == [str(row.id)]
+    path = f"/video-requests/families/{family['family']['id']}/children/{family['child']['id']}"
+    listed = api.get(path, family["parent"]["token"])
     assert listed.status_code == 200 and listed.json()[0]["status"] == "pending"
-    request_id = first.json()["id"]
-    decided = api.post(
-        f"/video-requests/families/{family['family']['id']}/children/{family['child']['id']}/{request_id}/decision",
-        family["parent"]["token"],
-        {"action": "approve"},
-    )
+    decided = api.post(f"{path}/{row.id}/decision", family["parent"]["token"], {"action": "approve"})
     assert decided.status_code == 200 and decided.json()["status"] == "approved"
     assert decided.json()["decided_by"] == family["parent"]["id"]
-    assert api.get("/video-requests/me", family["child"]["token"]).json()[0]["status"] == "approved"
+    if has_model("ChildFeedPermission"):
+        from app.services import feed_permission_service
+
+        assert feed_permission_service.child_state(api.session, family["child"]["id"])["videos_enabled"] is False
 
 
 def test_unrelated_parent_cannot_read_or_decide_child_video_requests(api):
     _require_permission_tables()
     family = api.family_with_child()
     video = _catalog_video(api, family["parent"]["id"])
-    request = api.post(
-        "/video-requests/me",
-        family["child"]["token"],
-        {
-            "youtube_video_id": YOUTUBE_ID,
-            "title": video.title,
-            "thumbnail_url": video.thumbnail_url,
-        },
-    )
+    row = _legacy_request(api, family["child"]["id"], video)
     outsider = api.family_with_child()
     path = f"/video-requests/families/{family['family']['id']}/children/{family['child']['id']}"
     assert api.get(path, outsider["parent"]["token"]).status_code == 404
-    decision_path = f"{path}/{request.json()['id']}/decision"
+    decision_path = f"{path}/{row.id}/decision"
     assert api.post(decision_path, outsider["parent"]["token"], {"action": "approve"}).status_code == 404
 
 

@@ -39,6 +39,7 @@ import '../../features/onboarding/presentation/onboarding_controller.dart';
 import '../../features/onboarding/presentation/role_selection_screen.dart';
 import '../../features/onboarding/presentation/splash_screen.dart';
 import '../../features/onboarding/presentation/welcome_screen.dart';
+import '../../features/parent_dashboard/presentation/child_activity_screen.dart';
 import '../../features/parent_dashboard/presentation/create_mission_screen.dart';
 import '../../features/parent_dashboard/presentation/parent_home_screen.dart';
 import '../../features/progress/presentation/streak_screen.dart';
@@ -175,6 +176,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: 'reports',
             builder: (_, state) => WeeklyReportScreen(
               initialChildId: state.uri.queryParameters['child'],
+            ),
+          ),
+          GoRoute(
+            path: 'activity',
+            builder: (_, state) => ChildActivityScreen(
+              initialChildId: state.uri.queryParameters['childId'],
             ),
           ),
           GoRoute(

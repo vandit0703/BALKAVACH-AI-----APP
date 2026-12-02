@@ -9,6 +9,7 @@ from app.core.exceptions import APIError
 from app.db.base import get_model
 from app.integrations import get_video_playback_provider
 from app.schemas.video import PlaybackHeartbeatPublic, PlaybackSessionPublic, PlaybackStartRequest
+from app.services.feed_permission_service import require_feed_access, video_allowed
 from app.services.video_entitlement_service import entitlement_expiry_for_playback, get_child_video_allowance_today
 from app.services.video_service import child_age
 from app.services.youtube_review_service import youtube_visibility_clause
@@ -116,6 +117,7 @@ def start_playback(session: Session, child, request: PlaybackStartRequest) -> Pl
 	# Same rule as the feeds: without a usable birth date the child is not eligible.
 	if age is None or not video.age_min <= age <= video.age_max:
 		raise HTTPException(status_code=403, detail="Video is not eligible for this child")
+	require_feed_access(session, locked_child, video)
 
 	VideoWatchSession = get_model("VideoWatchSession")
 	active_session = session.query(VideoWatchSession).filter(
@@ -248,12 +250,19 @@ def record_heartbeat(session: Session, child, session_id: UUID) -> PlaybackHeart
 		raise HTTPException(status_code=403, detail="Video entitlement has expired")
 
 	Video = get_model("Video")
-	if not session.query(Video.id).filter(Video.id == watch.video_id, Video.is_published.is_(True)).first():
+	video = session.query(Video).filter(Video.id == watch.video_id, Video.is_published.is_(True)).one_or_none()
+	if video is None:
 		watch.status = "blocked"
 		watch.ended_at = now
 		session.commit()
 		_revoke_provider_playback(session_id)
 		raise HTTPException(status_code=403, detail="Video is no longer published")
+	if not video_allowed(session, child.id, video):
+		watch.status = "blocked"
+		watch.ended_at = now
+		session.commit()
+		_revoke_provider_playback(session_id)
+		raise APIError(403, "feed_access_revoked", "A parent has turned this feed off")
 
 	if entitlement.source_type == "mission_reward":
 		# Mission/free allowance has exactly one deduction path: record_progress. A heartbeat here

@@ -15,11 +15,13 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../missions/presentation/mission_providers.dart'
     show childNotificationsProvider;
+import '../data/feed_permission_repository.dart';
 import '../data/learning_repository.dart';
 import '../data/playable_video.dart';
 import '../data/video_feed_repository.dart';
 import 'video_lock_screen.dart';
 import 'video_player_screen.dart' show formatPlaybackTime;
+import 'widgets/feed_access_gate.dart';
 import 'widgets/learn_hub_entry.dart';
 import 'widgets/short_card.dart';
 import 'widgets/video_actions.dart';
@@ -81,7 +83,11 @@ class _WatchHomeScreenState extends ConsumerState<WatchHomeScreen>
 
   @override
   void didPopNext() {
-    unawaited(_refreshOnReturn());
+    // RouteObserver.didPop fires synchronously inside NavigatorState.didUpdateWidget
+    // (the build phase); defer invalidation/setState until after the frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_refreshOnReturn());
+    });
   }
 
   void _changed() {
@@ -90,6 +96,7 @@ class _WatchHomeScreenState extends ConsumerState<WatchHomeScreen>
 
   Future<void> _refresh() async {
     ref
+      ..invalidate(childFeedPermissionProvider)
       ..invalidate(learningItemsProvider)
       ..invalidate(continueWatchingProvider)
       ..invalidate(videoAllowanceProvider);
@@ -111,6 +118,7 @@ class _WatchHomeScreenState extends ConsumerState<WatchHomeScreen>
     );
     try {
       ref
+        ..invalidate(childFeedPermissionProvider)
         ..invalidate(learningItemsProvider)
         ..invalidate(continueWatchingProvider)
         ..invalidate(videoAllowanceProvider);
@@ -140,6 +148,7 @@ class _WatchHomeScreenState extends ConsumerState<WatchHomeScreen>
     // the notifications (they drive the allowance) and refresh the feed.
     ref
       ..invalidate(childNotificationsProvider)
+      ..invalidate(childFeedPermissionProvider)
       ..invalidate(videoAllowanceProvider);
     unawaited(_refreshOnReturn());
   }
@@ -239,9 +248,29 @@ class _WatchHomeScreenState extends ConsumerState<WatchHomeScreen>
     );
   }
 
+  /// A parent changed a feed (approved, turned on or off): reload both lists
+  /// so they match the server's permission straight away.
+  void _onFeedPermission(FeedPermission? before, FeedPermission after) {
+    if (before == null ||
+        (before.videosEnabled == after.videosEnabled &&
+            before.shortsEnabled == after.shortsEnabled)) {
+      return;
+    }
+    ref.invalidate(continueWatchingProvider);
+    unawaited(Future.wait([_shorts.refresh(), _videos.refresh()]));
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    ref.listen<AsyncValue<FeedPermission>>(childFeedPermissionProvider, (
+      previous,
+      next,
+    ) {
+      final after = next.value;
+      if (after != null) _onFeedPermission(previous?.value, after);
+    });
+    final feedPermission = ref.watch(childFeedPermissionProvider).value;
     final continueVideos =
         ref.watch(continueWatchingProvider).value ?? const [];
     vdiag(
@@ -269,6 +298,12 @@ class _WatchHomeScreenState extends ConsumerState<WatchHomeScreen>
     // means nothing is eligible right now.
     final nothingAtAll =
         shortsSettledEmpty && videosSettledEmpty && picked.isEmpty;
+    // With neither feed enabled the access notice explains the empty page;
+    // "nothing yet, try a mission" would be misleading.
+    final noFeedEnabled =
+        feedPermission != null &&
+        !feedPermission.videosEnabled &&
+        !feedPermission.shortsEnabled;
 
     return RefreshIndicator(
       onRefresh: _refresh,
@@ -292,6 +327,7 @@ class _WatchHomeScreenState extends ConsumerState<WatchHomeScreen>
             sliver: SliverToBoxAdapter(child: _Heading(l10n: l10n)),
           ),
           const SliverToBoxAdapter(child: VideoAllowanceCard()),
+          const SliverToBoxAdapter(child: ChildFeedAccessBanner()),
           const SliverToBoxAdapter(child: LearnHubEntry()),
           if (continueVideos.isNotEmpty) ...[
             // _SectionHeader is itself a sliver, so it sits beside the row
@@ -327,7 +363,7 @@ class _WatchHomeScreenState extends ConsumerState<WatchHomeScreen>
               ),
             ),
           ],
-          if (nothingAtAll)
+          if (nothingAtAll && !noFeedEnabled)
             SliverToBoxAdapter(
               child: EmptyView(
                 key: const Key('watch.empty'),

@@ -4363,6 +4363,70 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not update this request. Please try again.';
 
   @override
+  String get feedAccessTitle => 'Video & Shorts access';
+
+  @override
+  String get feedAccessParentDescription =>
+      'Approve video and Shorts access once for this child. Your child can then watch eligible content without requesting daily approval. You can turn access off at any time.';
+
+  @override
+  String get feedAccessSafetyNote =>
+      'Only content that passes BALKAVACH\'s safety checks is shown, and the daily video time still applies. YouTube stays off in Child Mode.';
+
+  @override
+  String get feedAccessVideos => 'Video Feed Access';
+
+  @override
+  String get feedAccessShorts => 'Shorts Feed Access';
+
+  @override
+  String get feedAccessStatusEnabled => 'Enabled';
+
+  @override
+  String get feedAccessStatusDisabled => 'Disabled';
+
+  @override
+  String get feedAccessStatusPending => 'Awaiting approval';
+
+  @override
+  String feedAccessRequestBanner(String name) {
+    return '$name asked for video and Shorts access.';
+  }
+
+  @override
+  String get feedAccessSaved => 'Video access updated.';
+
+  @override
+  String get feedAccessSaveFailed =>
+      'Could not update video access. Please try again.';
+
+  @override
+  String get feedAccessUnavailable =>
+      'Video access settings are not available yet.';
+
+  @override
+  String get feedAccessChildTitleVideos => 'Videos need your parent\'s OK';
+
+  @override
+  String get feedAccessChildTitleShorts => 'Shorts need your parent\'s OK';
+
+  @override
+  String get feedAccessChildTitleBoth =>
+      'Videos and Shorts need your parent\'s OK';
+
+  @override
+  String get feedAccessChildDescription =>
+      'Ask your parent to enable video access. Once approved, you won\'t need to ask every day.';
+
+  @override
+  String get feedAccessChildPending =>
+      'Your request is waiting for your parent.';
+
+  @override
+  String get feedAccessChildOff =>
+      'Your parent has turned this off. You can ask again later.';
+
+  @override
   String get pandaAccessTitle => 'Panda Access';
 
   @override
@@ -4411,4 +4475,52 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get childYouTubeDisabledBody =>
       'Ask a grown-up to watch this video with you. YouTube\'s player can show ads, so it stays off when you are using Child Mode.';
+
+  @override
+  String get notifCatUnread => 'Unread';
+
+  @override
+  String get notifCatApprovals => 'Approvals';
+
+  @override
+  String get notifCatActivities => 'Activities';
+
+  @override
+  String get notifMarkOneRead => 'Mark as read';
+
+  @override
+  String get parentActivityTitle => 'Child Activity';
+
+  @override
+  String get parentActivitySubtitle =>
+      'Missions, video activity, rewards and requests';
+
+  @override
+  String get parentActivityAllChildren => 'All children';
+
+  @override
+  String get parentActivityCatPermissions => 'Permissions';
+
+  @override
+  String get parentActivityEmpty => 'No child activity yet.';
+
+  @override
+  String get parentActivityViewHistory => 'Activity';
+
+  @override
+  String get parentActivityLoadMore => 'Load more';
+
+  @override
+  String get guideParentTourActivityTitle => 'Child activity';
+
+  @override
+  String get guideParentTourActivityBody =>
+      'Track missions, video activity, rewards and requests for each child here.';
+
+  @override
+  String get guideParentTourVideoControlsTitle => 'Video & Shorts controls';
+
+  @override
+  String get guideParentTourVideoControlsBody =>
+      'Open a child profile to approve video and Shorts access once, and switch either ON or OFF anytime.';
 }

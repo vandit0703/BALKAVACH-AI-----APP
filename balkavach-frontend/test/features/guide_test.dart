@@ -409,7 +409,7 @@ void main() {
       final h = await _parent();
       await _pumpApp(tester, h);
       await _startTour(tester);
-      expect(find.text('Step 1 of 10'), findsOneWidget);
+      expect(find.text('Step 1 of 12'), findsOneWidget);
       final seen = await _walkTour(tester);
       expect(seen, [
         'p1',
@@ -418,7 +418,9 @@ void main() {
         'p5',
         'p6',
         'p7',
+        'p7b',
         'p8',
+        'p8b',
         'p9',
         'p10',
         'p11',
@@ -469,7 +471,7 @@ void main() {
         for (final n in nodes) ...[n.label, n.tooltip],
       ];
       // The card: progress, title (a heading), explanation and its buttons.
-      expect(labels, contains('Step 1 of 10'));
+      expect(labels, contains('Step 1 of 12'));
       expect(labels, contains('Guided tour'));
       final title = nodes.singleWhere((n) => n.label == 'Notifications');
       expect(title.getSemanticsData().flagsCollection.isHeader, isTrue);
@@ -513,11 +515,11 @@ void main() {
       await _pumpApp(tester, h);
       expect(announced, contains('Welcome to BALKAVACH! 👋'));
       await _startTour(tester);
-      expect(announced, contains('Step 1 of 10. Notifications'));
+      expect(announced, contains('Step 1 of 12. Notifications'));
       await _tapVisible(tester, find.byKey(const Key('guide.next')));
-      expect(announced, contains('Step 2 of 10. Settings'));
+      expect(announced, contains('Step 2 of 12. Settings'));
       await _tapVisible(tester, find.byKey(const Key('guide.back')));
-      expect(announced.last, 'Step 1 of 10. Notifications');
+      expect(announced.last, 'Step 1 of 12. Notifications');
     });
 
     testWidgets('keyboard focus never leaves the welcome or step card', (

@@ -221,12 +221,63 @@ class MissionsRepository {
   /// `GET /api/v1/notifications` for the signed-in user, newest first.
   Future<List<AppNotification>> listNotifications({
     int limit = kNotificationPageSize,
+    int offset = 0,
+    bool unreadOnly = false,
+    String? childId,
+    String? category,
   }) => guardApi(() async {
     final response = await _dio.get<List<dynamic>>(
       '/api/v1/notifications',
-      queryParameters: {'limit': limit},
+      queryParameters: {
+        'limit': limit,
+        if (offset > 0) 'offset': offset,
+        if (unreadOnly) 'unread_only': true,
+        'child_id': ?childId,
+        if (category != null && category != 'all') 'category': category,
+      },
     );
     return parseJsonList(response.data, AppNotification.fromJson);
+  });
+
+  Future<int> unreadNotificationCount({String? childId}) => guardApi(() async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/api/v1/notifications/unread-count',
+      queryParameters: {'child_id': ?childId},
+    );
+    return (response.data?['unread_count'] as num?)?.toInt() ?? 0;
+  });
+
+  Future<int> markAllNotificationsRead({
+    String? childId,
+    String? category,
+  }) => guardApi(() async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/api/v1/notifications/read-all',
+      queryParameters: {
+        'child_id': ?childId,
+        if (category != null && category != 'all') 'category': category,
+      },
+    );
+    return (response.data?['marked_read'] as num?)?.toInt() ?? 0;
+  });
+
+  Future<List<ChildActivityItem>> listFamilyChildActivities(
+    String familyId, {
+    String? childId,
+    String? category,
+    int limit = 50,
+    int offset = 0,
+  }) => guardApi(() async {
+    final response = await _dio.get<List<dynamic>>(
+      '/api/v1/notifications/families/$familyId/activities',
+      queryParameters: {
+        'limit': limit,
+        if (offset > 0) 'offset': offset,
+        'child_id': ?childId,
+        if (category != null && category != 'all') 'category': category,
+      },
+    );
+    return parseJsonList(response.data, ChildActivityItem.fromJson);
   });
 }
 

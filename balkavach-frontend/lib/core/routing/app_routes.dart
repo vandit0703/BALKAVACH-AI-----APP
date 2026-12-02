@@ -37,6 +37,9 @@ abstract final class AppRoutes {
   static String parentChild(String childId) => '/parent/children/$childId';
   static String parentChildWatchHistory(String childId) =>
       '${parentChild(childId)}/watch-history';
+  static const parentActivity = '/parent/activity';
+  static String parentChildActivity(String childId) =>
+      '$parentActivity?childId=$childId';
 
   static const childHome = '/child';
   static const childMissions = '/child/missions';

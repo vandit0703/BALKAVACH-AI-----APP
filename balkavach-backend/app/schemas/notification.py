@@ -15,6 +15,11 @@ class NotificationPublic(BaseModel):
     notification_type: str
     title: str
     message: str
+    family_id: UUID | None = None
+    child_id: UUID | None = None
+    child_name: str | None = None
+    child_avatar_url: str | None = None
+    category: str | None = None
     related_task_id: UUID | None
     related_submission_id: UUID | None
     related_redemption_id: UUID | None
@@ -25,6 +30,31 @@ class NotificationPublic(BaseModel):
     @field_serializer("read_at", "created_at")
     def serialize_timestamp(self, value: datetime | None) -> datetime | None:
         return utc_aware(value) if value else None
+
+
+class UnreadCountPublic(BaseModel):
+    unread_count: int
+
+
+class MarkAllReadPublic(BaseModel):
+    marked_read: int
+
+
+class ChildActivityItem(BaseModel):
+    id: str
+    child_id: UUID
+    child_name: str
+    child_avatar_url: str | None = None
+    category: str
+    event_type: str
+    title: str
+    description: str
+    occurred_at: datetime
+    is_read: bool | None = None
+
+    @field_serializer("occurred_at")
+    def serialize_occurred_at(self, value: datetime) -> datetime:
+        return utc_aware(value)
 
 
 class DeviceRegistration(BaseModel):

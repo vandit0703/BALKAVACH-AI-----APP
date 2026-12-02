@@ -7299,6 +7299,114 @@ abstract class AppLocalizations {
   /// **'Could not update this request. Please try again.'**
   String get videoRequestsSaveFailed;
 
+  /// No description provided for @feedAccessTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Video & Shorts access'**
+  String get feedAccessTitle;
+
+  /// No description provided for @feedAccessParentDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve video and Shorts access once for this child. Your child can then watch eligible content without requesting daily approval. You can turn access off at any time.'**
+  String get feedAccessParentDescription;
+
+  /// No description provided for @feedAccessSafetyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Only content that passes BALKAVACH\'s safety checks is shown, and the daily video time still applies. YouTube stays off in Child Mode.'**
+  String get feedAccessSafetyNote;
+
+  /// No description provided for @feedAccessVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'Video Feed Access'**
+  String get feedAccessVideos;
+
+  /// No description provided for @feedAccessShorts.
+  ///
+  /// In en, this message translates to:
+  /// **'Shorts Feed Access'**
+  String get feedAccessShorts;
+
+  /// No description provided for @feedAccessStatusEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled'**
+  String get feedAccessStatusEnabled;
+
+  /// No description provided for @feedAccessStatusDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get feedAccessStatusDisabled;
+
+  /// No description provided for @feedAccessStatusPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting approval'**
+  String get feedAccessStatusPending;
+
+  /// No description provided for @feedAccessRequestBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} asked for video and Shorts access.'**
+  String feedAccessRequestBanner(String name);
+
+  /// No description provided for @feedAccessSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Video access updated.'**
+  String get feedAccessSaved;
+
+  /// No description provided for @feedAccessSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not update video access. Please try again.'**
+  String get feedAccessSaveFailed;
+
+  /// No description provided for @feedAccessUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Video access settings are not available yet.'**
+  String get feedAccessUnavailable;
+
+  /// No description provided for @feedAccessChildTitleVideos.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos need your parent\'s OK'**
+  String get feedAccessChildTitleVideos;
+
+  /// No description provided for @feedAccessChildTitleShorts.
+  ///
+  /// In en, this message translates to:
+  /// **'Shorts need your parent\'s OK'**
+  String get feedAccessChildTitleShorts;
+
+  /// No description provided for @feedAccessChildTitleBoth.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos and Shorts need your parent\'s OK'**
+  String get feedAccessChildTitleBoth;
+
+  /// No description provided for @feedAccessChildDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask your parent to enable video access. Once approved, you won\'t need to ask every day.'**
+  String get feedAccessChildDescription;
+
+  /// No description provided for @feedAccessChildPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Your request is waiting for your parent.'**
+  String get feedAccessChildPending;
+
+  /// No description provided for @feedAccessChildOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Your parent has turned this off. You can ask again later.'**
+  String get feedAccessChildOff;
+
   /// No description provided for @pandaAccessTitle.
   ///
   /// In en, this message translates to:
@@ -7382,6 +7490,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Ask a grown-up to watch this video with you. YouTube\'s player can show ads, so it stays off when you are using Child Mode.'**
   String get childYouTubeDisabledBody;
+
+  /// No description provided for @notifCatUnread.
+  ///
+  /// In en, this message translates to:
+  /// **'Unread'**
+  String get notifCatUnread;
+
+  /// No description provided for @notifCatApprovals.
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals'**
+  String get notifCatApprovals;
+
+  /// No description provided for @notifCatActivities.
+  ///
+  /// In en, this message translates to:
+  /// **'Activities'**
+  String get notifCatActivities;
+
+  /// No description provided for @notifMarkOneRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as read'**
+  String get notifMarkOneRead;
+
+  /// No description provided for @parentActivityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Child Activity'**
+  String get parentActivityTitle;
+
+  /// No description provided for @parentActivitySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Missions, video activity, rewards and requests'**
+  String get parentActivitySubtitle;
+
+  /// No description provided for @parentActivityAllChildren.
+  ///
+  /// In en, this message translates to:
+  /// **'All children'**
+  String get parentActivityAllChildren;
+
+  /// No description provided for @parentActivityCatPermissions.
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions'**
+  String get parentActivityCatPermissions;
+
+  /// No description provided for @parentActivityEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No child activity yet.'**
+  String get parentActivityEmpty;
+
+  /// No description provided for @parentActivityViewHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Activity'**
+  String get parentActivityViewHistory;
+
+  /// No description provided for @parentActivityLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get parentActivityLoadMore;
+
+  /// No description provided for @guideParentTourActivityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Child activity'**
+  String get guideParentTourActivityTitle;
+
+  /// No description provided for @guideParentTourActivityBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Track missions, video activity, rewards and requests for each child here.'**
+  String get guideParentTourActivityBody;
+
+  /// No description provided for @guideParentTourVideoControlsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Video & Shorts controls'**
+  String get guideParentTourVideoControlsTitle;
+
+  /// No description provided for @guideParentTourVideoControlsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a child profile to approve video and Shorts access once, and switch either ON or OFF anytime.'**
+  String get guideParentTourVideoControlsBody;
 }
 
 class _AppLocalizationsDelegate

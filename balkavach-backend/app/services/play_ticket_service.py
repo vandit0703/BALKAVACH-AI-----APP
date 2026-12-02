@@ -30,6 +30,7 @@ from app.core.exceptions import APIError
 from app.db.base import get_model
 from app.services import play_ticket_rules as rules
 from app.services.charging_path import TICKET_MODEL, play_tickets_active
+from app.services.feed_permission_service import require_feed_access
 from app.services.play_ticket_rules import TicketError, TicketSnapshot, TicketState
 from app.services.timezone_service import family_timezone_name, local_day_bounds_utc_naive, parse_timezone
 from app.services.video_entitlement_service import get_child_video_allowance_today
@@ -192,6 +193,7 @@ def issue_ticket(
 	now = utc_naive(now_aware)
 	child = _lock_child(session, child.id)
 	video = _eligible_video(session, child, video_id)
+	require_feed_access(session, child, video)
 	allowance = get_child_video_allowance_today(session, child.id, child.family_id, now_utc=now_aware)
 	if allowance["remaining_seconds"] <= 0:
 		raise APIError(403, "video_time_exhausted", "Video access time has been exhausted.")
@@ -319,6 +321,13 @@ def ticket_heartbeat(
 		_close(ticket, TicketState.REVOKED, now, "video_unavailable")
 		session.commit()
 		raise APIError(403, "ticket_revoked", "This video is no longer available") from None
+	# A parent may have turned this feed off while it plays.
+	try:
+		require_feed_access(session, child, video)
+	except APIError:
+		_close(ticket, TicketState.REVOKED, now, "feed_access_revoked")
+		session.commit()
+		raise APIError(403, "ticket_revoked", "A parent has turned this feed off") from None
 
 	allowance = get_child_video_allowance_today(session, child.id, child.family_id, now_utc=now_aware)
 	snapshot = TicketSnapshot(

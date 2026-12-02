@@ -105,6 +105,14 @@ String locationFor({
       return routeFor(type, audience);
     case NotificationAudience.parent:
       if (type == 'parent_mode_locked') return AppRoutes.parentSettings;
+      if ((type == 'child_feed_access_requested' ||
+              type == 'panda_chat_access_requested') &&
+          isValidId(childId)) {
+        return AppRoutes.parentChild(childId!);
+      }
+      if (type == 'badge_unlocked' && isValidId(childId)) {
+        return AppRoutes.parentChildActivity(childId!);
+      }
       return routeFor(type, audience);
   }
 }

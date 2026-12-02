@@ -9,7 +9,9 @@ abstract final class GuideTargets {
   static const parentApprovals = 'parent.approvals';
   static const parentRewards = 'parent.rewards';
   static const parentReports = 'parent.reports';
+  static const parentActivity = 'parent.activity';
   static const childrenAdd = 'children.add';
+  static const childProfileCard = 'child.profile.card';
 
   /// The "Start child mode" button of the first child card only.
   static const childStart = 'child.start';
@@ -82,10 +84,22 @@ final parentTourSteps = <GuideStep>[
     body: (l) => l.guideParentStep7Body,
   ),
   GuideStep(
+    id: 'p7b',
+    target: GuideTargets.parentActivity,
+    title: (l) => l.guideParentTourActivityTitle,
+    body: (l) => l.guideParentTourActivityBody,
+  ),
+  GuideStep(
     id: 'p8',
     target: GuideTargets.childrenAdd,
     title: (l) => l.guideParentStep8Title,
     body: (l) => l.guideParentStep8Body,
+  ),
+  GuideStep(
+    id: 'p8b',
+    target: GuideTargets.childProfileCard,
+    title: (l) => l.guideParentTourVideoControlsTitle,
+    body: (l) => l.guideParentTourVideoControlsBody,
   ),
   GuideStep(
     id: 'p9',

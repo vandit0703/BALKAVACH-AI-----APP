@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -8,7 +10,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/state_views.dart';
 import '../../companion/data/panda_access_repository.dart';
-import '../../learning/data/child_video_request_repository.dart';
+import '../../learning/data/feed_permission_repository.dart';
 import '../domain/family_models.dart';
 
 class PermissionSafetySection extends ConsumerWidget {
@@ -25,17 +27,19 @@ class PermissionSafetySection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final requestKey = (familyId, child.id);
-    final requests = ref.watch(familyChildVideoRequestsProvider(requestKey));
+    final feedPermission = ref.watch(
+      familyChildFeedPermissionProvider(requestKey),
+    );
     final panda = ref.watch(pandaAccessSettingsProvider(requestKey));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.sm,
       children: [
         Text(l10n.permissionsSafetyTitle, style: context.text.titleLarge),
-        _VideoRequestsCard(
+        _FeedAccessCard(
           familyId: familyId,
           child: child,
-          requests: requests,
+          permission: feedPermission,
         ),
         _PandaAccessCard(familyId: familyId, child: child, settings: panda),
       ],
@@ -43,63 +47,89 @@ class PermissionSafetySection extends ConsumerWidget {
   }
 }
 
-class _VideoRequestsCard extends ConsumerStatefulWidget {
-  const _VideoRequestsCard({
+/// Video & Shorts access: one server-side permission per child, asked for
+/// once and changeable at any time. It replaces approving individual videos;
+/// content-safety rules and the daily video time still apply on the server.
+class _FeedAccessCard extends ConsumerStatefulWidget {
+  const _FeedAccessCard({
     required this.familyId,
     required this.child,
-    required this.requests,
+    required this.permission,
   });
 
   final String familyId;
   final ChildProfile child;
-  final AsyncValue<List<ChildVideoPermissionRequest>> requests;
+  final AsyncValue<FeedPermission> permission;
 
   @override
-  ConsumerState<_VideoRequestsCard> createState() => _VideoRequestsCardState();
+  ConsumerState<_FeedAccessCard> createState() => _FeedAccessCardState();
 }
 
-class _VideoRequestsCardState extends ConsumerState<_VideoRequestsCard> {
-  final Set<String> _saving = {};
+class _FeedAccessCardState extends ConsumerState<_FeedAccessCard> {
+  bool _saving = false;
 
-  Future<void> _decide(
-    ChildVideoPermissionRequest request,
-    String action,
-  ) async {
+  (String, String) get _key => (widget.familyId, widget.child.id);
+
+  Future<void> _save(Future<FeedPermission> Function() change) async {
     final l10n = AppLocalizations.of(context);
-    setState(() => _saving.add(request.id));
+    final messenger = ScaffoldMessenger.of(context);
+    // Captured now: the parent may leave before the reply, and `ref` must not
+    // be used after this widget is gone.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final key = _key;
+    setState(() => _saving = true);
     try {
-      await ref
-          .read(childVideoRequestRepositoryProvider)
-          .decide(
-            familyId: widget.familyId,
-            childId: widget.child.id,
-            requestId: request.id,
-            action: action,
-          );
-      ref.invalidate(
-        familyChildVideoRequestsProvider((widget.familyId, widget.child.id)),
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(l10n.videoRequestsDecisionSaved)),
-        );
-      }
+      await change();
+      messenger.showSnackBar(SnackBar(content: Text(l10n.feedAccessSaved)));
     } on ApiException {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.videoRequestsSaveFailed)));
-      }
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.feedAccessSaveFailed)),
+      );
     } finally {
-      if (mounted) setState(() => _saving.remove(request.id));
+      // Always show what the server now holds, never an optimistic guess.
+      container.invalidate(familyChildFeedPermissionProvider(key));
+      if (mounted) setState(() => _saving = false);
     }
+  }
+
+  void _set(FeedPermission current, FeedKind kind, bool enabled) {
+    final repository = ref.read(feedPermissionRepositoryProvider);
+    unawaited(
+      _save(
+        () => repository.set(
+          familyId: widget.familyId,
+          childId: widget.child.id,
+          videosEnabled: kind == FeedKind.videos
+              ? enabled
+              : current.videosEnabled,
+          shortsEnabled: kind == FeedKind.shorts
+              ? enabled
+              : current.shortsEnabled,
+        ),
+      ),
+    );
+  }
+
+  void _decide(String action) {
+    final repository = ref.read(feedPermissionRepositoryProvider);
+    unawaited(
+      _save(
+        () => repository.decide(
+          familyId: widget.familyId,
+          childId: widget.child.id,
+          action: action,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final childId = widget.child.id;
+    final value = widget.permission.value;
     return AppCard(
-      key: Key('permissions.videoRequests.${widget.child.id}'),
+      key: Key('permissions.feedAccess.$childId'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -109,147 +139,157 @@ class _VideoRequestsCardState extends ConsumerState<_VideoRequestsCard> {
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
-                  l10n.videoRequestsTitle,
+                  l10n.feedAccessTitle,
                   style: context.text.titleMedium,
                 ),
               ),
-              if ((widget.requests.value ?? const []).any(
-                (r) => r.status == 'pending',
-              ))
-                Chip(label: Text(l10n.videoPermissionPending)),
             ],
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            l10n.videoRequestsSupervisedNote,
+            l10n.feedAccessParentDescription,
+            style: context.text.bodySmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            l10n.feedAccessSafetyNote,
             style: context.text.bodySmall?.copyWith(
               color: context.colors.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          switch (widget.requests) {
-            AsyncData(:final value) when value.isEmpty => Text(
-              l10n.videoRequestsEmpty,
-            ),
-            AsyncData(:final value) => Column(
-              children: [
-                for (final request in value) ...[
-                  _VideoRequestRow(
-                    request: request,
-                    saving: _saving.contains(request.id),
-                    onApprove: request.status == 'pending'
-                        ? () => _decide(request, 'approve')
-                        : null,
-                    onReject: request.status == 'pending'
-                        ? () => _decide(request, 'reject')
-                        : null,
-                  ),
-                  if (request != value.last)
-                    const Divider(height: AppSpacing.lg),
-                ],
-              ],
-            ),
-            AsyncError(:final error) => ErrorView(
-              error: error,
-              onRetry: () => ref.invalidate(
-                familyChildVideoRequestsProvider((
-                  widget.familyId,
-                  widget.child.id,
-                )),
+          if (value != null) ...[
+            if (!value.available)
+              Text(
+                l10n.feedAccessUnavailable,
+                key: Key('permissions.feed.unavailable.$childId'),
               ),
-            ),
-            _ => const LinearProgressIndicator(),
-          },
+            if (value.isPending) ...[
+              _PendingRequest(
+                childName: widget.child.displayName,
+                childId: childId,
+                saving: _saving,
+                onApprove: () => _decide('approve'),
+                onReject: () => _decide('reject'),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+            ],
+            for (final kind in FeedKind.values)
+              _FeedSwitch(
+                key: Key('permissions.feed.${kind.name}.$childId'),
+                title: kind == FeedKind.videos
+                    ? l10n.feedAccessVideos
+                    : l10n.feedAccessShorts,
+                status: value.statusOf(kind),
+                enabled: value.available && !_saving,
+                onChanged: (on) => _set(value, kind, on),
+              ),
+          ] else if (widget.permission.hasError)
+            ErrorView(
+              error: widget.permission.error!,
+              onRetry: () =>
+                  ref.invalidate(familyChildFeedPermissionProvider(_key)),
+            )
+          else
+            const LinearProgressIndicator(),
         ],
       ),
     );
   }
 }
 
-class _VideoRequestRow extends StatelessWidget {
-  const _VideoRequestRow({
-    required this.request,
+class _PendingRequest extends StatelessWidget {
+  const _PendingRequest({
+    required this.childName,
+    required this.childId,
     required this.saving,
     required this.onApprove,
     required this.onReject,
   });
 
-  final ChildVideoPermissionRequest request;
+  final String childName;
+  final String childId;
   final bool saving;
-  final VoidCallback? onApprove;
-  final VoidCallback? onReject;
+  final VoidCallback onApprove;
+  final VoidCallback onReject;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final label = switch (request.status) {
-      'pending' => l10n.videoPermissionPending,
-      'approved' => l10n.videoPermissionApproved,
-      _ => l10n.videoPermissionRejected,
-    };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              child: Image.network(
-                request.thumbnailUrl,
-                width: 88,
-                height: 56,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => Container(
-                  width: 88,
-                  height: 56,
-                  color: context.colors.surfaceContainerHighest,
-                  child: const Icon(Icons.ondemand_video_rounded),
-                ),
-              ),
+    return Container(
+      key: Key('permissions.feed.pending.$childId'),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: context.colors.primaryContainer,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.feedAccessRequestBanner(childName),
+            style: context.text.titleSmall?.copyWith(
+              color: context.colors.onPrimaryContainer,
             ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(request.title, style: context.text.titleSmall),
-                  const SizedBox(height: AppSpacing.xs),
-                  Chip(label: Text(label)),
-                ],
-              ),
-            ),
-          ],
-        ),
-        if (request.status == 'pending') ...[
+          ),
           const SizedBox(height: AppSpacing.xs),
           Align(
             alignment: AlignmentDirectional.centerEnd,
             child: Wrap(
               spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
               children: [
                 TextButton.icon(
-                  key: Key('videoRequests.reject.${request.id}'),
+                  key: Key('permissions.feed.reject.$childId'),
                   onPressed: saving ? null : onReject,
                   icon: const Icon(Icons.close_rounded),
                   label: Text(l10n.videoPermissionReject),
                 ),
                 FilledButton.icon(
-                  key: Key('videoRequests.approve.${request.id}'),
+                  key: Key('permissions.feed.approve.$childId'),
                   onPressed: saving ? null : onApprove,
-                  icon: saving
-                      ? const SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.check_rounded),
+                  icon: const Icon(Icons.check_rounded),
                   label: Text(l10n.videoPermissionApprove),
                 ),
               ],
             ),
           ),
         ],
-      ],
+      ),
+    );
+  }
+}
+
+class _FeedSwitch extends StatelessWidget {
+  const _FeedSwitch({
+    required this.title,
+    required this.status,
+    required this.enabled,
+    required this.onChanged,
+    super.key,
+  });
+
+  final String title;
+  final FeedAccessStatus status;
+  final bool enabled;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final label = switch (status) {
+      FeedAccessStatus.enabled => l10n.feedAccessStatusEnabled,
+      FeedAccessStatus.pending => l10n.feedAccessStatusPending,
+      FeedAccessStatus.disabled => l10n.feedAccessStatusDisabled,
+    };
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(title),
+      subtitle: Text(label),
+      value: status == FeedAccessStatus.enabled,
+      onChanged: enabled ? onChanged : null,
     );
   }
 }
