@@ -68,7 +68,6 @@ class ServerStatusBadge extends ConsumerWidget {
           if (health.hasError)
             IconButton(
               tooltip: l10n.retry,
-              visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.refresh_rounded),
               onPressed: () => ref.invalidate(serverHealthProvider),
             ),

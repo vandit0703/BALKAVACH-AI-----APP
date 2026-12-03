@@ -330,34 +330,10 @@ class _RequestCard extends ConsumerStatefulWidget {
 class _RequestCardState extends ConsumerState<_RequestCard> {
   bool _busy = false;
 
-  Future<String?> _askNote() {
-    final l10n = AppLocalizations.of(context);
-    final controller = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.rewardsDeclineTitle),
-        content: TextField(
-          key: const Key('request.note'),
-          controller: controller,
-          maxLength: 2000,
-          maxLines: 3,
-          decoration: InputDecoration(labelText: l10n.rewardsNoteOptional),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            key: const Key('request.decline.confirm'),
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-            child: Text(l10n.rewardsDecline),
-          ),
-        ],
-      ),
-    );
-  }
+  Future<String?> _askNote() => showDialog<String>(
+    context: context,
+    builder: (_) => const _DeclineNoteDialog(),
+  );
 
   Future<void> _run(
     Future<Object?> Function(RewardsRepository repository) action,
@@ -645,5 +621,49 @@ class _RewardRow extends ConsumerWidget {
     } finally {
       ref.invalidate(familyRewardsProvider(familyId));
     }
+  }
+}
+
+class _DeclineNoteDialog extends StatefulWidget {
+  const _DeclineNoteDialog();
+
+  @override
+  State<_DeclineNoteDialog> createState() => _DeclineNoteDialogState();
+}
+
+class _DeclineNoteDialogState extends State<_DeclineNoteDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      scrollable: true,
+      title: Text(l10n.rewardsDeclineTitle),
+      content: TextField(
+        key: const Key('request.note'),
+        controller: _controller,
+        maxLength: 2000,
+        maxLines: 3,
+        decoration: InputDecoration(labelText: l10n.rewardsNoteOptional),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancel),
+        ),
+        FilledButton(
+          key: const Key('request.decline.confirm'),
+          onPressed: () => Navigator.of(context).pop(_controller.text),
+          child: Text(l10n.rewardsDecline),
+        ),
+      ],
+    );
   }
 }

@@ -179,42 +179,47 @@ class _Stage extends StatelessWidget {
             children: [
               if (surface != null && !failed) surface,
               if (failed)
-                Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.error_outline_rounded,
-                        color: colors.error,
-                        size: 36,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Text(
-                        l10n.videoPlaybackFailed,
-                        key: const Key('player.error'),
-                        textAlign: TextAlign.center,
-                        style: context.text.bodyMedium,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      SecondaryButton(
-                        key: const Key('player.retry'),
-                        dense: true,
-                        label: l10n.videoRetry,
-                        icon: Icons.refresh_rounded,
-                        onPressed: onRetry,
-                      ),
-                    ],
+                Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.error_outline_rounded,
+                          color: colors.error,
+                          size: 36,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          l10n.videoPlaybackFailed,
+                          key: const Key('player.error'),
+                          textAlign: TextAlign.center,
+                          style: context.text.bodyMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        SecondaryButton(
+                          key: const Key('player.retry'),
+                          dense: true,
+                          label: l10n.videoRetry,
+                          icon: Icons.refresh_rounded,
+                          onPressed: onRetry,
+                        ),
+                      ],
+                    ),
                   ),
                 )
               else if (!hasSource)
-                Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Text(
-                    l10n.videoNotPlayableInApp,
-                    key: const Key('player.noSource'),
-                    textAlign: TextAlign.center,
-                    style: context.text.bodyMedium,
+                Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Text(
+                      l10n.videoNotPlayableInApp,
+                      key: const Key('player.noSource'),
+                      textAlign: TextAlign.center,
+                      style: context.text.bodyMedium,
+                    ),
                   ),
                 )
               else if (surface == null || controller?.isBuffering == true)

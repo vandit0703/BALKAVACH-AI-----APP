@@ -413,28 +413,31 @@ class _PreferencesCard extends ConsumerWidget {
     final code = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       useSafeArea: true,
       builder: (context) => SafeArea(
-        child: RadioGroup<String>(
-          groupValue: current,
-          onChanged: (value) => Navigator.pop(context, value),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                title: Text(
-                  l10n.settingsLanguage,
-                  style: context.text.titleLarge,
+        child: SingleChildScrollView(
+          child: RadioGroup<String>(
+            groupValue: current,
+            onChanged: (value) => Navigator.pop(context, value),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  title: Text(
+                    l10n.settingsLanguage,
+                    style: context.text.titleLarge,
+                  ),
                 ),
-              ),
-              for (final MapEntry(key: code, value: name)
-                  in languageNames.entries)
-                RadioListTile<String>(
-                  key: Key('settings.language.$code'),
-                  value: code,
-                  title: Text(name),
-                ),
-            ],
+                for (final MapEntry(key: code, value: name)
+                    in languageNames.entries)
+                  RadioListTile<String>(
+                    key: Key('settings.language.$code'),
+                    value: code,
+                    title: Text(name),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

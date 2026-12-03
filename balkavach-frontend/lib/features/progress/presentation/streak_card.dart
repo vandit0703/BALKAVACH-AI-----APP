@@ -239,11 +239,13 @@ class _StreakCardState extends State<StreakCard>
                       children: [
                         Text(emoji, style: const TextStyle(fontSize: 16)),
                         const SizedBox(width: AppSpacing.xs),
-                        Text(
-                          title,
-                          style: context.text.labelMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: accent,
+                        Flexible(
+                          child: Text(
+                            title,
+                            style: context.text.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: accent,
+                            ),
                           ),
                         ),
                       ],
@@ -411,17 +413,18 @@ class _ActivityDaysRow extends StatelessWidget {
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        for (final day in days) ...[
-          _DayDot(
-            date: day,
-            dayLabel: dayFormat.format(day).substring(0, 1),
-            isActive: activityMap[day] ?? false,
-            isToday: day == todayMidnight,
-            activeColor: colors.primary,
-            inactiveColor: colors.surfaceContainerHighest,
-            todayOutlineColor: colors.secondary,
+        for (final day in days)
+          Expanded(
+            child: _DayDot(
+              date: day,
+              dayLabel: dayFormat.format(day).characters.first,
+              isActive: activityMap[day] ?? false,
+              isToday: day == todayMidnight,
+              activeColor: colors.primary,
+              inactiveColor: colors.surfaceContainerHighest,
+              todayOutlineColor: colors.secondary,
+            ),
           ),
-        ],
       ],
     );
   }

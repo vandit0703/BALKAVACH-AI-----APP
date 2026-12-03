@@ -857,6 +857,7 @@ class _RemoveChildDialogState extends State<_RemoveChildDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return AlertDialog(
+      scrollable: true,
       icon: const Icon(Icons.warning_amber_rounded),
       title: Text(l10n.removeChildConfirmTitle(widget.childName)),
       content: Column(

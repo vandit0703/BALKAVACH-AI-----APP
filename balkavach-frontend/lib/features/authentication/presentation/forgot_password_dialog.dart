@@ -19,26 +19,49 @@ Future<void> showForgotPasswordDialog(
   try {
     final value = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.authForgotPassword),
-        content: TextField(
-          key: const Key('forgot.email'),
-          controller: email,
-          keyboardType: TextInputType.emailAddress,
-          autofillHints: const [AutofillHints.email],
-          decoration: InputDecoration(labelText: l10n.authEmail),
+      builder: (context) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l10n.authForgotPassword,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  key: const Key('forgot.email'),
+                  controller: email,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  decoration: InputDecoration(labelText: l10n.authEmail),
+                ),
+                const SizedBox(height: 20),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(l10n.parentGateStay),
+                    ),
+                    FilledButton(
+                      key: const Key('forgot.submit'),
+                      onPressed: () => Navigator.pop(context, email.text),
+                      child: Text(l10n.authForgotPassword),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l10n.parentGateStay),
-          ),
-          FilledButton(
-            key: const Key('forgot.submit'),
-            onPressed: () => Navigator.pop(context, email.text),
-            child: Text(l10n.authForgotPassword),
-          ),
-        ],
       ),
     );
     if (value == null || value.trim().isEmpty || !context.mounted) return;
