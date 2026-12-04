@@ -326,7 +326,7 @@ class AvatarPicker extends StatelessWidget {
                           columns)
                       .clamp(56.0, 96.0);
               return Wrap(
-                alignment: WrapAlignFment.center,
+                alignment: WrapAlignment.center,
                 spacing: AppSpacing.md,
                 runSpacing: AppSpacing.md,
                 children: [
