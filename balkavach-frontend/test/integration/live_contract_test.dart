@@ -80,11 +80,12 @@ void main() {
     final family = await families.createFamily('Live Family');
     final child = await families.createChild(
       family.id,
-      const NewChildProfile(
+      NewChildProfile(
         displayName: 'Live Kid',
         preferredLanguage: 'en',
         username: 'live-kid',
         password: 'live-contract-child-password',
+        dateOfBirth: DateTime(2018, 5, 4),
       ),
     );
     final kidSession = await auth.startChildSession(child.id);

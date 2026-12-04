@@ -18,6 +18,28 @@ class Validators {
   /// `ChildCreate.display_name`: 1–100 chars.
   String? childName(String? value) => _name(value, min: 1, max: 100);
 
+  /// `ChildCreate.date_of_birth` / `ChildUpdate.date_of_birth`: required,
+  /// strictly before today, and the child is younger than 18.
+  String? childDateOfBirth(DateTime? value, {DateTime? today}) {
+    if (value == null) return _l10n.validationDobRequired;
+    final now = today ?? DateTime.now();
+    final day = DateTime(value.year, value.month, value.day);
+    if (!day.isBefore(DateTime(now.year, now.month, now.day))) {
+      return _l10n.validationDobFuture;
+    }
+    final hadBirthday =
+        now.month > day.month || (now.month == day.month && now.day >= day.day);
+    final age = now.year - day.year - (hadBirthday ? 0 : 1);
+    if (age >= 18) return _l10n.validationDobTooOld;
+    return null;
+  }
+
+  /// `ChildCreate.preferred_language`: one of [supported].
+  String? childLanguage(String? value, Iterable<String> supported) =>
+      value != null && supported.contains(value)
+      ? null
+      : _l10n.validationLanguageRequired;
+
   /// `RewardCreate.name`: 2–180 chars.
   String? rewardName(String? value) => _name(value, min: 2, max: 180);
 
@@ -60,6 +82,12 @@ class Validators {
     if (v.length < 12) return _l10n.validationPasswordTooShort;
     if (v.length > 128) return _l10n.validationTooLong(128);
     return null;
+  }
+
+  /// `ChildCreate.password`: [newPassword], and not only spaces.
+  String? childPassword(String? value) {
+    if ((value ?? '').trim().isEmpty) return _l10n.validationPasswordRequired;
+    return newPassword(value);
   }
 
   String? maxLength(String? value, int max) =>

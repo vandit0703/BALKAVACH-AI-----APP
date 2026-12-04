@@ -2173,6 +2173,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get validationFieldInvalid => 'Please check this field and try again.';
 
   @override
+  String get requiredFieldsHint => 'Fields marked * are required.';
+
+  @override
+  String requiredFieldSemantics(String label) {
+    return '$label, required';
+  }
+
+  @override
+  String get validationDobRequired => 'Please select a date of birth.';
+
+  @override
+  String get validationDobFuture => 'Date of birth must be in the past.';
+
+  @override
+  String get validationDobTooOld => 'Child profiles are for children under 18.';
+
+  @override
+  String get validationLanguageRequired => 'Please choose a language.';
+
+  @override
   String get errorUsernameTaken => 'That username is already taken.';
 
   @override

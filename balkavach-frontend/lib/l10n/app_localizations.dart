@@ -3634,6 +3634,42 @@ abstract class AppLocalizations {
   /// **'Please check this field and try again.'**
   String get validationFieldInvalid;
 
+  /// No description provided for @requiredFieldsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Fields marked * are required.'**
+  String get requiredFieldsHint;
+
+  /// No description provided for @requiredFieldSemantics.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}, required'**
+  String requiredFieldSemantics(String label);
+
+  /// No description provided for @validationDobRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Please select a date of birth.'**
+  String get validationDobRequired;
+
+  /// No description provided for @validationDobFuture.
+  ///
+  /// In en, this message translates to:
+  /// **'Date of birth must be in the past.'**
+  String get validationDobFuture;
+
+  /// No description provided for @validationDobTooOld.
+  ///
+  /// In en, this message translates to:
+  /// **'Child profiles are for children under 18.'**
+  String get validationDobTooOld;
+
+  /// No description provided for @validationLanguageRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Please choose a language.'**
+  String get validationLanguageRequired;
+
   /// No description provided for @errorUsernameTaken.
   ///
   /// In en, this message translates to:

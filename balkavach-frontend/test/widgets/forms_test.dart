@@ -1,6 +1,8 @@
 import 'package:balkavach_app/features/authentication/presentation/parent_auth_screen.dart';
 import 'package:balkavach_app/features/authentication/presentation/session_controller.dart';
+import 'package:balkavach_app/features/child_profile/domain/family_models.dart';
 import 'package:balkavach_app/features/child_profile/presentation/create_child_screen.dart';
+import 'package:balkavach_app/shared/widgets/app_text_field.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -156,7 +158,7 @@ void main() {
 
   group('CreateChildScreen', () {
     testWidgets(
-      'requires name and credentials, then creates the child with avatar stored locally',
+      'requires every field, then creates the child with avatar stored locally',
       (tester) async {
         final h = await Harness.create(
           session: Fx.parentSession(),
@@ -180,6 +182,9 @@ void main() {
         expect(find.text('Please enter a name.'), findsOneWidget);
         expect(find.textContaining('Use 3-32 characters'), findsOneWidget);
         expect(find.text('Please enter your password.'), findsOneWidget);
+        expect(find.text('Please select a date of birth.'), findsOneWidget);
+        expect(find.text('Fields marked * are required.'), findsOneWidget);
+        expect(_requiredLabel('Date of birth'), findsOne);
 
         await tester.enterText(find.byKey(const Key('child.name')), 'Aarav');
         await tester.enterText(
@@ -223,6 +228,30 @@ void main() {
         await tester.tap(find.byKey(const Key('avatar.astro')));
         await tester.pumpAndSettle();
         expect(find.text("Create Aarav's Profile"), findsOneWidget);
+
+        // Everything but the birth date: still refused, nothing sent.
+        await tester.ensureVisible(find.byKey(const Key('child.submit')));
+        await tester.tap(find.byKey(const Key('child.submit')));
+        await tester.pumpAndSettle();
+        expect(find.text('Please select a date of birth.'), findsOneWidget);
+        expect(
+          h.backend.requestsTo(
+            'POST',
+            '/api/v1/families/${Fx.familyId}/children',
+          ),
+          isEmpty,
+        );
+
+        // The picker opens seven years back; accept that date.
+        final now = DateTime.now();
+        final dob = DateTime(now.year - 7, now.month, now.day);
+        await tester.ensureVisible(find.byKey(const Key('child.dob')));
+        await tester.tap(find.byKey(const Key('child.dob')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        expect(find.text('Please select a date of birth.'), findsNothing);
+
         await tester.ensureVisible(find.byKey(const Key('child.submit')));
         await tester.tap(find.byKey(const Key('child.submit')));
         await tester.pumpAndSettle();
@@ -235,9 +264,15 @@ void main() {
           'username': 'aarav7',
           'password': 'a-secure-child-password',
           'preferred_language': 'en',
+          'date_of_birth': formatIsoDate(dob),
         });
         expect(h.prefs.childAvatarKey(Fx.childId), 'astro');
       },
     );
   });
 }
+
+Finder _requiredLabel(String label) => find.byWidgetPredicate(
+  (widget) =>
+      widget is RequiredLabel && widget.isRequired && widget.label == label,
+);

@@ -9,6 +9,7 @@ from datetime import date, timedelta
 
 
 pytestmark = pytest.mark.usefixtures("standin_submit")  # the catalogue has no child-facing submit text yet (see conftest)
+from app.db.base import get_model
 from app.services.mission_catalogue_service import apply_catalogue
 
 
@@ -50,6 +51,10 @@ def test_missing_birth_date_is_a_clear_error_not_a_default_group(api):
 	apply_catalogue(api.session, publish=True)
 	api.session.commit()
 	ctx = api.family_with_child()
+	# The API no longer creates a child without a birth date; this is a profile created before that rule.
+	ChildProfile = get_model("ChildProfile")
+	api.session.query(ChildProfile).filter(ChildProfile.id == ctx["child"]["id"]).update({ChildProfile.date_of_birth: None})
+	api.session.commit()
 	response = api.get("/daily-missions/today", ctx["child"]["token"])
 	assert response.status_code == 422
 	assert response.json()["error"]["code"] == "birth_date_required"

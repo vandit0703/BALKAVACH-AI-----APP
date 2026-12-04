@@ -6,7 +6,7 @@ Every test using ``ApiHarness`` runs inside the rolled-back transaction owned by
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -14,6 +14,14 @@ from fastapi.testclient import TestClient
 from app.db.base import get_model
 
 PASSWORD = "a-long-integration-password"
+
+
+def default_child_birth_date(years: int = 8) -> str:
+    """ISO birth date ``years`` old, birthday 60 days ago."""
+    birthday = date.today() - timedelta(days=60)
+    if (birthday.month, birthday.day) == (2, 29):
+        birthday -= timedelta(days=1)
+    return birthday.replace(year=birthday.year - years).isoformat()
 
 
 class ApiHarness:
@@ -72,8 +80,18 @@ class ApiHarness:
             {"consent_type": "parent_guardian_terms", "document_version": version, "accepted": True},
         )
 
-    def create_child(self, parent_token: str, family_id: str, name: str = "Kid", consent: bool = True) -> dict:
-        """Create a child; by default first records the parent's current consent (now required by the server)."""
+    def create_child(
+        self,
+        parent_token: str,
+        family_id: str,
+        name: str = "Kid",
+        consent: bool = True,
+        date_of_birth: str | None = None,
+    ) -> dict:
+        """Create a child; by default first records the parent's current consent (now required by the server).
+
+        Every child field is required, so the child gets a birth date (default: 8 years old, birthday
+        60 days ago so a test never straddles it) and a preferred language."""
         if consent:
             accepted = self.accept_consent(parent_token, family_id)
             assert accepted.status_code in (200, 201), accepted.text
@@ -81,7 +99,13 @@ class ApiHarness:
         response = self.post(
             f"/families/{family_id}/children",
             parent_token,
-            {"display_name": name, "username": username, "password": PASSWORD},
+            {
+                "display_name": name,
+                "username": username,
+                "password": PASSWORD,
+                "date_of_birth": date_of_birth or default_child_birth_date(),
+                "preferred_language": "en",
+            },
         )
         assert response.status_code == 201, response.text
         child = response.json()

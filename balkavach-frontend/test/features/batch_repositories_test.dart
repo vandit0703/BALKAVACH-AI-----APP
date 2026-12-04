@@ -112,10 +112,18 @@ void main() {
       expect(child.displayName, 'Aarav S');
     });
 
-    test('updateChild omits a missing date of birth', () async {
+    test('updateChild always sends the required date of birth', () async {
       backend.reply('PATCH', childPath, Fx.child());
-      await repo().updateChild(Fx.familyId, Fx.childId, displayName: 'Aarav');
-      expect(backend.requests.single.data, {'display_name': 'Aarav'});
+      await repo().updateChild(
+        Fx.familyId,
+        Fx.childId,
+        displayName: 'Aarav',
+        dateOfBirth: DateTime(2018, 1, 9),
+      );
+      expect(backend.requests.single.data, {
+        'display_name': 'Aarav',
+        'date_of_birth': '2018-01-09',
+      });
     });
 
     test('an underage-violating date maps to ValidationException', () async {
@@ -131,7 +139,12 @@ void main() {
         ]),
       );
       await expectLater(
-        repo().updateChild(Fx.familyId, Fx.childId, displayName: 'A'),
+        repo().updateChild(
+          Fx.familyId,
+          Fx.childId,
+          displayName: 'A',
+          dateOfBirth: DateTime(2019, 5, 4),
+        ),
         throwsA(isA<ValidationException>()),
       );
     });

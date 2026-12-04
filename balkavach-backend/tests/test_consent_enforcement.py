@@ -50,7 +50,15 @@ def _set_version(api, admin, version):
 def _child_payload(name="Kid"):
 	from uuid import uuid4
 
-	return {"display_name": name, "username": f"kid-{uuid4().hex[:12]}", "password": PASSWORD}
+	from tests.harness import default_child_birth_date
+
+	return {
+		"display_name": name,
+		"username": f"kid-{uuid4().hex[:12]}",
+		"password": PASSWORD,
+		"date_of_birth": default_child_birth_date(),
+		"preferred_language": "en",
+	}
 
 
 # 1, 2 -- child-profile creation ------------------------------------------------------------------

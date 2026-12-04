@@ -2172,6 +2172,27 @@ class AppLocalizationsHi extends AppLocalizations {
       'कृपया इस जानकारी को जाँचें और फिर से कोशिश करें।';
 
   @override
+  String get requiredFieldsHint => '* चिह्न वाली सभी जानकारी ज़रूरी है।';
+
+  @override
+  String requiredFieldSemantics(String label) {
+    return '$label, ज़रूरी';
+  }
+
+  @override
+  String get validationDobRequired => 'कृपया जन्म तिथि चुनें।';
+
+  @override
+  String get validationDobFuture => 'जन्म तिथि बीती हुई तारीख होनी चाहिए।';
+
+  @override
+  String get validationDobTooOld =>
+      'बच्चे की प्रोफ़ाइल 18 साल से कम उम्र के बच्चों के लिए है।';
+
+  @override
+  String get validationLanguageRequired => 'कृपया भाषा चुनें।';
+
+  @override
   String get errorUsernameTaken => 'यह यूज़रनेम पहले से इस्तेमाल में है।';
 
   @override

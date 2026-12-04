@@ -3,7 +3,7 @@
 from datetime import datetime, timedelta, timezone
 
 from app.db.base import get_model
-from tests.harness import PASSWORD
+from tests.harness import PASSWORD, default_child_birth_date
 
 
 def _login(api, email):
@@ -178,15 +178,17 @@ def test_child_creation_requires_valid_unique_credentials(api):
     family = api.create_family(parent["token"])
     assert api.accept_consent(parent["token"], family["id"]).status_code == 201
     path = f"/families/{family['id']}/children"
-    assert api.post(path, parent["token"], {"display_name": "Missing"}).status_code == 422
+    # Every other child field is valid, so each 422 below is about the credentials.
+    complete = {"date_of_birth": default_child_birth_date(), "preferred_language": "en"}
+    assert api.post(path, parent["token"], {"display_name": "Missing", **complete}).status_code == 422
     assert api.post(path, parent["token"], {
-        "display_name": "Invalid", "username": "bad user", "password": PASSWORD,
+        "display_name": "Invalid", "username": "bad user", "password": PASSWORD, **complete,
     }).status_code == 422
     assert api.post(path, parent["token"], {
-        "display_name": "Weak", "username": "validkid", "password": "short",
+        "display_name": "Weak", "username": "validkid", "password": "short", **complete,
     }).status_code == 422
 
-    payload = {"display_name": "First", "username": "sharedkid", "password": PASSWORD}
+    payload = {"display_name": "First", "username": "sharedkid", "password": PASSWORD, **complete}
     created = api.post(path, parent["token"], payload)
     assert created.status_code == 201, created.text
     assert "username" not in created.json() and "password" not in created.json()

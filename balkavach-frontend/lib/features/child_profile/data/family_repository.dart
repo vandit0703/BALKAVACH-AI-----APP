@@ -72,18 +72,19 @@ class FamilyRepository {
   });
 
   /// `PATCH /api/v1/families/{id}/children/{child_id}`. Only fields the
-  /// backend stores are sent.
+  /// backend stores are sent; both are required, so a profile saved here is
+  /// always complete.
   Future<ChildProfile> updateChild(
     String familyId,
     String childId, {
     required String displayName,
-    DateTime? dateOfBirth,
+    required DateTime dateOfBirth,
   }) => guardApi(() async {
     final response = await _dio.patch<Map<String, dynamic>>(
       '/api/v1/families/$familyId/children/$childId',
       data: {
         'display_name': displayName.trim(),
-        if (dateOfBirth != null) 'date_of_birth': formatIsoDate(dateOfBirth),
+        'date_of_birth': formatIsoDate(dateOfBirth),
       },
     );
     return ChildProfile.fromJson(response.data!);

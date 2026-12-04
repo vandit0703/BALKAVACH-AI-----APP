@@ -49,19 +49,21 @@ def test_child_password_decryption_rejects_tampered_ciphertext(monkeypatch) -> N
 
 
 def test_child_creation_normalizes_username_and_rejects_invalid_credentials() -> None:
+    # Every child field is required; only the credentials vary below.
+    complete = {"display_name": "Kid", "date_of_birth": "2018-05-04", "preferred_language": "en"}
     request = ChildCreate(
-        display_name="Kid",
+        **complete,
         username="  Aarav_7 ",
         password="a-secure-child-password",
     )
     assert request.username == "aarav_7"
 
     for values in (
-        {"display_name": "Kid", "username": "bad user", "password": "a-secure-child-password"},
-        {"display_name": "Kid", "username": "kid123", "password": "short"},
+        {"username": "bad user", "password": "a-secure-child-password"},
+        {"username": "kid123", "password": "short"},
     ):
         try:
-            ChildCreate(**values)
+            ChildCreate(**complete, **values)
         except Exception:
             pass
         else:

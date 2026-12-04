@@ -144,7 +144,7 @@ class ConsentRecord {
   bool get isActive => accepted && revokedAt == null;
 }
 
-/// Input for `POST /families/{id}/children`.
+/// Input for `POST /families/{id}/children`. Every field is required.
 @immutable
 class NewChildProfile {
   const NewChildProfile({
@@ -152,21 +152,21 @@ class NewChildProfile {
     required this.preferredLanguage,
     required this.username,
     required this.password,
-    this.dateOfBirth,
+    required this.dateOfBirth,
   });
 
   final String displayName;
   final String preferredLanguage;
   final String username;
   final String password;
-  final DateTime? dateOfBirth;
+  final DateTime dateOfBirth;
 
   Map<String, dynamic> toJson() => {
     'display_name': displayName.trim(),
     'username': username.trim().toLowerCase(),
     'password': password,
     'preferred_language': preferredLanguage,
-    if (dateOfBirth != null) 'date_of_birth': formatIsoDate(dateOfBirth!),
+    'date_of_birth': formatIsoDate(dateOfBirth),
   };
 }
 

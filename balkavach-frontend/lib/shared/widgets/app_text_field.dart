@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Label-above filled text field, matching the Stitch forms.
 class AppTextField extends StatefulWidget {
@@ -28,6 +29,7 @@ class AppTextField extends StatefulWidget {
     this.enabled = true,
     this.errorText,
     this.fieldKey,
+    this.isRequired = false,
     super.key,
   });
 
@@ -55,6 +57,9 @@ class AppTextField extends StatefulWidget {
   final String? errorText;
   final Key? fieldKey;
 
+  /// Marks the label with a `*` (see [RequiredLabel]).
+  final bool isRequired;
+
   @override
   State<AppTextField> createState() => _AppTextFieldState();
 }
@@ -76,7 +81,9 @@ class _AppTextFieldState extends State<AppTextField> {
       children: [
         Row(
           children: [
-            Expanded(child: Text(widget.label, style: context.text.titleSmall)),
+            Expanded(
+              child: RequiredLabel(widget.label, isRequired: widget.isRequired),
+            ),
             if (widget.trailingLabel != null) ...[
               const SizedBox(width: AppSpacing.sm),
               Flexible(
@@ -132,6 +139,37 @@ class _AppTextFieldState extends State<AppTextField> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// A form field label; a required field gets a trailing `*` in the error
+/// colour. Screen readers hear the label followed by a localized "required".
+class RequiredLabel extends StatelessWidget {
+  const RequiredLabel(this.label, {this.isRequired = true, super.key});
+
+  final String label;
+  final bool isRequired;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.text.titleSmall;
+    if (!isRequired) return Text(label, style: style);
+    return Semantics(
+      label: AppLocalizations.of(context).requiredFieldSemantics(label),
+      excludeSemantics: true,
+      child: Text.rich(
+        TextSpan(
+          text: label,
+          children: [
+            TextSpan(
+              text: ' *',
+              style: TextStyle(color: context.colors.error),
+            ),
+          ],
+        ),
+        style: style,
+      ),
     );
   }
 }

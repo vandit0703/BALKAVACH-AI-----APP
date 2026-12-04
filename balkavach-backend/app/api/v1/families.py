@@ -41,6 +41,22 @@ def _require_membership(session: Session, family_id: UUID, user_id: UUID):
 	return membership
 
 
+def _require_complete_child(*, display_name: str | None, date_of_birth) -> None:
+	"""422 in the request-validation shape, one entry per required field still missing."""
+	missing = []
+	if not (display_name or "").strip():
+		missing.append(("display_name", "display_name is required"))
+	if date_of_birth is None:
+		missing.append(("date_of_birth", "date_of_birth is required"))
+	if missing:
+		raise APIError(
+			422,
+			"validation_error",
+			"Request validation failed",
+			details=[{"location": ["body", field], "message": message, "type": "missing"} for field, message in missing],
+		)
+
+
 @router.post("", response_model=FamilyPublic, status_code=status.HTTP_201_CREATED)
 def create_family(
 	request: FamilyCreate,
@@ -262,6 +278,13 @@ def update_child(
 	if request.model_dump(exclude_unset=True) != {"is_active": False}:
 		consent_service.require_family_consent(session, family_id)
 	updates = request.model_dump(exclude_unset=True)
+	if request.profile_fields():
+		# Editing details saves a complete profile: a record created before these fields were
+		# required must have them filled in by this request (pause/resume alone is not blocked).
+		_require_complete_child(
+			display_name=updates.get("display_name", child.display_name),
+			date_of_birth=updates.get("date_of_birth", child.date_of_birth),
+		)
 	for field in ("display_name", "date_of_birth", "is_active"):
 		if field in updates:
 			setattr(child, field, updates[field])

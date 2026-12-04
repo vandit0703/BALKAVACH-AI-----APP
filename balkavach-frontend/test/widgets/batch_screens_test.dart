@@ -1,9 +1,11 @@
 import 'package:balkavach_app/app.dart';
 import 'package:balkavach_app/features/approvals/presentation/approvals_screen.dart';
+import 'package:balkavach_app/features/child_profile/domain/family_models.dart';
 import 'package:balkavach_app/features/garden/presentation/garden_screen.dart';
 import 'package:balkavach_app/features/progress/presentation/weekly_report_screen.dart';
 import 'package:balkavach_app/features/rewards/presentation/rewards_screen.dart';
 import 'package:balkavach_app/features/settings/presentation/parent_settings_screen.dart';
+import 'package:balkavach_app/shared/widgets/app_text_field.dart';
 import 'package:dio/dio.dart' show DioExceptionType;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -496,6 +498,79 @@ void main() {
       expect(find.text('Please enter a name.'), findsOneWidget);
     });
 
+    testWidgets('marks every edit field as required and prefills them', (
+      tester,
+    ) async {
+      final h = await _parent();
+      await openProfile(tester, h);
+
+      await _tap(tester, find.byKey(const Key('profile.edit')));
+      expect(find.text('Fields marked * are required.'), findsOneWidget);
+      expect(_requiredLabel("Child's name"), findsOne);
+      expect(_requiredLabel('Date of birth'), findsOne);
+      expect(find.text('May 4, 2019'), findsOneWidget);
+      expect(find.text('Please select a date of birth.'), findsNothing);
+    });
+
+    testWidgets('a profile without a birth date must add one before saving', (
+      tester,
+    ) async {
+      final h = await _parent();
+      h.backend
+        ..reply('GET', '/api/v1/families/${Fx.familyId}/children', [
+          {...Fx.child(), 'date_of_birth': null},
+        ])
+        ..reply('PATCH', _childPath, Fx.child());
+      await openProfile(tester, h);
+
+      await _tap(tester, find.byKey(const Key('profile.edit')));
+      // Flagged as soon as the sheet opens.
+      expect(find.text('Please select a date of birth.'), findsOneWidget);
+      await _tap(tester, find.byKey(const Key('edit.save')));
+      expect(h.backend.requestsTo('PATCH', _childPath), isEmpty);
+      expect(find.text('Please select a date of birth.'), findsOneWidget);
+
+      await _tap(tester, find.byKey(const Key('edit.dob')));
+      await _tap(tester, find.text('OK'));
+      expect(find.text('Please select a date of birth.'), findsNothing);
+      await _tap(tester, find.byKey(const Key('edit.save')));
+
+      final now = DateTime.now();
+      expect(h.backend.requestsTo('PATCH', _childPath).single.data, {
+        'display_name': 'Aarav',
+        'date_of_birth': formatIsoDate(
+          DateTime(now.year - 7, now.month, now.day),
+        ),
+      });
+    });
+
+    testWidgets('a server rejection of the birth date stays on the sheet', (
+      tester,
+    ) async {
+      final h = await _parent();
+      h.backend.on(
+        'PATCH',
+        _childPath,
+        (_) => FakeReply.error(422, 'validation_error', 'Invalid', [
+          {
+            'location': ['body', 'date_of_birth'],
+            'message': 'date_of_birth is required',
+            'type': 'missing',
+          },
+        ]),
+      );
+      await openProfile(tester, h);
+
+      await _tap(tester, find.byKey(const Key('profile.edit')));
+      await _tap(tester, find.byKey(const Key('edit.save')));
+      expect(
+        find.text('Please check this field and try again.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('edit.save')), findsOneWidget);
+      expect(find.text('Profile saved'), findsNothing);
+    });
+
     testWidgets('removing asks for password, then deletes and returns home', (
       tester,
     ) async {
@@ -952,3 +1027,8 @@ void main() {
     });
   });
 }
+
+Finder _requiredLabel(String label) => find.byWidgetPredicate(
+  (widget) =>
+      widget is RequiredLabel && widget.isRequired && widget.label == label,
+);

@@ -175,19 +175,21 @@ void main() {
       },
     );
 
-    test('omits date_of_birth when not provided', () {
+    test('always sends every required field', () {
       expect(
-        const NewChildProfile(
+        NewChildProfile(
           displayName: 'A',
           preferredLanguage: 'en',
           username: 'kid123',
           password: 'a-secure-child-password',
+          dateOfBirth: DateTime(2018, 1, 9),
         ).toJson(),
         {
           'display_name': 'A',
           'username': 'kid123',
           'password': 'a-secure-child-password',
           'preferred_language': 'en',
+          'date_of_birth': '2018-01-09',
         },
       );
     });

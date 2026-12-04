@@ -75,7 +75,7 @@ def test_parent_child_mission_reward_journey(world):
 
     # 3: child profile linked to the family; 5: parent starts child mode -> child-only credentials
     child = api.post(f"/families/{family['id']}/children", parent, {
-        "display_name": "Asha", "date_of_birth": "2018-05-01",
+        "display_name": "Asha", "date_of_birth": "2018-05-01", "preferred_language": "en",
         "username": "journey-asha", "password": PASSWORD,
     }).json()
     child_session = api.post(f"/auth/children/{child['id']}/session", parent).json()

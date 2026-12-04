@@ -18,7 +18,7 @@ class APIError(Exception):
 		message: str,
 		*,
 		headers: dict[str, str] | None = None,
-		details: dict[str, Any] | None = None,
+		details: dict[str, Any] | list[Any] | None = None,
 	) -> None:
 		self.status_code = status_code
 		self.code = code

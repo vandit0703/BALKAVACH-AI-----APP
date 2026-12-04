@@ -25,7 +25,7 @@ const _languageNames = {'en': 'English', 'gu': 'ગુજરાતી', 'hi': '�
 /// Add Your Child's Profile. Sends only fields the backend stores
 /// (`display_name`, `date_of_birth`, `preferred_language`). Age bracket and
 /// interests from the Stitch design are not stored by the API (B8) and are
-/// left out; the avatar is kept on this device (B7).
+/// left out; the avatar is kept on this device (B7). Every field is required.
 class CreateChildScreen extends ConsumerStatefulWidget {
   const CreateChildScreen({super.key});
 
@@ -59,18 +59,6 @@ class _CreateChildScreenState extends ConsumerState<CreateChildScreen> {
     super.dispose();
   }
 
-  Future<void> _pickDob() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _dob ?? DateTime(now.year - 7, now.month, now.day),
-      // Backend: strictly in the past and younger than 18.
-      firstDate: DateTime(now.year - 18, now.month, now.day + 1),
-      lastDate: DateTime(now.year, now.month, now.day - 1),
-    );
-    if (picked != null) setState(() => _dob = picked);
-  }
-
   Future<void> _submit() async {
     if (_busy) return;
     setState(() => _fieldErrors = const {});
@@ -91,7 +79,8 @@ class _CreateChildScreenState extends ConsumerState<CreateChildScreen> {
               username: _username.text,
               password: _password.text,
               preferredLanguage: _language,
-              dateOfBirth: _dob,
+              // The form validated it: required, past, under 18.
+              dateOfBirth: _dob!,
             ),
           );
       await ref
@@ -143,7 +132,6 @@ class _CreateChildScreenState extends ConsumerState<CreateChildScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final name = _name.text.trim();
-    final locale = Localizations.localeOf(context).toLanguageTag();
     final dobError = _fieldErrors['date_of_birth'] ?? _fieldErrors['body'];
 
     return Scaffold(
@@ -159,8 +147,15 @@ class _CreateChildScreenState extends ConsumerState<CreateChildScreen> {
               title: l10n.createChildTitle,
               subtitle: l10n.createChildSubtitle,
             ),
+            Text(
+              l10n.requiredFieldsHint,
+              style: context.text.bodySmall?.copyWith(
+                color: context.colors.onSurfaceVariant,
+              ),
+            ),
             AppTextField(
               fieldKey: const Key('child.name'),
+              isRequired: true,
               label: l10n.createChildName,
               trailingLabel: l10n.createChildNameHint,
               controller: _name,
@@ -171,6 +166,7 @@ class _CreateChildScreenState extends ConsumerState<CreateChildScreen> {
             ),
             AppTextField(
               fieldKey: const Key('child.username'),
+              isRequired: true,
               label: l10n.createChildUsername,
               controller: _username,
               validator: Validators(l10n).childUsername,
@@ -180,9 +176,10 @@ class _CreateChildScreenState extends ConsumerState<CreateChildScreen> {
             ),
             AppTextField(
               fieldKey: const Key('child.password'),
+              isRequired: true,
               label: l10n.createChildPassword,
               controller: _password,
-              validator: Validators(l10n).newPassword,
+              validator: Validators(l10n).childPassword,
               obscure: true,
               showObscureToggle: true,
               showPasswordLabel: l10n.authShowPassword,
@@ -191,83 +188,51 @@ class _CreateChildScreenState extends ConsumerState<CreateChildScreen> {
               textInputAction: TextInputAction.next,
               errorText: _fieldErrors['password'],
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: AppSpacing.sm,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        l10n.createChildDob,
-                        style: context.text.titleSmall,
-                      ),
-                    ),
-                    Text(
-                      l10n.optional,
-                      style: context.text.labelMedium?.copyWith(
-                        color: context.colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    SecondaryButton(
-                      key: const Key('child.dob'),
-                      icon: Icons.cake_outlined,
-                      label: _dob == null
-                          ? l10n.createChildDobPick
-                          : DateFormat.yMMMd(locale).format(_dob!),
-                      onPressed: _pickDob,
-                    ),
-                    if (_dob != null)
-                      TextButton(
-                        onPressed: () => setState(() => _dob = null),
-                        child: Text(l10n.createChildDobClear),
-                      ),
-                  ],
-                ),
-                if (dobError != null)
-                  Text(
-                    dobError,
-                    style: context.text.bodySmall?.copyWith(
-                      color: context.colors.error,
-                    ),
-                  ),
-              ],
+            ChildDobField(
+              fieldKey: const Key('child.dob'),
+              initialValue: _dob,
+              serverError: dobError,
+              onChanged: (value) => setState(() => _dob = value),
             ),
             AvatarPicker(
               selected: _avatar,
               onSelected: (option) => setState(() => _avatar = option),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: AppSpacing.sm,
-              children: [
-                Text(l10n.createChildLanguage, style: context.text.titleSmall),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: [
-                    for (final MapEntry(key: code, value: label)
-                        in _languageNames.entries)
-                      ChoiceChip(
-                        label: Text(label),
-                        selected: _language == code,
-                        onSelected: (_) => setState(() => _language = code),
-                        labelStyle: context.text.labelLarge?.copyWith(
-                          color: _language == code
-                              ? context.colors.onPrimary
-                              : context.colors.onSurface,
+            FormField<String>(
+              initialValue: _language,
+              validator: (value) =>
+                  Validators(l10n).childLanguage(value, _languageNames.keys),
+              builder: (field) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: AppSpacing.sm,
+                children: [
+                  RequiredLabel(l10n.createChildLanguage),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      for (final MapEntry(key: code, value: label)
+                          in _languageNames.entries)
+                        ChoiceChip(
+                          label: Text(label),
+                          selected: _language == code,
+                          onSelected: (_) {
+                            setState(() => _language = code);
+                            field.didChange(code);
+                          },
+                          labelStyle: context.text.labelLarge?.copyWith(
+                            color: _language == code
+                                ? context.colors.onPrimary
+                                : context.colors.onSurface,
+                          ),
                         ),
-                      ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                  if (field.errorText ?? _fieldErrors['preferred_language']
+                      case final error?)
+                    _FieldErrorText(error),
+                ],
+              ),
             ),
             PrimaryButton(
               key: const Key('child.submit'),
@@ -348,7 +313,7 @@ class AvatarPicker extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.sm,
       children: [
-        Text(l10n.createChildAvatar, style: context.text.titleSmall),
+        RequiredLabel(l10n.createChildAvatar),
         AppCard(
           color: context.colors.surfaceContainerLow,
           elevated: false,
@@ -407,6 +372,113 @@ class AvatarPicker extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Required date-of-birth picker that takes part in [Form] validation: an
+/// empty, future, or 18+ date shows an inline error and highlights the field.
+/// The picker itself only offers dates the backend accepts.
+class ChildDobField extends StatelessWidget {
+  const ChildDobField({
+    required this.initialValue,
+    required this.onChanged,
+    this.serverError,
+    this.fieldKey,
+    this.autovalidate = false,
+    super.key,
+  });
+
+  final DateTime? initialValue;
+  final ValueChanged<DateTime> onChanged;
+
+  /// Error from a 422 response for `date_of_birth`.
+  final String? serverError;
+  final Key? fieldKey;
+
+  /// Show the error at once (an existing profile missing its birth date).
+  final bool autovalidate;
+
+  Future<void> _pick(
+    BuildContext context,
+    FormFieldState<DateTime> field,
+  ) async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: field.value ?? DateTime(now.year - 7, now.month, now.day),
+      // Backend: strictly in the past and younger than 18.
+      firstDate: DateTime(now.year - 18, now.month, now.day + 1),
+      lastDate: DateTime(now.year, now.month, now.day - 1),
+    );
+    if (picked == null) return;
+    field
+      ..didChange(picked)
+      ..validate();
+    onChanged(picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    return FormField<DateTime>(
+      initialValue: initialValue,
+      autovalidateMode: autovalidate
+          ? AutovalidateMode.always
+          : AutovalidateMode.disabled,
+      validator: (value) => Validators(l10n).childDateOfBirth(value),
+      builder: (field) {
+        final error = field.errorText ?? serverError;
+        final value = field.value;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.sm,
+          children: [
+            RequiredLabel(l10n.createChildDob),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  border: Border.all(
+                    width: 2,
+                    color: error == null
+                        ? Colors.transparent
+                        : context.colors.error,
+                  ),
+                ),
+                child: SecondaryButton(
+                  key: fieldKey,
+                  icon: Icons.cake_outlined,
+                  label: value == null
+                      ? l10n.createChildDobPick
+                      : DateFormat.yMMMd(locale).format(value),
+                  onPressed: () => _pick(context, field),
+                ),
+              ),
+            ),
+            if (error != null) _FieldErrorText(error),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _FieldErrorText extends StatelessWidget {
+  const _FieldErrorText(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: Text(
+        message,
+        style: context.text.bodySmall?.copyWith(color: context.colors.error),
+      ),
     );
   }
 }

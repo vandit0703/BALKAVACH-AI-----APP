@@ -2164,6 +2164,27 @@ class AppLocalizationsGu extends AppLocalizations {
       'કૃપા કરી આ માહિતી તપાસો અને ફરી પ્રયાસ કરો.';
 
   @override
+  String get requiredFieldsHint => '* ચિહ્નવાળી બધી માહિતી ફરજિયાત છે.';
+
+  @override
+  String requiredFieldSemantics(String label) {
+    return '$label, ફરજિયાત';
+  }
+
+  @override
+  String get validationDobRequired => 'કૃપા કરી જન્મ તારીખ પસંદ કરો.';
+
+  @override
+  String get validationDobFuture => 'જન્મ તારીખ ભૂતકાળની હોવી જોઈએ.';
+
+  @override
+  String get validationDobTooOld =>
+      'બાળકની પ્રોફાઇલ 18 વર્ષથી નાના બાળકો માટે છે.';
+
+  @override
+  String get validationLanguageRequired => 'કૃપા કરી ભાષા પસંદ કરો.';
+
+  @override
   String get errorUsernameTaken => 'આ યુઝરનેમ પહેલેથી વપરાયેલું છે.';
 
   @override

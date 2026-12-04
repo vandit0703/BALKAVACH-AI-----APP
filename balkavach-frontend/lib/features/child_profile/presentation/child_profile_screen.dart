@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import '../../../core/errors/api_exception.dart';
 import '../../../core/responsive/breakpoints.dart';
@@ -898,7 +897,8 @@ class _RemoveChildDialogState extends State<_RemoveChildDialog> {
 }
 
 /// Edits the name and date of birth on the server and the avatar on this
-/// device (B7).
+/// device (B7). Both server fields are required: a profile created before the
+/// birth date was mandatory must have it added before it can be saved.
 class _EditSheet extends ConsumerStatefulWidget {
   const _EditSheet({required this.familyId, required this.child});
 
@@ -925,17 +925,6 @@ class _EditSheetState extends ConsumerState<_EditSheet> {
     super.dispose();
   }
 
-  Future<void> _pickDob() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _dob ?? DateTime(now.year - 7, now.month, now.day),
-      firstDate: DateTime(now.year - 18, now.month, now.day + 1),
-      lastDate: DateTime(now.year, now.month, now.day - 1),
-    );
-    if (picked != null) setState(() => _dob = picked);
-  }
-
   Future<void> _save() async {
     setState(() => _fieldErrors = const {});
     if (!(_formKey.currentState?.validate() ?? false)) return;
@@ -947,7 +936,8 @@ class _EditSheetState extends ConsumerState<_EditSheet> {
             widget.familyId,
             widget.child.id,
             displayName: _name.text,
-            dateOfBirth: _dob,
+            // The form validated it: required, past, under 18.
+            dateOfBirth: _dob!,
           );
       await ref
           .read(appPreferencesProvider)
@@ -981,7 +971,6 @@ class _EditSheetState extends ConsumerState<_EditSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final locale = Localizations.localeOf(context).toLanguageTag();
     final dobError = _fieldErrors['date_of_birth'] ?? _fieldErrors['body'];
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -995,8 +984,15 @@ class _EditSheetState extends ConsumerState<_EditSheet> {
               spacing: AppSpacing.md,
               children: [
                 Text(l10n.editProfileTitle, style: context.text.headlineSmall),
+                Text(
+                  l10n.requiredFieldsHint,
+                  style: context.text.bodySmall?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                ),
                 AppTextField(
                   fieldKey: const Key('edit.name'),
+                  isRequired: true,
                   label: l10n.createChildName,
                   controller: _name,
                   validator: Validators(l10n).childName,
@@ -1004,27 +1000,14 @@ class _EditSheetState extends ConsumerState<_EditSheet> {
                   textInputAction: TextInputAction.done,
                   errorText: _fieldErrors['display_name'],
                 ),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    SecondaryButton(
-                      icon: Icons.cake_outlined,
-                      label: _dob == null
-                          ? l10n.createChildDobPick
-                          : DateFormat.yMMMd(locale).format(_dob!),
-                      onPressed: _pickDob,
-                    ),
-                  ],
+                ChildDobField(
+                  fieldKey: const Key('edit.dob'),
+                  initialValue: _dob,
+                  serverError: dobError,
+                  // An existing profile without a birth date: say so at once.
+                  autovalidate: widget.child.dateOfBirth == null,
+                  onChanged: (value) => setState(() => _dob = value),
                 ),
-                if (dobError != null)
-                  Text(
-                    dobError,
-                    style: context.text.bodySmall?.copyWith(
-                      color: context.colors.error,
-                    ),
-                  ),
                 AvatarPicker(
                   selected: _avatar,
                   onSelected: (option) => setState(() => _avatar = option),
