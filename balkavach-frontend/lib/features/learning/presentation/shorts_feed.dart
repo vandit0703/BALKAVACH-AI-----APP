@@ -307,8 +307,10 @@ class _ShortsFeedState extends ConsumerState<ShortsFeed> {
 ///
 /// Playback rules, all enforced here rather than per player:
 /// * only the settled, visible page plays; every other page shows a still;
-/// * a direct stream for the next page may be prepared (never played), and
-///   any controller further away is disposed;
+/// * the next page's player is prepared in the background and reused when it
+///   becomes active (a direct stream initialised and paused; a YouTube embed
+///   buffered muted, waiting on its first frame), never heard, and any player
+///   further away is disposed;
 /// * a fast fling through several pages starts no player for the pages it
 ///   passes, because a page only becomes playable once scrolling settles;
 /// * nothing plays while the app is in the background, and the settled page
@@ -849,6 +851,9 @@ class _ShortsPageState extends ConsumerState<_ShortsPage>
             title: widget.video.title,
             thumbnailUrl: widget.video.thumbnailUrl,
             autoplay: widget.active && widget.foreground,
+            // The next Short buffers silently in the background, so it
+            // starts at once when swiped to (read when the embed is made).
+            preload: !widget.active,
             muted: widget.muted,
             aspectRatio: aspect,
             startAtSeconds: widget.video.resumePositionSeconds,

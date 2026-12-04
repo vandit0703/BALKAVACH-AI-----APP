@@ -208,6 +208,33 @@ void main() {
       expect(rig.embeds.only().videoId, _ytId(1));
     });
 
+    testWidgets('the next Short preloads and its player is reused on swipe', (
+      tester,
+    ) async {
+      final rig = await _pumpFeed(tester, shorts: _page(0, 4));
+
+      // The Short on screen plays as before; only the next one preloads.
+      expect(rig.embeds.only().videoId, _ytId(0));
+      expect(rig.embeds.history.first.preload, isFalse);
+      final next = rig.embeds.mounted[_ytId(1)]!;
+      expect(next.autoplay, isFalse);
+      expect(next.preload, isTrue);
+      expect(rig.embeds.mounted.containsKey(_ytId(2)), isFalse);
+
+      await _swipeUp(tester);
+
+      // The preloaded player is the one that plays: it is never rebuilt.
+      expect(rig.embeds.only().videoId, _ytId(1));
+      final built = rig.embeds.history.where((c) => c.videoId == _ytId(1));
+      expect(built, hasLength(1));
+      expect(built.single.preload, isTrue);
+      // The following Short starts preloading; the one swiped away is gone.
+      expect(rig.embeds.mounted[_ytId(2)]!.autoplay, isFalse);
+      expect(rig.embeds.mounted[_ytId(2)]!.preload, isTrue);
+      expect(rig.embeds.mounted.containsKey(_ytId(0)), isFalse);
+      expect(rig.embeds.activeCount, 1);
+    });
+
     testWidgets('a vertical fling on the video itself changes the Short', (
       tester,
     ) async {

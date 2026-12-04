@@ -47,6 +47,7 @@ class YouTubeEmbedConfig {
     this.startAtSeconds = 0,
     this.autoFullScreen = false,
     this.showControls = true,
+    this.preload = false,
   });
 
   /// The approved video; nothing else may play in this embed.
@@ -109,6 +110,87 @@ class YouTubeEmbedConfig {
   /// every other screen keeps it, captions included. Read once, when the
   /// player is created.
   final bool showControls;
+
+  /// Buffer the video in the background while [autoplay] is false, so it
+  /// starts at once when [autoplay] turns true (the next Short in the feed).
+  /// See [YouTubeEmbedWarmup]. Read once, when the player is created.
+  final bool preload;
+}
+
+/// The player commands [YouTubeEmbedWarmup] needs.
+abstract interface class YouTubeWarmupPlayer {
+  Future<void> unMute();
+  Future<void> pauseVideo();
+  Future<void> seekTo({required double seconds, bool allowSeekAhead});
+}
+
+/// Background buffering for a prepared embed that is not on screen yet.
+///
+/// The embed loads the video muted (which starts it) and calls [begin]. On
+/// the first `playing` state the player is paused, rewound to its start point
+/// and given back its sound setting: the stream is buffered, nothing was
+/// heard, and the video waits on its first frame. While warming, player
+/// states belong to the warm-up and are not reported to the host, so a
+/// prepared Short never counts as watched.
+///
+/// If the Short becomes active before that, [activate] ends the warm-up at
+/// once and playback simply continues from the start with its sound.
+@visibleForTesting
+class YouTubeEmbedWarmup {
+  YouTubeEmbedWarmup(this._player, {required this.startAtSeconds});
+
+  final YouTubeWarmupPlayer _player;
+  final int startAtSeconds;
+  bool _warming = false;
+
+  /// The player is buffering in the background: it must stay muted and its
+  /// states must not reach the host.
+  bool get warming => _warming;
+
+  /// The muted load has been asked for.
+  void begin() => _warming = true;
+
+  /// Feeds a player state. Returns true when the state belongs to the
+  /// warm-up and must not be reported.
+  bool onState(PlayerState state, {required bool muted}) {
+    if (!_warming) return false;
+    if (state == PlayerState.playing) {
+      _warming = false;
+      unawaited(_player.pauseVideo());
+      unawaited(
+        _player.seekTo(
+          seconds: startAtSeconds.toDouble(),
+          allowSeekAhead: true,
+        ),
+      );
+      if (!muted) unawaited(_player.unMute());
+    }
+    return true;
+  }
+
+  /// The Short is now the one on screen: stop warming and give back its
+  /// sound setting before it plays.
+  void activate({required bool muted}) {
+    if (!_warming) return;
+    _warming = false;
+    if (!muted) unawaited(_player.unMute());
+  }
+}
+
+class _ControllerWarmupPlayer implements YouTubeWarmupPlayer {
+  _ControllerWarmupPlayer(this._controller);
+
+  final YoutubePlayerController _controller;
+
+  @override
+  Future<void> unMute() => _controller.unMute();
+
+  @override
+  Future<void> pauseVideo() => _controller.pauseVideo();
+
+  @override
+  Future<void> seekTo({required double seconds, bool allowSeekAhead = false}) =>
+      _controller.seekTo(seconds: seconds, allowSeekAhead: allowSeekAhead);
 }
 
 typedef YouTubeEmbedBuilder = Widget Function(YouTubeEmbedConfig config);
@@ -219,6 +301,10 @@ class _OfficialYouTubeEmbedState extends State<OfficialYouTubeEmbed>
   );
 
   late final YoutubePlayerController _controller;
+  late final YouTubeEmbedWarmup _warmup = YouTubeEmbedWarmup(
+    _ControllerWarmupPlayer(_controller),
+    startAtSeconds: widget.config.startAtSeconds,
+  );
   StreamSubscription<YoutubePlayerValue>? _values;
   StreamSubscription<YoutubeVideoState>? _positions;
   bool _pausedByLifecycle = false;
@@ -260,6 +346,25 @@ class _OfficialYouTubeEmbedState extends State<OfficialYouTubeEmbed>
 
   Future<void> _load() async {
     final config = widget.config;
+    if (config.preload && !config.autoplay) {
+      // Buffer in the background, silently; see YouTubeEmbedWarmup.
+      _warmup.begin();
+      await _controller.mute();
+      if (!mounted) return;
+      final start = config.startAtSeconds.toDouble();
+      // Loading starts the video: warming, or made active while muting.
+      // Made active and then swiped away again while muting: only cue it.
+      await (_warmup.warming || widget.config.autoplay
+          ? _controller.loadVideoById(
+              videoId: config.videoId,
+              startSeconds: start,
+            )
+          : _controller.cueVideoById(
+              videoId: config.videoId,
+              startSeconds: start,
+            ));
+      return;
+    }
     if (config.muted) await _controller.mute();
     await (config.autoplay
         ? _controller.loadVideoById(
@@ -275,12 +380,16 @@ class _OfficialYouTubeEmbedState extends State<OfficialYouTubeEmbed>
   @override
   void didUpdateWidget(OfficialYouTubeEmbed oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.config.muted != widget.config.muted) {
+    // A warming player stays muted; the warm-up gives it its sound setting.
+    if (oldWidget.config.muted != widget.config.muted && !_warmup.warming) {
       unawaited(
         widget.config.muted ? _controller.mute() : _controller.unMute(),
       );
     }
     if (oldWidget.config.autoplay != widget.config.autoplay) {
+      if (widget.config.autoplay) {
+        _warmup.activate(muted: widget.config.muted);
+      }
       unawaited(
         widget.config.autoplay
             ? _controller.playVideo()
@@ -290,7 +399,10 @@ class _OfficialYouTubeEmbedState extends State<OfficialYouTubeEmbed>
   }
 
   void _onPosition(YoutubeVideoState state) {
-    if (_controller.value.playerState != PlayerState.playing) return;
+    if (_warmup.warming ||
+        _controller.value.playerState != PlayerState.playing) {
+      return;
+    }
     final duration = _controller.value.metaData.duration;
     widget.config.onProgress?.call(state.position, duration);
   }
@@ -358,16 +470,23 @@ class _OfficialYouTubeEmbedState extends State<OfficialYouTubeEmbed>
       );
     }
     _syncOrientation(value.fullScreenOption);
+    // Background buffering of a prepared Short is never reported as play.
+    final warming = _warmup.onState(
+      value.playerState,
+      muted: widget.config.muted,
+    );
     final isPlaying = value.playerState == PlayerState.playing;
-    if (_lastReportedPlaying != isPlaying) {
+    if (!warming && _lastReportedPlaying != isPlaying) {
       _lastReportedPlaying = isPlaying;
       widget.config.onPlayingChanged?.call(isPlaying);
     }
-    if (value.playerState == PlayerState.playing && !_startedReported) {
+    if (!warming &&
+        value.playerState == PlayerState.playing &&
+        !_startedReported) {
       _startedReported = true;
       widget.config.onProgress?.call(Duration.zero, value.metaData.duration);
     }
-    if (value.playerState == PlayerState.ended && !_endedReported) {
+    if (!warming && value.playerState == PlayerState.ended && !_endedReported) {
       _endedReported = true;
       widget.config.onEnded?.call(value.metaData.duration);
     }
