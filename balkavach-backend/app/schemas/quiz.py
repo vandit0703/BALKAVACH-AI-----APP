@@ -4,7 +4,7 @@ Child-facing models never carry ``is_correct`` or an explanation: those appear o
 ``AttemptResult.review`` after the attempt is submitted (and in admin models).
 """
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -163,6 +163,13 @@ class ChildQuizSummary(BaseModel):
 	best_score_percent: int | None
 	reward_claimed: bool
 	can_start: bool
+
+
+class DailyQuiz(BaseModel):
+	"""Today's quiz (family-local date). ``quiz`` is the normal list item, or ``None`` when nothing is eligible."""
+
+	local_date: date
+	quiz: ChildQuizSummary | None
 
 
 class AttemptOption(BaseModel):

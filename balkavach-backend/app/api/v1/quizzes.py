@@ -19,6 +19,7 @@ from app.schemas.quiz import (
 	AttemptStarted,
 	AttemptSubmit,
 	ChildQuizSummary,
+	DailyQuiz,
 	PublishedUpdate,
 	QuizWrite,
 )
@@ -46,6 +47,19 @@ def my_quiz_history(
 	session: Session = Depends(get_db),
 ):
 	return quiz_service.attempt_history(session, child, limit)
+
+
+@router.get("/daily", response_model=DailyQuiz)
+def my_daily_quiz(child=Depends(require_child), session: Session = Depends(get_db)):
+	"""Today's quiz in the family's timezone: the same item ``GET /quizzes`` lists, chosen by the daily rotation.
+
+	Taken with the usual attempt endpoints; its reward is the quiz's normal one-time reward."""
+	from app.services.daily_quiz_service import DailyQuizUnavailable, daily_quiz_for_child
+
+	try:
+		return daily_quiz_for_child(session, child)
+	except DailyQuizUnavailable:
+		raise APIError(503, "daily_quiz_unavailable", "The daily quiz is not available yet") from None
 
 
 @router.get("/children/{child_id}/history", response_model=list[AttemptHistoryItem])

@@ -79,6 +79,8 @@ MODEL_TABLES = {
 	"QuizAttempt": "quiz_attempts",
 	"QuizAttemptAnswer": "quiz_attempt_answers",
 	"QuizRewardGrant": "quiz_reward_grants",
+	# Migration 0035. Use has_model("DailyQuizAssignment") to degrade where it may not be applied yet.
+	"DailyQuizAssignment": "daily_quiz_assignments",
 	"ChildLinkCode": "child_link_codes",
 	"AccountDeletionJob": "account_deletion_jobs",
 	# Deferred (D6): not created yet. Use has_model() before get_model().

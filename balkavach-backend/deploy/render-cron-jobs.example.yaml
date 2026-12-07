@@ -43,6 +43,20 @@ services:
     envVars:
       - fromGroup: balkavach-backend
 
+  # Assigns each active child today's quiz in their family's timezone (migration 0035 must be applied first).
+  # Hourly so every timezone gets its new day soon after local midnight; reruns never create a second quiz for a day
+  # (UNIQUE child_id, local_date) and never grant rewards. GET /quizzes/daily also assigns on demand, so a missed run
+  # only delays pre-assignment. Exits 1 if any child failed (others are kept), 2 on a database/schema problem.
+  - type: cron
+    name: balkavach-daily-quizzes-refresh
+    runtime: python
+    rootDir: balkavach-backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m app.cli daily-quizzes-refresh
+    schedule: "5 * * * *"          # hourly, UTC
+    envVars:
+      - fromGroup: balkavach-backend
+
   # Retries any pending or failed proof-photo storage deletions from account_deletion_jobs.
   # Requires DATABASE_URL, STORAGE_PROVIDER, and S3_* env vars when STORAGE_PROVIDER=s3.
   # Exits 1 if any storage deletion fails so Render alerts the operator.

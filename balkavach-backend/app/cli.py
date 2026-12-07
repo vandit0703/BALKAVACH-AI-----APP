@@ -773,6 +773,95 @@ def _seed_quizzes(session_factory, *, apply: bool, publish: bool) -> int:
 	return 1 if report["invalid"] > 0 else 0
 
 
+def _seed_quiz_library(session_factory, *, apply: bool, publish: bool, batch_size: int, compare_db: bool) -> int:
+	"""Validate the full 501-quiz library and, with --apply, write it in batches (one transaction per batch).
+
+	Without a session factory nothing is contacted. With --compare-db (dry run) the database is read inside a
+	read-only transaction to report what --apply would do. Exit 0 ok, 1 invalid library or failed batch, 2 database.
+	"""
+	from app.content.quizzes.library import EXPECTED_LIBRARY_TOTAL, LIBRARY_PACK, LIBRARY_PROBLEMS
+	from app.services.quiz_library_service import seed_quiz_library, summary_line
+
+	def run(session):
+		return seed_quiz_library(
+			session,
+			LIBRARY_PACK,
+			apply=apply,
+			publish=publish,
+			batch_size=batch_size,
+			expected_total=EXPECTED_LIBRARY_TOTAL,
+			structural_problems=LIBRARY_PROBLEMS,
+			log=print,
+		)
+
+	try:
+		if session_factory is None:
+			report = run(None)
+		elif compare_db:
+			with session_factory() as session, _read_only(session):
+				report = run(session)
+		else:
+			with session_factory() as session:
+				report = run(session)
+	except SQLAlchemyError as error:
+		print(f"Database operation failed ({type(error).__name__}); the current batch was not committed.", file=sys.stderr)
+		return 2
+
+	validation = report["validation"]
+	print(
+		f"Library: {validation['quizzes']} quizzes, {validation['questions']} questions, {validation['topics']} topics "
+		f"(expected {EXPECTED_LIBRARY_TOTAL} quizzes)"
+	)
+	for key in ("by_language", "by_difficulty", "by_question_type", "by_subject", "by_age_band"):
+		print(f"  {key}: {', '.join(f'{name}={count}' for name, count in validation[key].items())}")
+	for warning in validation["warnings"]:
+		print(f"WARNING: {warning}")
+	for error in validation["errors"][:50]:
+		print(f"INVALID: {error}", file=sys.stderr)
+	if len(validation["errors"]) > 50:
+		print(f"INVALID: ... and {len(validation['errors']) - 50} more", file=sys.stderr)
+	if validation["errors"]:
+		print("Library is invalid; nothing was written.", file=sys.stderr)
+	for outcome, label in (
+		("kept_has_attempts", "kept unchanged because children have attempted them"),
+		("kept_admin_managed", "kept unchanged because an administrator manages them"),
+		("updated", "updated" if apply else "would be updated"),
+	):
+		if report[outcome]:
+			print(f"{len(report[outcome])} {label}: {', '.join(report[outcome][:10])}{' ...' if len(report[outcome]) > 10 else ''}")
+	if report["failed_batch"] is not None:
+		print(
+			f"Batch {report['failed_batch']}/{report['batches_total']} failed and was rolled back "
+			f"({report['batches_committed']} earlier batch(es) committed; rerunning is safe): {report['failure']}",
+			file=sys.stderr,
+		)
+	if not apply:
+		print("Dry run: nothing was written." + ("" if compare_db else " Add --compare-db to compare with the database (read-only)."))
+	print(summary_line(report))
+	return 1 if validation["errors"] or report["failed_batch"] is not None else 0
+
+
+def _daily_quizzes_refresh(session_factory, *, limit: int | None) -> int:
+	"""Assign today's quiz (family-local date) to every active child that has none yet. Safe to rerun at any time.
+
+	Exit 0: every child was handled (assigned, already assigned, or nothing eligible). Exit 1: one or more children
+	failed (each failure is rolled back alone and logged; the others are kept). Exit 2: database or schema problem.
+	"""
+	from app.services.daily_quiz_service import DailyQuizUnavailable, refresh_all
+
+	try:
+		with session_factory() as session:
+			result = refresh_all(session, limit=limit, log=print)
+	except DailyQuizUnavailable as error:
+		print(f"daily-quizzes-refresh: {error}", file=sys.stderr)
+		return 2
+	except SQLAlchemyError as error:
+		print(f"daily-quizzes-refresh: database operation failed ({type(error).__name__})", file=sys.stderr)
+		return 2
+	print("daily-quizzes-refresh " + " ".join(f"{key}={value}" for key, value in result.items()))
+	return 1 if result["failed"] else 0
+
+
 def _deletion_retry(session_factory, limit: int) -> int:
 	"""Exit 0: nothing failed and no job is in terminal failure. Exit 1: an attempt failed this run,
 	a job reached terminal failure, a job raised unexpectedly, or terminal jobs still exist (so the
@@ -961,6 +1050,30 @@ def main(argv: list[str] | None = None) -> int:
 	quizzes.add_argument("--dry-run", action="store_true", help="Validate without writing (default)")
 	quizzes.add_argument("--apply", action="store_true", help="Write to the configured database")
 	quizzes.add_argument("--publish", action="store_true", help="Publish seeded quizzes (requires --apply)")
+	quizzes.add_argument(
+		"--pack",
+		choices=("core", "library"),
+		default="core",
+		help="core: the original 30 quizzes (default). library: the full 501-quiz library (includes core)",
+	)
+	quizzes.add_argument(
+		"--batch-size",
+		type=int,
+		default=50,
+		choices=range(1, 502),
+		metavar="1-501",
+		help="Quizzes per transaction for --pack library (default 50)",
+	)
+	quizzes.add_argument(
+		"--compare-db",
+		action="store_true",
+		help="Dry run that reads the configured database (read-only transaction) for --pack library",
+	)
+	daily_quizzes = commands.add_parser(
+		"daily-quizzes-refresh",
+		help="Assign today's quiz (family-local date) to every active child without one (idempotent; run hourly)",
+	)
+	daily_quizzes.add_argument("--limit", type=int, default=None, help="Handle at most this many children (default all)")
 	del_retry = commands.add_parser(
 		"deletion-retry",
 		help="Retry pending account/child deletion storage-cleanup jobs (idempotent)",
@@ -997,6 +1110,19 @@ def main(argv: list[str] | None = None) -> int:
 			parser.error("--dry-run and --apply cannot be combined")
 		if args.publish and not args.apply:
 			parser.error("--publish requires --apply")
+		if args.compare_db and (args.apply or args.pack != "library"):
+			parser.error("--compare-db is a read-only dry run for --pack library and cannot be combined with --apply")
+		if args.pack == "library":
+			factory = None
+			if args.apply or args.compare_db:
+				from app.db.session import SessionLocal as factory
+
+				if factory is None:
+					print("DATABASE_URL is not configured", file=sys.stderr)
+					return 2
+			return _seed_quiz_library(
+				factory, apply=args.apply, publish=args.publish, batch_size=args.batch_size, compare_db=args.compare_db
+			)
 		factory = None
 		if args.apply:
 			from app.db.session import SessionLocal as factory
@@ -1055,6 +1181,8 @@ def main(argv: list[str] | None = None) -> int:
 
 	if args.command == "streak-check":
 		return _streak_check(SessionLocal)
+	if args.command == "daily-quizzes-refresh":
+		return _daily_quizzes_refresh(SessionLocal, limit=args.limit)
 	if args.command == "deletion-retry":
 		return _deletion_retry(SessionLocal, args.limit)
 	if args.command == "deletion-report":
