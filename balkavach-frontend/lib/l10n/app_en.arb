@@ -1272,7 +1272,7 @@
   "@requiredFieldSemantics": {"placeholders": {"label": {"type": "String"}}},
   "validationDobRequired": "Please select a date of birth.",
   "validationDobFuture": "Date of birth must be in the past.",
-  "validationDobTooOld": "Child profiles are for children under 18.",
+  "validationDobAgeRange": "Children must be between 3 and 15 years old.",
   "validationLanguageRequired": "Please choose a language.",
   "errorUsernameTaken": "That username is already taken.",
   "navProfile": "Profile",

@@ -5,6 +5,7 @@ import 'package:balkavach_app/features/garden/presentation/garden_screen.dart';
 import 'package:balkavach_app/features/progress/presentation/weekly_report_screen.dart';
 import 'package:balkavach_app/features/rewards/presentation/rewards_screen.dart';
 import 'package:balkavach_app/features/settings/presentation/parent_settings_screen.dart';
+import 'package:balkavach_app/shared/validation/validators.dart';
 import 'package:balkavach_app/shared/widgets/app_text_field.dart';
 import 'package:dio/dio.dart' show DioExceptionType;
 import 'package:flutter/material.dart';
@@ -542,6 +543,49 @@ void main() {
           DateTime(now.year - 7, now.month, now.day),
         ),
       });
+    });
+
+    testWidgets('a child outside 3 to 15 can still be renamed, keeping their '
+        'birth date', (tester) async {
+      final h = await _parent();
+      h.backend
+        ..reply('GET', '/api/v1/families/${Fx.familyId}/children', [
+          {...Fx.child(), 'date_of_birth': '2005-05-04'},
+        ])
+        ..reply('PATCH', _childPath, Fx.child(name: 'Aarav S'));
+      await openProfile(tester, h);
+
+      await _tap(tester, find.byKey(const Key('profile.edit')));
+      await tester.enterText(find.byKey(const Key('edit.name')), 'Aarav S');
+      await _tap(tester, find.byKey(const Key('edit.save')));
+
+      expect(h.backend.requestsTo('PATCH', _childPath).single.data, {
+        'display_name': 'Aarav S',
+        'date_of_birth': '2005-05-04',
+      });
+      expect(find.text('Profile saved'), findsOneWidget);
+    });
+
+    testWidgets('the date picker opens for a child outside 3 to 15', (
+      tester,
+    ) async {
+      final h = await _parent();
+      h.backend.reply('GET', '/api/v1/families/${Fx.familyId}/children', [
+        {...Fx.child(), 'date_of_birth': '2005-05-04'},
+      ]);
+      await openProfile(tester, h);
+
+      await _tap(tester, find.byKey(const Key('profile.edit')));
+      await _tap(tester, find.byKey(const Key('edit.dob')));
+
+      expect(tester.takeException(), isNull);
+      final picker = tester.widget<DatePickerDialog>(
+        find.byType(DatePickerDialog),
+      );
+      final range = Validators.childDobRange(DateTime.now());
+      expect(picker.firstDate, range.first);
+      expect(picker.lastDate, range.last);
+      expect(picker.initialDate, range.first);
     });
 
     testWidgets('a server rejection of the birth date stays on the sheet', (

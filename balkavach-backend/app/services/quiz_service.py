@@ -2,7 +2,8 @@
 
 Rules enforced here (never in the client):
 
-* A child sees only published quizzes in their language (plus English) and age range.
+* A child sees only published quizzes for their age, in the language saved on their own account. English is used
+  instead only when that language has no such quiz (``quiz_language``).
 * Correct answers leave the server only inside a *submitted* attempt's result.
 * Scores are computed here from the stored options; the client sends option ids only.
 * A reward is granted at most once per (child, quiz): ``quiz_reward_grants`` has a unique key on that
@@ -26,7 +27,8 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import APIError
 from app.db.base import get_model
 from app.schemas.quiz import AttemptSubmit, QuizQuestionIn
-from app.services.video_service import child_age, feed_languages
+from app.services.display_locale import normalize_locale
+from app.services.video_service import child_age
 from app.utils import utc_naive
 
 
@@ -41,10 +43,32 @@ def _not_found() -> APIError:
 # -- eligibility ---------------------------------------------------------------------------------
 
 
-def _languages(session: Session, child) -> list[str]:
+def quiz_language(session: Session, child, age: int) -> str:
+	"""The one language this child's quizzes are in: their own, or English when it has nothing for their age.
+
+	Reads the column, not the loaded ``User``, so a change saved by another request counts at once.
+	"""
+	Quiz = get_model("Quiz")
+	QuizQuestion = get_model("QuizQuestion")
 	User = get_model("User")
-	user = session.query(User).filter(User.id == child.user_id).one()
-	return feed_languages(user.preferred_language)
+	preferred = normalize_locale(session.query(User.preferred_language).filter(User.id == child.user_id).scalar())
+	if preferred is None or preferred == "en":
+		return "en"
+	available = (
+		session.query(Quiz.id)
+		.filter(
+			*_audience_filters(age),
+			Quiz.language_code == preferred,
+			Quiz.id.in_(session.query(QuizQuestion.quiz_id)),
+		)
+		.first()
+	)
+	return preferred if available is not None else "en"
+
+
+def _audience_filters(age: int) -> list:
+	Quiz = get_model("Quiz")
+	return [Quiz.is_published.is_(True), Quiz.age_min <= age, Quiz.age_max >= age]
 
 
 def _eligible_filters(session: Session, child):
@@ -52,12 +76,7 @@ def _eligible_filters(session: Session, child):
 	age = child_age(child)
 	if age is None:
 		return None
-	return [
-		Quiz.is_published.is_(True),
-		Quiz.language_code.in_(_languages(session, child)),
-		Quiz.age_min <= age,
-		Quiz.age_max >= age,
-	]
+	return [*_audience_filters(age), Quiz.language_code == quiz_language(session, child, age)]
 
 
 def eligible_quiz(session: Session, child, quiz_id: UUID):
@@ -440,6 +459,9 @@ def build_result(session: Session, child, attempt_id: UUID) -> dict:
 	if attempt.status != "submitted":
 		raise APIError(409, "attempt_not_submitted", "This attempt has not been submitted yet")
 	quiz = session.query(Quiz).filter(Quiz.id == attempt.quiz_id).one()
+	# After a language change the old quiz can't be started again, so a retry must not be offered.
+	age = child_age(child)
+	same_language = age is not None and quiz.language_code == quiz_language(session, child, age)
 	review = None
 	if quiz.revision == attempt.quiz_revision:
 		stored = {
@@ -479,7 +501,7 @@ def build_result(session: Session, child, attempt_id: UUID) -> dict:
 		"stars_awarded": attempt.stars_awarded,
 		"xp_awarded": attempt.xp_awarded,
 		"submitted_at": attempt.submitted_at,
-		"can_retry": bool(quiz.is_published and quiz.allow_retry),
+		"can_retry": bool(quiz.is_published and quiz.allow_retry and same_language),
 		"review": review,
 	}
 

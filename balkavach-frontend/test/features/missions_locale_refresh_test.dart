@@ -1,3 +1,5 @@
+import 'package:balkavach_app/features/authentication/presentation/session_controller.dart';
+import 'package:balkavach_app/features/child_profile/presentation/child_language.dart';
 import 'package:balkavach_app/features/missions/presentation/mission_providers.dart';
 import 'package:balkavach_app/features/onboarding/presentation/onboarding_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,10 +95,22 @@ void main() {
                 .toString();
         return FakeReply(200, _dailyChoices(locale));
       });
-      h.backend.reply('GET', '/api/v1/daily-missions/unfinished', <Object?>[]);
+      h.backend
+        ..reply('GET', '/api/v1/daily-missions/unfinished', <Object?>[])
+        ..on(
+          'PATCH',
+          '/api/v1/settings/me',
+          (options) => FakeReply(
+            200,
+            Fx.userSettings(
+              language: (options.data as Map)['language_code'] as String,
+            ),
+          ),
+        );
 
       final container = h.container();
-      final onboarding = container.read(onboardingControllerProvider.notifier);
+      await container.read(sessionControllerProvider.future);
+      final language = container.read(childLanguageProvider.notifier);
 
       Future<List<String>> titles() async {
         final choices = await container.read(dailyMissionChoicesProvider.future);
@@ -112,17 +126,17 @@ void main() {
         'en',
       );
 
-      await onboarding.chooseLanguage('gu');
+      await language.choose('gu');
       expect(await titles(), ['Gujarati Mission', 'Gujarati Mission 2']);
 
-      await onboarding.chooseLanguage('en');
+      await language.choose('en');
       expect(await titles(), ['English Mission', 'English Mission 2']);
 
-      await onboarding.chooseLanguage('hi');
+      await language.choose('hi');
       expect(await titles(), ['Hindi Mission', 'Hindi Mission 2']);
-      await onboarding.chooseLanguage('gu');
+      await language.choose('gu');
       expect(await titles(), ['Gujarati Mission', 'Gujarati Mission 2']);
-      await onboarding.chooseLanguage('en');
+      await language.choose('en');
       expect(await titles(), ['English Mission', 'English Mission 2']);
 
       final reqs = h.backend.requestsTo('GET', '/api/v1/daily-missions/today');

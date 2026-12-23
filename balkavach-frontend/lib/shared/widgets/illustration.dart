@@ -12,6 +12,7 @@ class Illustration extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.alignment = Alignment.center,
     this.semanticLabel,
+    this.fallbackIcon,
     super.key,
   });
 
@@ -21,6 +22,9 @@ class Illustration extends StatelessWidget {
   final BoxFit fit;
   final Alignment alignment;
   final String? semanticLabel;
+
+  /// Shown on the plain background when [asset] cannot be loaded.
+  final IconData? fallbackIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -41,8 +45,19 @@ class Illustration extends StatelessWidget {
               cacheWidth: width,
               semanticLabel: semanticLabel,
               excludeFromSemantics: semanticLabel == null,
-              errorBuilder: (context, error, stackTrace) =>
-                  ColoredBox(color: context.colors.surfaceContainerHigh),
+              errorBuilder: (context, error, stackTrace) => ColoredBox(
+                color: context.colors.surfaceContainerHigh,
+                child: fallbackIcon == null
+                    ? null
+                    : Center(
+                        child: Icon(
+                          fallbackIcon,
+                          size: 72,
+                          color: context.colors.secondary,
+                          semanticLabel: semanticLabel,
+                        ),
+                      ),
+              ),
             ),
           );
         },

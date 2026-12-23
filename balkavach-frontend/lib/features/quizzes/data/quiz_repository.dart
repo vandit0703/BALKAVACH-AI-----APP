@@ -6,6 +6,7 @@ import '../../../core/errors/api_exception.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/json_utils.dart';
 import '../../authentication/presentation/session_controller.dart';
+import '../../onboarding/presentation/onboarding_controller.dart';
 
 List<String> _ids(Object? value) =>
     (value as List<dynamic>? ?? const []).cast<String>();
@@ -402,13 +403,18 @@ final quizRepositoryProvider = Provider<QuizRepository>(
   (ref) => QuizRepository(ref.watch(apiDioProvider)),
 );
 
+// The quizzes a child is offered depend on their language, so the providers
+// below reload when it changes. History does not: it lists what was taken.
+
 final quizzesProvider = FutureProvider<List<QuizSummary>>((ref) {
   ref.watch(sessionUserIdProvider);
+  ref.watch(appLocaleProvider);
   return ref.watch(quizRepositoryProvider).list();
 });
 
 final quizProvider = FutureProvider.family<QuizSummary, String>((ref, id) {
   ref.watch(sessionUserIdProvider);
+  ref.watch(appLocaleProvider);
   return ref.watch(quizRepositoryProvider).get(id);
 });
 
@@ -424,6 +430,7 @@ final quizResultProvider = FutureProvider.family<QuizResult, String>((
   attemptId,
 ) {
   ref.watch(sessionUserIdProvider);
+  ref.watch(appLocaleProvider);
   return ref.watch(quizRepositoryProvider).result(attemptId);
 });
 

@@ -2187,7 +2187,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get validationDobFuture => 'Date of birth must be in the past.';
 
   @override
-  String get validationDobTooOld => 'Child profiles are for children under 18.';
+  String get validationDobAgeRange =>
+      'Children must be between 3 and 15 years old.';
 
   @override
   String get validationLanguageRequired => 'Please choose a language.';

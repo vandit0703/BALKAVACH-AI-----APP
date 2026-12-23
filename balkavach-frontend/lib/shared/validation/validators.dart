@@ -18,19 +18,47 @@ class Validators {
   /// `ChildCreate.display_name`: 1–100 chars.
   String? childName(String? value) => _name(value, min: 1, max: 100);
 
-  /// `ChildCreate.date_of_birth` / `ChildUpdate.date_of_birth`: required,
-  /// strictly before today, and the child is younger than 18.
-  String? childDateOfBirth(DateTime? value, {DateTime? today}) {
+  /// Ages a child may have when added, or when their birth date is changed.
+  static const minChildAge = 3;
+  static const maxChildAge = 15;
+
+  /// The earliest and latest birth dates that [childDateOfBirth] accepts.
+  static ({DateTime first, DateTime last}) childDobRange(DateTime today) {
+    final lastYear = today.year - minChildAge;
+    // 29 February does not exist in most years: use the end of that month.
+    final endOfMonth = DateTime(lastYear, today.month + 1, 0);
+    final sameDay = DateTime(lastYear, today.month, today.day);
+    return (
+      // The day after the birth date of someone turning 16 today.
+      first: DateTime(today.year - maxChildAge - 1, today.month, today.day + 1),
+      last: sameDay.isAfter(endOfMonth) ? endOfMonth : sameDay,
+    );
+  }
+
+  /// `ChildCreate.date_of_birth` / `ChildUpdate.date_of_birth`: required, and
+  /// the child is [minChildAge] to [maxChildAge] years old. The date already
+  /// [saved] for an existing child is always accepted, so profiles older than
+  /// the age rule stay editable.
+  String? childDateOfBirth(
+    DateTime? value, {
+    DateTime? today,
+    DateTime? saved,
+  }) {
     if (value == null) return _l10n.validationDobRequired;
     final now = today ?? DateTime.now();
     final day = DateTime(value.year, value.month, value.day);
+    if (saved != null && day == DateTime(saved.year, saved.month, saved.day)) {
+      return null;
+    }
     if (!day.isBefore(DateTime(now.year, now.month, now.day))) {
       return _l10n.validationDobFuture;
     }
     final hadBirthday =
         now.month > day.month || (now.month == day.month && now.day >= day.day);
     final age = now.year - day.year - (hadBirthday ? 0 : 1);
-    if (age >= 18) return _l10n.validationDobTooOld;
+    if (age < minChildAge || age > maxChildAge) {
+      return _l10n.validationDobAgeRange;
+    }
     return null;
   }
 

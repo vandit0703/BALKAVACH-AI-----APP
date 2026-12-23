@@ -1,3 +1,4 @@
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Response, status
@@ -12,6 +13,7 @@ from app.core.child_credentials import encrypt_child_password, decrypt_child_pas
 from app.db.base import get_model
 from app.db.session import get_db
 from app.services import consent_service
+from app.services.timezone_service import local_today
 from app.schemas.user import (
 	ChildCreate,
 	ChildCredentialsPublic,
@@ -20,6 +22,7 @@ from app.schemas.user import (
 	ChildUpdate,
 	FamilyCreate,
 	FamilyPublic,
+	child_birth_date_error,
 )
 
 router = APIRouter(prefix="/families", tags=["families"])
@@ -54,6 +57,18 @@ def _require_complete_child(*, display_name: str | None, date_of_birth) -> None:
 			"validation_error",
 			"Request validation failed",
 			details=[{"location": ["body", field], "message": message, "type": "missing"} for field, message in missing],
+		)
+
+
+def _require_allowed_birth_date(session: Session, family_id: UUID, value: date) -> None:
+	"""422 in the request-validation shape unless ``value`` gives an allowed age on the family's current day."""
+	problem = child_birth_date_error(value, local_today(session, family_id))
+	if problem:
+		raise APIError(
+			422,
+			"validation_error",
+			"Request validation failed",
+			details=[{"location": ["body", "date_of_birth"], "message": problem, "type": "value_error"}],
 		)
 
 
@@ -124,6 +139,7 @@ def create_child(
 	_require_membership(session, family_id, user.id)
 	# Server-side gate (not only the app): the acting parent must have accepted the current documents.
 	consent_service.require_parent_consent(session, family_id, user.id)
+	_require_allowed_birth_date(session, family_id, request.date_of_birth)
 	User = get_model("User")
 	ChildProfile = get_model("ChildProfile")
 	FamilyMember = get_model("FamilyMember")
@@ -285,6 +301,10 @@ def update_child(
 			display_name=updates.get("display_name", child.display_name),
 			date_of_birth=updates.get("date_of_birth", child.date_of_birth),
 		)
+	# The app always sends the stored birth date back, so only a different one has to meet the age rule:
+	# a child saved before the rule stays editable whatever their age.
+	if "date_of_birth" in updates and updates["date_of_birth"] != child.date_of_birth:
+		_require_allowed_birth_date(session, family_id, updates["date_of_birth"])
 	for field in ("display_name", "date_of_birth", "is_active"):
 		if field in updates:
 			setattr(child, field, updates[field])

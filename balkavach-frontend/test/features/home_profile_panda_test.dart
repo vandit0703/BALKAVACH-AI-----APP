@@ -64,11 +64,15 @@ Map<String, Object?> _video(String id, String title, int seconds) => {
 
 Future<Harness> _child({String language = 'en'}) async {
   final h = await Harness.create(
-    session: Fx.childSession(),
-    prefs: {...onboardedPrefs, 'app.language_code': language},
+    session: Fx.childSession(language: language),
+    prefs: onboardedPrefs,
   );
   h.backend
-    ..reply('GET', '/api/v1/auth/me', Fx.childSession().user.toJson())
+    ..reply(
+      'GET',
+      '/api/v1/auth/me',
+      Fx.childSession(language: language).user.toJson(),
+    )
     ..reply('GET', '/api/v1/video-access/allowance', {
       'child_id': Fx.childId,
       'local_date': '2026-11-21',

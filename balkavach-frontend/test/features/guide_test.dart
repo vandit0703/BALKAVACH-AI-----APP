@@ -48,12 +48,16 @@ Future<Harness> _child({
   Map<String, Object> prefs = const {},
 }) async {
   final h = await Harness.create(
-    session: Fx.childSession(),
-    prefs: {...onboardedPrefs, 'app.language_code': language, ...prefs},
+    session: Fx.childSession(language: language),
+    prefs: {...onboardedPrefs, ...prefs},
   );
   h.guideAutoOffer = true;
   h.backend
-    ..reply('GET', '/api/v1/auth/me', Fx.childSession().user.toJson())
+    ..reply(
+      'GET',
+      '/api/v1/auth/me',
+      Fx.childSession(language: language).user.toJson(),
+    )
     ..reply('GET', '/api/v1/videos/shorts', <Object?>[])
     ..reply('GET', '/api/v1/videos/feed', <Object?>[])
     ..reply('GET', '/api/v1/videos/watch-history/continue-watching', [])

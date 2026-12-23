@@ -1,8 +1,8 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/onboarding/presentation/onboarding_controller.dart';
 import '../config/app_config.dart';
-import '../storage/app_preferences.dart';
 import 'access_token_store.dart';
 import 'interceptors.dart';
 
@@ -43,7 +43,9 @@ final apiDioProvider = Provider<Dio>((ref) {
   final dio = createApiDio(
     config: ref.watch(appConfigProvider),
     tokens: ref.watch(accessTokenStoreProvider),
-    languageCode: () => ref.read(appPreferencesProvider).languageCode ?? 'en',
+    // Looked up per request through the container: the locale depends on the
+    // session, which itself uses this client, so `ref` would report a cycle.
+    languageCode: () => ref.container.read(appLocaleProvider).languageCode,
   );
   ref.onDispose(dio.close);
   return dio;

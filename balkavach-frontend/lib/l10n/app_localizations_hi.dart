@@ -2186,8 +2186,8 @@ class AppLocalizationsHi extends AppLocalizations {
   String get validationDobFuture => 'जन्म तिथि बीती हुई तारीख होनी चाहिए।';
 
   @override
-  String get validationDobTooOld =>
-      'बच्चे की प्रोफ़ाइल 18 साल से कम उम्र के बच्चों के लिए है।';
+  String get validationDobAgeRange =>
+      'बच्चे की उम्र 3 से 15 साल के बीच होनी चाहिए।';
 
   @override
   String get validationLanguageRequired => 'कृपया भाषा चुनें।';

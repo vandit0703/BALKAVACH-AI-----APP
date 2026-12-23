@@ -936,7 +936,7 @@ class _EditSheetState extends ConsumerState<_EditSheet> {
             widget.familyId,
             widget.child.id,
             displayName: _name.text,
-            // The form validated it: required, past, under 18.
+            // The form validated it: unchanged, or aged 3 to 15.
             dateOfBirth: _dob!,
           );
       await ref
@@ -1003,6 +1003,7 @@ class _EditSheetState extends ConsumerState<_EditSheet> {
                 ChildDobField(
                   fieldKey: const Key('edit.dob'),
                   initialValue: _dob,
+                  savedValue: widget.child.dateOfBirth,
                   serverError: dobError,
                   // An existing profile without a birth date: say so at once.
                   autovalidate: widget.child.dateOfBirth == null,

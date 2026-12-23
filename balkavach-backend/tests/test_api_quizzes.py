@@ -248,7 +248,7 @@ def test_child_sees_only_published_age_and_language_eligible_quizzes(api):
     assert api.post(f"/quizzes/{ids['Too old']}/attempts", ctx["child"]["token"]).status_code == 404
 
 
-def test_localised_listing_shows_own_language_plus_english(api):
+def test_localised_listing_shows_only_the_childs_own_language(api):
     admin = api.make_admin()
     make_quiz(api, admin, title="English quiz")
     make_quiz(api, admin, title="हिंदी प्रश्नोत्तरी", language_code="hi")
@@ -256,11 +256,9 @@ def test_localised_listing_shows_own_language_plus_english(api):
     hindi = ready_child(api, language="hi")
     gujarati = ready_child(api, language="gu")
     assert {q["title"] for q in api.get("/quizzes", hindi["child"]["token"]).json()} == {
-        "English quiz",
         "हिंदी प्रश्नोत्तरी",
     }
     assert {q["title"] for q in api.get("/quizzes", gujarati["child"]["token"]).json()} == {
-        "English quiz",
         "ગુજરાતી ક્વિઝ",
     }
 

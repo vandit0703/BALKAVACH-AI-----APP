@@ -215,8 +215,8 @@ void main() {
   testWidgets('disabled view renders in Hindi and Gujarati', (tester) async {
     for (final lang in ['hi', 'gu']) {
       final h = await Harness.create(
-        session: Fx.childSession(),
-        prefs: {...onboardedPrefs, 'app.language_code': lang},
+        session: Fx.childSession(language: lang),
+        prefs: onboardedPrefs,
       );
       await pumpScreen(
         tester,

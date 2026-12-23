@@ -16,12 +16,13 @@ abstract final class Fx {
     String role = 'parent',
     String name = 'Priya Sharma',
     String? email = 'priya@example.com',
+    String language = 'en',
   }) => {
     'id': id,
     'full_name': name,
     'email': email,
     'role': role,
-    'preferred_language': 'en',
+    'preferred_language': language,
   };
 
   static Map<String, Object?> token({
@@ -43,10 +44,16 @@ abstract final class Fx {
     'user': user ?? Fx.user(),
   };
 
-  static Map<String, Object?> childToken() => token(
+  static Map<String, Object?> childToken({String language = 'en'}) => token(
     accessToken: 'child.jwt.token',
     childId: childId,
-    user: user(id: childUserId, role: 'child', name: 'Aarav', email: null),
+    user: user(
+      id: childUserId,
+      role: 'child',
+      name: 'Aarav',
+      email: null,
+      language: language,
+    ),
   );
 
   static Map<String, Object?> family() => {
@@ -281,9 +288,10 @@ abstract final class Fx {
   static Map<String, Object?> userSettings({
     bool push = true,
     bool email = true,
+    String language = 'en',
   }) => {
     'user_id': parentUserId,
-    'language_code': 'en',
+    'language_code': language,
     'push_enabled': push,
     'email_notifications_enabled': email,
     'updated_at': null,
@@ -348,6 +356,9 @@ abstract final class Fx {
 
   static Session parentSession() => Session.fromTokenResponse(token());
 
-  static Session childSession() =>
-      Session.fromTokenResponse(childToken(), childId: childId);
+  static Session childSession({String language = 'en'}) =>
+      Session.fromTokenResponse(
+        childToken(language: language),
+        childId: childId,
+      );
 }

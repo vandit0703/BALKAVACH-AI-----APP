@@ -10,6 +10,7 @@ class AppPreferences {
   final SharedPreferences _prefs;
 
   static const _languageKey = 'app.language_code';
+  static const _childLanguageKey = 'child.language_change';
   static const _consentVersionKey = 'onboarding.consent_version';
   static const _currentConsentKey = 'config.consent_version';
   static const _consentSyncedPrefix = 'consent.synced.';
@@ -40,6 +41,28 @@ class AppPreferences {
 
   Future<void> setLanguageCode(String code) =>
       _prefs.setString(_languageKey, code);
+
+  /// A language a child saved to their account that the stored session does not
+  /// show yet, so a restart without a connection still opens in it.
+  ({String userId, String from, String to})? get childLanguageChange =>
+      switch (_prefs.getStringList(_childLanguageKey)) {
+        [final userId, final from, final to] => (
+          userId: userId,
+          from: from,
+          to: to,
+        ),
+        _ => null,
+      };
+
+  Future<void> setChildLanguageChange(
+    ({String userId, String from, String to}) change,
+  ) => _prefs.setStringList(_childLanguageKey, [
+    change.userId,
+    change.from,
+    change.to,
+  ]);
+
+  Future<void> clearChildLanguageChange() => _prefs.remove(_childLanguageKey);
 
   /// Version of the parent consent text the user acknowledged on this device.
   String? get acknowledgedConsentVersion =>

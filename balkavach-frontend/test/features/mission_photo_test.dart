@@ -140,7 +140,13 @@ void main() {
       await container
           .read(missionsRepositoryProvider)
           .downloadProof('/api/v1/uploads/task-proofs/up-1');
-      expect(h.backend.requests.last.responseType, ResponseType.bytes);
+      expect(
+        h.backend
+            .requestsTo('GET', '/api/v1/uploads/task-proofs/up-1')
+            .single
+            .responseType,
+        ResponseType.bytes,
+      );
     });
   });
 

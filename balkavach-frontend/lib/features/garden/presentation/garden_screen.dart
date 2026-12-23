@@ -37,6 +37,49 @@ enum GardenStage {
   GardenStage? get next => index + 1 < values.length ? values[index + 1] : null;
 }
 
+/// How big the garden looks: one picture per size.
+///
+/// Follows the garden size the server derives from the child's saved XP, so a
+/// garden never shrinks when a new week starts. The server's last two sizes
+/// (`blossom`, `orchard`) share the fully grown picture.
+enum GardenGrowth {
+  seed(AppImages.gardenSeed, Icons.grass_rounded),
+  sprout(AppImages.gardenSprout, Icons.eco_rounded),
+  sapling(AppImages.gardenSapling, Icons.spa_rounded),
+  youngTree(AppImages.gardenYoungTree, Icons.park_rounded),
+  blossom(AppImages.gardenBlossom, Icons.forest_rounded);
+
+  const GardenGrowth(this.asset, this.icon);
+
+  final String asset;
+
+  /// Stands in for [asset] if it cannot be loaded.
+  final IconData icon;
+
+  /// [weekly] decides only when the server predates the saved [garden].
+  static GardenGrowth of({
+    required Garden? garden,
+    required GardenStage weekly,
+  }) {
+    if (garden == null) {
+      return switch (weekly) {
+        GardenStage.seed => seed,
+        GardenStage.sprout => sprout,
+        GardenStage.sapling => sapling,
+        GardenStage.bloomingTree => blossom,
+      };
+    }
+    return switch (garden.stageKey) {
+      'seed' => seed,
+      'sprout' => sprout,
+      'sapling' => sapling,
+      'young-tree' => youngTree,
+      'blossom' || 'orchard' => blossom,
+      _ => values[(garden.stage - 1).clamp(0, values.length - 1)],
+    };
+  }
+}
+
 /// Streak lengths that unlock garden milestones (from `longest_streak`).
 const kStreakMilestones = [3, 7, 14, 30];
 
@@ -107,6 +150,7 @@ class _Garden extends StatelessWidget {
     final colors = context.colors;
     final stage = GardenStage.forWeeklyMissions(weeklyMissions);
     final next = stage.next;
+    final growth = GardenGrowth.of(garden: progress.garden, weekly: stage);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -192,13 +236,21 @@ class _Garden extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Illustration(
-                asset: AppImages.gardenScene,
-                aspectRatio: 4 / 3,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(AppRadius.xl),
+              AnimatedSwitcher(
+                key: const Key('garden.growth'),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 600),
+                child: Illustration(
+                  key: ValueKey(growth),
+                  asset: growth.asset,
+                  aspectRatio: 4 / 3,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(AppRadius.xl),
+                  ),
+                  semanticLabel: l10n.gardenImageLabel,
+                  fallbackIcon: growth.icon,
                 ),
-                semanticLabel: l10n.gardenImageLabel,
               ),
               Padding(
                 padding: const EdgeInsets.all(AppSpacing.md + 4),

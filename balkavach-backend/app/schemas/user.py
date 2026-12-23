@@ -25,7 +25,9 @@ class FamilyPublic(BaseModel):
 
 
 CHILD_LANGUAGES = {"en", "gu", "hi"}
-MAX_CHILD_AGE = 18
+# Ages a child may have when added, or when their birth date is changed (inclusive).
+MIN_CHILD_AGE = 3
+MAX_CHILD_AGE = 15
 
 
 def _clean_display_name(value: str | None) -> str:
@@ -35,17 +37,19 @@ def _clean_display_name(value: str | None) -> str:
 	return name
 
 
-def _check_date_of_birth(value: date | None) -> date:
-	"""A child's birth date: required, strictly in the past, and under 18 today."""
-	if value is None:
-		raise ValueError("date_of_birth is required")
-	today = date.today()
+def child_birth_date_error(value: date, today: date) -> str | None:
+	"""Why ``value`` can't be a child's *new* birth date on ``today``, or None when it can.
+
+	Applied by the family endpoints, not by the schemas: a child saved before this rule keeps their birth
+	date, and only the endpoint knows what is stored and which day it is for the family. Someone born on
+	29 February gets a year older on 1 March when the year has no 29 February.
+	"""
 	if value >= today:
-		raise ValueError("date_of_birth must be in the past")
+		return "date_of_birth must be in the past"
 	age = today.year - value.year - ((today.month, today.day) < (value.month, value.day))
-	if age >= MAX_CHILD_AGE:
-		raise ValueError("child profiles must be younger than 18")
-	return value
+	if not MIN_CHILD_AGE <= age <= MAX_CHILD_AGE:
+		return f"child must be between {MIN_CHILD_AGE} and {MAX_CHILD_AGE} years old"
+	return None
 
 
 class ChildCreate(BaseModel):
@@ -78,11 +82,6 @@ class ChildCreate(BaseModel):
 			raise ValueError("password is required")
 		return value
 
-	@field_validator("date_of_birth")
-	@classmethod
-	def validate_date_of_birth(cls, value: date) -> date:
-		return _check_date_of_birth(value)
-
 	@field_validator("preferred_language")
 	@classmethod
 	def validate_preferred_language(cls, value: str) -> str:
@@ -112,7 +111,9 @@ class ChildUpdate(BaseModel):
 	@field_validator("date_of_birth")
 	@classmethod
 	def validate_date_of_birth(cls, value: date | None) -> date:
-		return _check_date_of_birth(value)
+		if value is None:
+			raise ValueError("date_of_birth is required")
+		return value
 
 	@field_validator("is_active")
 	@classmethod

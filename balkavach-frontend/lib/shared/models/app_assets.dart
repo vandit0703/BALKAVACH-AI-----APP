@@ -7,7 +7,17 @@ abstract final class AppImages {
   static const pandaDrawing = 'assets/images/panda_drawing.jpg';
   static const pandaCheering = 'assets/images/panda_cheering.jpg';
   static const parentAuthHero = 'assets/images/parent_auth_hero.jpg';
-  static const gardenScene = 'assets/images/garden_scene.jpg';
+
+  // The five sizes of the garden, smallest first.
+  static const gardenSeed = 'assets/images/Panda’s Sunny Seedling Garden-1.png';
+  static const gardenSprout =
+      'assets/images/Cheerful Panda Gardening in Bloom-2.png';
+  static const gardenSapling =
+      'assets/images/Cheerful Panda Waters a Sapling-3.png';
+  static const gardenYoungTree = 'assets/images/garden_scene4.jpg';
+  static const gardenBlossom =
+      'assets/images/Happy Panda Tending Mango Tree-5.png';
+
   static const treasureChest = 'assets/images/treasure_chest.jpg';
 }
 

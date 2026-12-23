@@ -3658,11 +3658,11 @@ abstract class AppLocalizations {
   /// **'Date of birth must be in the past.'**
   String get validationDobFuture;
 
-  /// No description provided for @validationDobTooOld.
+  /// No description provided for @validationDobAgeRange.
   ///
   /// In en, this message translates to:
-  /// **'Child profiles are for children under 18.'**
-  String get validationDobTooOld;
+  /// **'Children must be between 3 and 15 years old.'**
+  String get validationDobAgeRange;
 
   /// No description provided for @validationLanguageRequired.
   ///

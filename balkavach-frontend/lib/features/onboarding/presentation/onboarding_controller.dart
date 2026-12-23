@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/runtime_config.dart';
 import '../../../core/storage/app_preferences.dart';
+import '../../child_profile/presentation/child_language.dart';
 
 /// Built-in fallback for the version of the parent consent text.
 ///
@@ -81,10 +82,12 @@ final onboardingControllerProvider =
       OnboardingController.new,
     );
 
-/// App locale: the saved choice, else English until one is chosen.
+/// App locale: in child mode the language saved for that child, otherwise this
+/// device's saved choice, else English until one is chosen.
 final appLocaleProvider = Provider<Locale>((ref) {
+  final childCode = ref.watch(childLanguageProvider);
   final code = ref.watch(
     onboardingControllerProvider.select((s) => s.languageCode),
   );
-  return Locale(code ?? 'en');
+  return Locale(childCode ?? code ?? 'en');
 });

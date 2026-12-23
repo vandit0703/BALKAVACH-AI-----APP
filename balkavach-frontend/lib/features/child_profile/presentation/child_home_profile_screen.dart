@@ -1,15 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/errors/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/widgets/app_card.dart';
+import '../../../shared/widgets/state_views.dart';
 import '../../guide/domain/guide_models.dart';
 import '../../guide/presentation/app_guide_card.dart';
 import '../../missions/presentation/child_home_screen.dart';
 import '../../onboarding/presentation/onboarding_controller.dart';
 import '../../settings/presentation/settings_providers.dart';
+import 'child_language.dart';
 
 /// Child Profile: the dashboard that used to be Home.
 ///
@@ -36,8 +39,8 @@ class ChildHomeProfileScreen extends ConsumerWidget {
   }
 }
 
-/// Language choice for the child, using the same stored preference the
-/// onboarding screen writes, so switching here persists across restarts.
+/// Language choice for the child, saved to the child's own account: it follows
+/// them to any device and leaves the parent's and siblings' languages alone.
 class _LanguageCard extends ConsumerWidget {
   const _LanguageCard();
 
@@ -50,9 +53,7 @@ class _LanguageCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final current = ref.watch(
-      onboardingControllerProvider.select((s) => s.languageCode ?? 'en'),
-    );
+    final current = ref.watch(appLocaleProvider).languageCode;
 
     return AppCard(
       key: const Key('profile.language'),
@@ -71,17 +72,14 @@ class _LanguageCard extends ConsumerWidget {
                   label: Text(label),
                   selected: current == code,
                   onSelected: (selected) async {
-                    if (!selected || code == current) return;
-                    await ref
-                        .read(onboardingControllerProvider.notifier)
-                        .chooseLanguage(code);
-                    // Best-effort account sync; request headers/local state keep
-                    // the selected language effective immediately.
+                    if (!selected || ref.read(settingsSavingProvider)) return;
                     try {
                       await ref
-                          .read(userSettingsProvider.notifier)
-                          .save(languageCode: code);
-                    } catch (_) {}
+                          .read(childLanguageProvider.notifier)
+                          .choose(code);
+                    } on ApiException catch (error) {
+                      if (context.mounted) showErrorSnackBar(context, error);
+                    }
                   },
                 ),
             ],

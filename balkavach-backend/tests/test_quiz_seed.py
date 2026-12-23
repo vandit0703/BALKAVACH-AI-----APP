@@ -212,13 +212,13 @@ def test_postgres_child_api_filtering_submission_and_preserves_attempts(api):
 	assert all(item["age_min"] <= 8 <= item["age_max"] for item in en_items)
 	assert all(item["id"] != str(empty_pub.id) for item in en_items)
 
-	# Child aged 6 in Hindi sees Hindi + English quizzes matching age 6, not age 11+ hard quizzes.
+	# Child aged 6 in Hindi sees only Hindi quizzes matching age 6, not age 11+ hard quizzes.
 	child_hi_6 = _child(api, language="hi", age_years=6)
 	listed = api.get("/quizzes", child_hi_6["token"])
 	assert listed.status_code == 200
 	items = listed.json()
 	assert items
-	assert all(item["language_code"] in {"hi", "en"} for item in items)
+	assert all(item["language_code"] == "hi" for item in items)
 	assert all(item["age_min"] <= 6 <= item["age_max"] for item in items)
 
 	# Pick an easy Hindi quiz, start, answer all correctly, submit and earn reward.

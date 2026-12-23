@@ -79,7 +79,7 @@ class _CreateChildScreenState extends ConsumerState<CreateChildScreen> {
               username: _username.text,
               password: _password.text,
               preferredLanguage: _language,
-              // The form validated it: required, past, under 18.
+              // The form validated it: required, aged 3 to 15.
               dateOfBirth: _dob!,
             ),
           );
@@ -377,7 +377,8 @@ class AvatarPicker extends StatelessWidget {
 }
 
 /// Required date-of-birth picker that takes part in [Form] validation: an
-/// empty, future, or 18+ date shows an inline error and highlights the field.
+/// empty date, or one outside ages 3 to 15, shows an inline error and
+/// highlights the field.
 /// The picker itself only offers dates the backend accepts.
 class ChildDobField extends StatelessWidget {
   const ChildDobField({
@@ -385,6 +386,7 @@ class ChildDobField extends StatelessWidget {
     required this.onChanged,
     this.serverError,
     this.fieldKey,
+    this.savedValue,
     this.autovalidate = false,
     super.key,
   });
@@ -396,6 +398,9 @@ class ChildDobField extends StatelessWidget {
   final String? serverError;
   final Key? fieldKey;
 
+  /// The birth date an existing child already has: valid whatever their age.
+  final DateTime? savedValue;
+
   /// Show the error at once (an existing profile missing its birth date).
   final bool autovalidate;
 
@@ -404,12 +409,18 @@ class ChildDobField extends StatelessWidget {
     FormFieldState<DateTime> field,
   ) async {
     final now = DateTime.now();
+    final (:first, :last) = Validators.childDobRange(now);
+    final initial = field.value ?? DateTime(now.year - 7, now.month, now.day);
     final picked = await showDatePicker(
       context: context,
-      initialDate: field.value ?? DateTime(now.year - 7, now.month, now.day),
-      // Backend: strictly in the past and younger than 18.
-      firstDate: DateTime(now.year - 18, now.month, now.day + 1),
-      lastDate: DateTime(now.year, now.month, now.day - 1),
+      // An existing child's date may lie outside the range on offer.
+      initialDate: initial.isBefore(first)
+          ? first
+          : initial.isAfter(last)
+          ? last
+          : initial,
+      firstDate: first,
+      lastDate: last,
     );
     if (picked == null) return;
     field
@@ -427,7 +438,8 @@ class ChildDobField extends StatelessWidget {
       autovalidateMode: autovalidate
           ? AutovalidateMode.always
           : AutovalidateMode.disabled,
-      validator: (value) => Validators(l10n).childDateOfBirth(value),
+      validator: (value) =>
+          Validators(l10n).childDateOfBirth(value, saved: savedValue),
       builder: (field) {
         final error = field.errorText ?? serverError;
         final value = field.value;

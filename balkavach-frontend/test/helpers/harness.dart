@@ -6,6 +6,7 @@ import 'package:balkavach_app/features/authentication/data/session_storage.dart'
 import 'package:balkavach_app/features/authentication/domain/session.dart';
 import 'package:balkavach_app/features/authentication/presentation/session_controller.dart';
 import 'package:balkavach_app/features/guide/data/guide_store.dart';
+import 'package:balkavach_app/features/onboarding/presentation/onboarding_controller.dart';
 import 'package:balkavach_app/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -115,8 +116,7 @@ class Harness {
       (ref) => createTestDio(
         backend,
         ref.watch(accessTokenStoreProvider),
-        languageCode: () =>
-            ref.read(appPreferencesProvider).languageCode ?? 'en',
+        languageCode: () => ref.container.read(appLocaleProvider).languageCode,
       ),
     ),
   ];

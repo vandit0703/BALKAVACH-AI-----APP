@@ -2,21 +2,22 @@
 
 How a day's quiz is chosen (``rank_candidates``, deterministic for a given child, day and history):
 
-1. Eligibility is exactly the child quiz list's (``quiz_service._eligible_filters``): published, the child's language
-   or English, the child's age inside the quiz's age range, at least one question. A quiz that cannot be started again
-   (``allow_retry`` off and already taken) is left out.
+1. Eligibility is exactly the child quiz list's (``quiz_service._eligible_filters``): published, in the child's
+   language (English only when that language has nothing for them), the child's age inside the quiz's age range, at
+   least one question. A quiz that cannot be started again (``allow_retry`` off and already taken) is left out.
 2. Freshness: unpassed quizzes never served to this child come first. While any unpassed never-served quiz remains,
    already-served unpassed quizzes come next and passed quizzes come last. Once every unpassed quiz has been
    served at least once, any never-served passed quizzes become eligible next, and once the whole eligible pool has
    been served, quizzes repeat least-recently-served first. So nothing repeats until the eligible pool is used up.
-3. Within the same freshness, the child's own language comes before English.
+3. Within the same freshness, the child's own language comes first (the pool normally holds one language).
 4. Then a subject different from the previous day's, and finally a stable per-child shuffle (a hash of child and
    quiz ids), so different children walk the library in different orders.
 
 Storage is ``daily_quiz_assignments`` (migration 0035) with ``UNIQUE (child_id, local_date)``; inserts use
 ``ON CONFLICT DO NOTHING``, so the request path and the hourly ``daily-quizzes-refresh`` job can both run, any number of
 times, concurrently, without ever creating a second quiz for the same day. If today's quiz stops being eligible
-(unpublished, or the child's age moved past it) the row is pointed at a new pick; nothing else is ever rewritten.
+(unpublished, the child's age moved past it, or the child changed language) the row is locked and pointed at a new
+pick, once, however many requests notice at the same time. Attempts, rewards and earlier days are never touched.
 
 The daily quiz is taken through the normal attempt endpoints. Rewards remain the existing one-time grant per (child,
 quiz), so assigning or re-serving a quiz can never pay twice.
@@ -165,11 +166,10 @@ def _pick(session: Session, child, local_date: date, candidates: list[Candidate]
 	if not candidates:
 		return None
 	last_served, passed, previous_subject = _history(session, child, local_date)
-	preferred = quiz_service._languages(session, child)[0]
 	ranked = rank_candidates(
 		candidates,
 		child_id=child.id,
-		preferred_language=preferred,
+		preferred_language=candidates[0].language_code,  # eligible quizzes are all in one language
 		last_served=last_served,
 		passed=passed,
 		previous_subject=previous_subject,
@@ -195,6 +195,12 @@ def ensure_daily_quiz(session: Session, child, now_utc: datetime | None = None) 
 	candidates = _eligible_candidates(session, child)
 	if row is not None and row.quiz_id in {candidate.id for candidate in candidates}:
 		return local_date, row, "existing"
+	if row is not None:
+		# Another request may be replacing the same row: wait for it, then look again before changing anything.
+		row = session.query(Assignment).filter(Assignment.id == row.id).with_for_update().populate_existing().one()
+		candidates = _eligible_candidates(session, child)
+		if row.quiz_id in {candidate.id for candidate in candidates}:
+			return local_date, row, "existing"
 
 	pick = _pick(session, child, local_date, candidates)
 	if pick is None:
