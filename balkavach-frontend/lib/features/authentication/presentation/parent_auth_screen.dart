@@ -14,9 +14,11 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/buttons.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../../../shared/widgets/shuffled_pin_pad.dart';
 import 'session_controller.dart';
 
 enum _AuthMode { signIn, register }
+enum _SignInMethod { password, pin }
 
 /// Parent Login / Register. The Stitch design shows phone OTP and Google; the
 /// backend supports only email + password (blocker B1), so that is what this
@@ -34,6 +36,8 @@ class _ParentAuthScreenState extends ConsumerState<ParentAuthScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   _AuthMode _mode = _AuthMode.signIn;
+  _SignInMethod _signInMethod = _SignInMethod.password;
+  String _pin = '';
   bool _busy = false;
   String? _formError;
   bool _verificationRequired = false;
@@ -55,11 +59,21 @@ class _ParentAuthScreenState extends ConsumerState<ParentAuthScreen> {
       _fieldErrors = const {};
     });
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (_mode == _AuthMode.signIn &&
+        _signInMethod == _SignInMethod.pin &&
+        _pin.length != 6) {
+      setState(() => _formError = 'Enter a six-digit PIN');
+      return;
+    }
     setState(() => _busy = true);
     final controller = ref.read(sessionControllerProvider.notifier);
     try {
       if (_mode == _AuthMode.signIn) {
-        await controller.signIn(email: _email.text, password: _password.text);
+        if (_signInMethod == _SignInMethod.pin) {
+          await controller.signInWithPin(email: _email.text, pin: _pin);
+        } else {
+          await controller.signIn(email: _email.text, password: _password.text);
+        }
       } else {
         final email = await controller.register(
           fullName: _name.text,
@@ -196,29 +210,55 @@ class _ParentAuthScreenState extends ConsumerState<ParentAuthScreen> {
                       autofillHints: const [AutofillHints.email],
                       errorText: _fieldErrors['email'],
                     ),
-                    AppTextField(
-                      key: const ValueKey('auth.passwordField'),
-                      fieldKey: const Key('auth.password'),
-                      label: l10n.authPassword,
-                      controller: _password,
-                      helper: registering ? l10n.authPasswordHint : null,
-                      validator: registering
-                          ? validators.newPassword
-                          : validators.loginPassword,
-                      obscure: true,
-                      showObscureToggle: true,
-                      showPasswordLabel: l10n.authShowPassword,
-                      hidePasswordLabel: l10n.authHidePassword,
-                      textInputAction: TextInputAction.done,
-                      autofillHints: [
-                        registering
-                            ? AutofillHints.newPassword
-                            : AutofillHints.password,
-                      ],
-                      maxLength: 128,
-                      onFieldSubmitted: (_) => _submit(),
-                      errorText: _fieldErrors['password'],
-                    ),
+                    if (!registering)
+                      SegmentedButton<_SignInMethod>(
+                        segments: const [
+                          ButtonSegment(value: _SignInMethod.password, label: Text('Password')),
+                          ButtonSegment(value: _SignInMethod.pin, label: Text('PIN')),
+                        ],
+                        selected: {_signInMethod},
+                        showSelectedIcon: false,
+                        onSelectionChanged: _busy
+                            ? null
+                            : (selection) => setState(() {
+                                _signInMethod = selection.first;
+                                _pin = '';
+                                _formError = null;
+                              }),
+                      ),
+                    if (_signInMethod == _SignInMethod.password || registering)
+                      AppTextField(
+                        key: const ValueKey('auth.passwordField'),
+                        fieldKey: const Key('auth.password'),
+                        label: l10n.authPassword,
+                        controller: _password,
+                        helper: registering ? l10n.authPasswordHint : null,
+                        validator: registering
+                            ? validators.newPassword
+                            : validators.loginPassword,
+                        obscure: true,
+                        showObscureToggle: true,
+                        showPasswordLabel: l10n.authShowPassword,
+                        hidePasswordLabel: l10n.authHidePassword,
+                        textInputAction: TextInputAction.done,
+                        autofillHints: [
+                          registering
+                              ? AutofillHints.newPassword
+                              : AutofillHints.password,
+                        ],
+                        maxLength: 128,
+                        onFieldSubmitted: (_) => _submit(),
+                        errorText: _fieldErrors['password'],
+                      ),
+                    if (!registering && _signInMethod == _SignInMethod.pin)
+                      ShuffledPinPad(
+                        key: const Key('auth.pinPad'),
+                        enabled: !_busy,
+                        onCompleted: (pin) => setState(() {
+                          _pin = pin;
+                        }),
+                        onReset: () => setState(() => _pin = ''),
+                      ),
                     if (!registering)
                       Align(
                         alignment: AlignmentDirectional.centerStart,

@@ -118,6 +118,30 @@ def _reset_link(token: str) -> str:
 	return urlunsplit((parts.scheme, parts.netloc, path, query, ""))
 
 
+def send_parent_pin_reset(email: str, token: str) -> None:
+	if not password_reset_configured():
+		raise RuntimeError("PIN reset email is not configured")
+	parts = urlsplit(settings.password_reset_url.strip())
+	query = urlencode({"token": token})
+	reset_url = urlunsplit((parts.scheme, parts.netloc, "/parent-pin/reset", query, ""))
+	href = html.escape(reset_url, quote=True)
+	minutes = settings.parent_pin_reset_expire_minutes
+	message = EmailMessage()
+	message["Subject"] = "Reset your BalKavach Parent PIN"
+	message["To"] = email
+	message.set_content(
+		f"Use this link to reset your BalKavach Parent PIN: {reset_url}\n\n"
+		f"This single-use link expires in {minutes} minutes. If you did not request it, ignore this email."
+	)
+	message.add_alternative(
+		"<!doctype html><html><body><p>Reset your BalKavach Parent PIN.</p>"
+		f'<p><a href="{href}">Reset Parent PIN</a></p>'
+		f"<p>This single-use link expires in {minutes} minutes.</p></body></html>",
+		subtype="html",
+	)
+	_send(message)
+
+
 def send_password_reset(email: str, token: str) -> None:
 	if not password_reset_configured():
 		raise RuntimeError("Password reset email is not configured")

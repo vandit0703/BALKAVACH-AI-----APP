@@ -333,10 +333,7 @@ void main() {
     await _pumpApp(tester, h);
 
     await _tap(tester, find.byKey(const Key('parentGate')));
-    await tester.enterText(
-      find.byKey(const Key('parentGate.email')),
-      'parent@example.com',
-    );
+    await _tap(tester, find.text('Password'));
     await tester.enterText(
       find.byKey(const Key('parentGate.password')),
       'a-long-parent-password',

@@ -15,7 +15,10 @@ String? resolveRedirect({
   // state: the token in it is single-use and cannot be re-fetched. Checked
   // before the splash hold, which would otherwise replace the link when the
   // app is opened from it (cold start).
-  if (_isWithin(location, AppRoutes.resetPassword)) return null;
+  if (_isWithin(location, AppRoutes.resetPassword) ||
+      _isWithin(location, AppRoutes.resetParentPin)) {
+    return null;
+  }
 
   if (!sessionResolved) {
     return location == AppRoutes.splash ? null : AppRoutes.splash;

@@ -47,6 +47,7 @@ class Settings(BaseSettings):
 	parent_mode_strike_window_seconds: int = Field(default=86400, ge=60, le=604800)
 	parent_mode_refresh_hours: int = Field(default=12, ge=1, le=720)
 	password_reset_expire_minutes: int = Field(default=30, ge=5, le=1440)
+	parent_pin_reset_expire_minutes: int = Field(default=15, ge=5, le=60)
 	password_reset_url: str | None = None
 	android_package_name: str = "com.balkavach.balkavach_app"
 	android_assetlinks_sha256: list[str] = Field(default_factory=list)

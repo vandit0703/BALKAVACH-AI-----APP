@@ -53,6 +53,9 @@ void main() {
         go(AppRoutes.resetPassword, resolved: resolved, child: true),
         isNull,
       );
+      expect(go(AppRoutes.resetParentPin, resolved: resolved, parent: true), isNull);
+      expect(go(AppRoutes.resetParentPin, resolved: resolved, child: true), isNull);
+      expect(go(AppRoutes.resetParentPin, resolved: resolved), isNull);
     }
   });
 

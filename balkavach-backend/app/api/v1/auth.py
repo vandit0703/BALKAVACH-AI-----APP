@@ -13,6 +13,7 @@ from app.core.rate_limit import (
 	otp_verify_limiter,
 	password_reset_limiter,
 	parent_mode_limiter,
+	parent_pin_limiter,
 	password_change_limiter,
 	registration_limiter,
 	verification_resend_limiter,
@@ -23,6 +24,9 @@ from app.db.session import get_db
 from app.schemas.auth import (
 	LoginRequest,
 	ParentModeEnterRequest,
+	ParentPinLoginRequest,
+	ParentPinResetRequest,
+	ParentPinResetValidateRequest,
 	ParentPinSetRequest,
 	ParentPinStatus,
 	PasswordChangeRequest,
@@ -39,7 +43,8 @@ from app.schemas.auth import (
 	UserPublic,
 )
 from app.services import account_security_service, login_code_service
-from app.services.auth_service import authenticate_user, register_parent, set_parent_pin
+from app.services.auth_service import authenticate_parent_with_pin, authenticate_user, register_parent, set_parent_pin
+from app.services.parent_pin_reset_service import create_parent_pin_reset_tokens, consume_parent_pin_reset_token, validate_parent_pin_reset_token
 from app.services.email_verification_service import resend_verification, verify_parent_email
 from app.services.password_reset_service import consume_reset_token, create_reset_token
 from app.core.exceptions import APIError
@@ -156,6 +161,24 @@ def login(request: LoginRequest, http_request: Request, session: Session = Depen
 		window_seconds=settings.login_rate_window_seconds,
 	)
 	return authenticate_user(session, request)
+
+
+@router.post("/login/pin", response_model=TokenResponse)
+def login_with_pin(request: ParentPinLoginRequest, http_request: Request, session: Session = Depends(get_db)) -> TokenResponse:
+	identifier = str(request.email).strip().lower()
+	enforce(
+		login_limiter,
+		f"{_client_ip(http_request)}:{identifier}",
+		limit=settings.login_rate_limit,
+		window_seconds=settings.login_rate_window_seconds,
+	)
+	enforce(
+		parent_pin_limiter,
+		identifier,
+		limit=settings.parent_pin_rate_limit,
+		window_seconds=settings.parent_pin_window_seconds,
+	)
+	return authenticate_parent_with_pin(session, request)
 
 
 def _deliver_login_code(email: str, otp: str) -> None:
@@ -283,9 +306,7 @@ def parent_mode_enter(
 	session_id=Depends(current_session_id),
 	session: Session = Depends(get_db),
 ) -> TokenResponse:
-	"""Leave child mode: the *child device's* session proves where the request comes from and the
-	parent proves who they are with the same email + password as the normal parent login. The
-	parent must belong to this child's family."""
+	"""Leave child mode through a child-family-resolved parent credential. Email is not accepted."""
 	enforce(
 		parent_mode_limiter,
 		f"{_client_ip(http_request)}:{session_id or child_user.id}",
@@ -297,9 +318,74 @@ def parent_mode_enter(
 		child=child,
 		child_user=child_user,
 		session_id=session_id,
-		email=str(request.email),
+		pin=request.pin,
 		password=request.password,
 	)
+
+
+@router.post("/parent-pin/forgot", status_code=status.HTTP_202_ACCEPTED)
+def forgot_parent_pin(
+	http_request: Request,
+	background: BackgroundTasks,
+	child=Depends(require_child),
+	child_user=Depends(get_current_user),
+	session: Session = Depends(get_db),
+) -> Response:
+	enforce(
+		parent_pin_limiter,
+		f"{_client_ip(http_request)}:{child_user.id}",
+		limit=settings.parent_pin_rate_limit,
+		window_seconds=settings.parent_pin_window_seconds,
+	)
+	from app.integrations import email as mailer
+	if not mailer.password_reset_configured():
+		logger.error("Parent PIN recovery requested but reset email is not configured")
+		return Response(status_code=status.HTTP_202_ACCEPTED)
+	User = get_model("User")
+	FamilyMember = get_model("FamilyMember")
+	parents = (
+		session.query(User)
+		.join(FamilyMember, FamilyMember.user_id == User.id)
+		.filter(
+			FamilyMember.family_id == child.family_id,
+			FamilyMember.relationship == "parent",
+			FamilyMember.is_active.is_(True),
+			User.role == "parent",
+			User.is_active.is_(True),
+		)
+		.all()
+	)
+	issued = create_parent_pin_reset_tokens(session, parents)
+	if issued:
+		session.commit()
+		for parent, token in issued:
+			background.add_task(mailer.send_parent_pin_reset, str(parent.email), token)
+	return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post("/parent-pin/reset/validate", status_code=status.HTTP_204_NO_CONTENT)
+def validate_parent_pin_reset(request: ParentPinResetValidateRequest, http_request: Request, session: Session = Depends(get_db)) -> Response:
+	enforce(
+		parent_pin_limiter,
+		f"reset-validation:{_client_ip(http_request)}",
+		limit=settings.parent_pin_rate_limit,
+		window_seconds=settings.parent_pin_window_seconds,
+	)
+	validate_parent_pin_reset_token(session, request.token)
+	return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/parent-pin/reset", status_code=status.HTTP_204_NO_CONTENT)
+def reset_parent_pin(request: ParentPinResetRequest, http_request: Request, session: Session = Depends(get_db)) -> Response:
+	enforce(
+		parent_pin_limiter,
+		f"reset-submit:{_client_ip(http_request)}",
+		limit=settings.parent_pin_rate_limit,
+		window_seconds=settings.parent_pin_window_seconds,
+	)
+	consume_parent_pin_reset_token(session, request.token, request.pin)
+	session.commit()
+	return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/parent-pin/verify", include_in_schema=False)

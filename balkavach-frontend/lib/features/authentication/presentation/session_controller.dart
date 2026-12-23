@@ -113,6 +113,13 @@ class SessionController extends AsyncNotifier<Session?> {
     }
   }
 
+  Future<void> signInWithPin({required String email, required String pin}) async {
+    final session = await ref
+        .read(authRepositoryProvider)
+        .signInWithPin(email: email, pin: pin);
+    await _adopt(session);
+  }
+
   Future<void> signIn({
     String? identifier,
     String? email,
@@ -193,8 +200,8 @@ class SessionController extends AsyncNotifier<Session?> {
   /// parent session replaces the child session; any failure leaves the child
   /// session untouched and is rethrown for the screen to explain.
   Future<void> enterParentMode({
-    required String email,
-    required String password,
+    String? pin,
+    String? password,
   }) async {
     final current = state.value;
     if (current == null || !current.isChild) {
@@ -202,7 +209,7 @@ class SessionController extends AsyncNotifier<Session?> {
     }
     final session = await ref
         .read(authRepositoryProvider)
-        .enterParentMode(email: email, password: password);
+        .enterParentMode(pin: pin, password: password);
     await _adopt(session);
     final childRefresh = current.refreshToken;
     if (childRefresh != null) {

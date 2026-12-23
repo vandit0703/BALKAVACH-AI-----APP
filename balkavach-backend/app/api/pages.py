@@ -188,6 +188,64 @@ def reset_password_page() -> HTMLResponse:
 	return HTMLResponse(content=html, headers=_headers(nonce))
 
 
+_PIN_RESET_PAGE = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Reset BALKAVACH Parent PIN</title>
+<style nonce="__NONCE__">
+:root{color-scheme:light dark;--bg:#f6f7fb;--fg:#1c1b1f;--card:#fff;--accent:#146b58;--ok:#146c2e;--err:#b3261e;--line:#c9c5d0}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:16px}
+main{width:100%;max-width:420px;background:var(--card);border-radius:16px;padding:28px 24px;box-shadow:0 2px 14px rgba(0,0,0,.12)}
+h1{font-size:1.4rem;margin:0 0 16px}label{display:block;font-weight:700;margin:12px 0 6px}input{width:100%;font:inherit;padding:12px;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit}
+button{width:100%;font:inherit;border:0;border-radius:10px;padding:12px 16px;cursor:pointer;min-height:48px;font-weight:700;margin-top:16px;background:var(--accent);color:#fff}button:disabled{opacity:.6;cursor:default}
+#message{margin-top:16px;font-weight:700}#message.ok{color:var(--ok)}#message.err{color:var(--err)}
+</style>
+</head>
+<body><main>
+<h1>Reset your Parent PIN</h1>
+<form id="form" novalidate autocomplete="off">
+<label for="pin">New 6-digit PIN</label><input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required autocomplete="new-password">
+<label for="confirm">Confirm PIN</label><input id="confirm" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required autocomplete="new-password">
+<button id="submit" type="submit">Reset PIN</button>
+</form>
+<div id="message" role="alert" aria-live="polite"></div>
+</main>
+<script nonce="__NONCE__">
+(function(){
+var params=new URLSearchParams(location.search);var token=params.get('token')||'';
+if(token&&history.replaceState){history.replaceState(null,'',location.pathname)}
+var pin=document.getElementById('pin'),confirm=document.getElementById('confirm'),submit=document.getElementById('submit'),message=document.getElementById('message');
+function say(text,kind){message.textContent=text;message.className=kind||''}
+if(!token){say('This PIN reset link is invalid or expired.','err');submit.disabled=true}
+function valid(value){return /^[0-9]{6}$/.test(value)}
+document.getElementById('form').addEventListener('submit',function(e){e.preventDefault();
+if(!token)return;if(!valid(pin.value)||!valid(confirm.value)){say('Enter exactly six digits in both fields.','err');return}if(pin.value!==confirm.value){say('PINs do not match. Try again.','err');return}
+submit.disabled=true;say('');fetch('/api/v1/auth/parent-pin/reset',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',cache:'no-store',body:JSON.stringify({token:token,pin:pin.value})}).then(function(r){
+if(r.status===204){token='';document.getElementById('form').hidden=true;say('Parent PIN reset successfully.','ok');return}submit.disabled=false;if(r.status===400||r.status===422){say('This PIN reset link is invalid or expired.','err');token=''}else{say('Too many attempts or service busy. Please try again later.','err')}
+}).catch(function(){submit.disabled=false;say('Network error. Please try again.','err')});
+});
+})();
+</script>
+</body>
+</html>
+"""
+
+
+def render_parent_pin_reset_page() -> tuple[str, str]:
+	nonce = secrets.token_urlsafe(16)
+	return _PIN_RESET_PAGE.replace("__NONCE__", nonce), nonce
+
+
+@router.get("/parent-pin/reset", response_class=HTMLResponse)
+@router.get("/parent-pin/reset/", response_class=HTMLResponse)
+def parent_pin_reset_page() -> HTMLResponse:
+	html, nonce = render_parent_pin_reset_page()
+	return HTMLResponse(content=html, headers=_headers(nonce))
+
+
 _DELETE_PAGE = """<!doctype html>
 <html lang="en">
 <head>

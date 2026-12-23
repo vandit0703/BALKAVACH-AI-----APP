@@ -51,11 +51,8 @@ Future<void> _openGate(WidgetTester tester) async {
   await _tap(tester, find.byKey(const Key('parentGate')));
 }
 
-Future<void> _fill(
-  WidgetTester tester, {
-  String email = 'p@example.com',
-}) async {
-  await tester.enterText(find.byKey(const Key('parentGate.email')), email);
+Future<void> _fill(WidgetTester tester) async {
+  await _tap(tester, find.text('Password'));
   await tester.enterText(
     find.byKey(const Key('parentGate.password')),
     'a-long-parent-password',
@@ -64,32 +61,37 @@ Future<void> _fill(
 
 void main() {
   group('parent gate (leaving child mode)', () {
+    testWidgets('uses PIN-only authentication without an email field', (tester) async {
+      final h = await _childDevice();
+      await _pumpApp(tester, h);
+      await _openGate(tester);
+
+      expect(find.byKey(const Key('parentGate.email')), findsNothing);
+      expect(find.byKey(const Key('parentGate.pinPad')), findsOneWidget);
+      expect(find.byKey(const Key('parentGate.forgotPin')), findsOneWidget);
+    });
+
     testWidgets(
-      'shows email, password with show/hide, forgot password, continue',
+      'shows PIN keypad and password fallback, no email',
       (tester) async {
         final h = await _childDevice();
         await _pumpApp(tester, h);
         await _openGate(tester);
 
-        expect(find.byKey(const Key('parentGate.email')), findsOneWidget);
-        expect(find.byKey(const Key('parentGate.password')), findsOneWidget);
-        expect(
-          find.byKey(const Key('parentGate.forgotPassword')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const Key('parentGate.email')), findsNothing);
+        expect(find.byKey(const Key('parentGate.pinPad')), findsOneWidget);
+        expect(find.byKey(const Key('parentGate.forgotPin')), findsOneWidget);
         expect(find.byKey(const Key('parentGate.submit')), findsOneWidget);
         expect(find.text('Parent sign-in'), findsWidgets);
 
+        await _tap(tester, find.text('Password'));
+        expect(find.byKey(const Key('parentGate.password')), findsOneWidget);
         EditableText field() => tester.widget<EditableText>(
           find.descendant(
             of: find.byKey(const Key('parentGate.password')),
             matching: find.byType(EditableText),
           ),
         );
-        expect(field().obscureText, isTrue);
-        await _tap(tester, find.byTooltip('Show password'));
-        expect(field().obscureText, isFalse);
-        await _tap(tester, find.byTooltip('Hide password'));
         expect(field().obscureText, isTrue);
       },
     );
@@ -101,12 +103,8 @@ void main() {
 
       await _tap(tester, find.byKey(const Key('parentGate.submit')));
       expect(h.backend.requestsTo('POST', _enter), isEmpty);
-      expect(find.text('Enter a valid email address.'), findsOneWidget);
+      expect(find.text('Enter a six-digit PIN'), findsOneWidget);
 
-      await tester.enterText(
-        find.byKey(const Key('parentGate.email')),
-        'not-an-email',
-      );
       await _tap(tester, find.byKey(const Key('parentGate.submit')));
       expect(h.backend.requestsTo('POST', _enter), isEmpty);
     });
@@ -122,7 +120,7 @@ void main() {
         );
         await _pumpApp(tester, h);
         await _openGate(tester);
-        await _fill(tester, email: '  Parent@Example.com ');
+        await _fill(tester);
         await _tap(tester, find.byKey(const Key('parentGate.submit')));
 
         final request = h.backend.requestsTo('POST', _enter).single;
@@ -131,7 +129,6 @@ void main() {
             ? jsonDecode(request.data as String)
             : request.data;
         expect(body, {
-          'email': 'Parent@Example.com',
           'password': 'a-long-parent-password',
         });
         expect((await h.storage.read())?.isParent, isTrue);
@@ -165,7 +162,7 @@ void main() {
         );
         expect(find.textContaining('3 attempts left'), findsOneWidget);
         expect((await h.storage.read())?.isChild, isTrue);
-        expect(find.byKey(const Key('parentGate.email')), findsOneWidget);
+        expect(find.byKey(const Key('parentGate.email')), findsNothing);
       },
     );
 
@@ -223,32 +220,26 @@ void main() {
       expect((await h.storage.read())?.isChild, isTrue);
     });
 
-    testWidgets('forgot password from the gate requests a reset link', (
+    testWidgets('forgot PIN requests family-scoped recovery', (
       tester,
     ) async {
       final h = await _childDevice();
       h.backend.reply(
         'POST',
-        '/api/v1/auth/password/forgot',
+        '/api/v1/auth/parent-pin/forgot',
         null,
         status: 202,
       );
       await _pumpApp(tester, h);
       await _openGate(tester);
-      await tester.enterText(
-        find.byKey(const Key('parentGate.email')),
-        'p@example.com',
-      );
-      await _tap(tester, find.byKey(const Key('parentGate.forgotPassword')));
-      await tester.tap(find.byKey(const Key('forgot.submit')));
-      await tester.pumpAndSettle();
+      await _tap(tester, find.byKey(const Key('parentGate.forgotPin')));
 
       final request = h.backend
-          .requestsTo('POST', '/api/v1/auth/password/forgot')
+          .requestsTo('POST', '/api/v1/auth/parent-pin/forgot')
           .single;
-      expect(request.headers.containsKey('Authorization'), isFalse);
+      expect(request.headers['Authorization'], 'Bearer child.jwt.token');
       expect(
-        find.text('If an account exists, a reset link has been sent.'),
+        find.textContaining('PIN recovery instructions were sent'),
         findsOneWidget,
       );
     });
@@ -275,7 +266,7 @@ void main() {
       await expectLater(
         container
             .read(sessionControllerProvider.notifier)
-            .enterParentMode(email: 'p@example.com', password: 'x' * 12),
+            .enterParentMode(password: 'x' * 12),
         throwsA(isA<ForbiddenException>()),
       );
       expect(h.backend.requestsTo('POST', _enter), isEmpty);
@@ -293,7 +284,7 @@ void main() {
       await expectLater(
         container
             .read(sessionControllerProvider.notifier)
-            .enterParentMode(email: 'p@example.com', password: 'x' * 12),
+            .enterParentMode(password: 'x' * 12),
         throwsA(isA<ForbiddenException>()),
       );
       expect(container.read(sessionControllerProvider).value?.isChild, isTrue);

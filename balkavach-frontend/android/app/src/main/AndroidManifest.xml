@@ -35,6 +35,22 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="balkavach" android:host="app" android:pathPrefix="/reset-password"/>
             </intent-filter>
+            <!-- Parent PIN reset deep links. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="balkavach" android:host="app" android:pathPrefix="/parent-pin/reset"/>
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data
+                    android:scheme="https"
+                    android:host="api.balkavach.tech"
+                    android:pathPrefix="/parent-pin/reset"/>
+            </intent-filter>
             <!-- Android App Links: https://api.balkavach.tech/reset-password?token=... -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>

@@ -18,10 +18,13 @@ from app.core import dependencies as deps
 PUBLIC_ROUTES = {
 	("POST", "/api/v1/auth/register"),
 	("POST", "/api/v1/auth/login"),
+	("POST", "/api/v1/auth/login/pin"),
 	("POST", "/api/v1/auth/refresh"),
 	("POST", "/api/v1/auth/logout"),
 	("POST", "/api/v1/auth/password/forgot"),
 	("POST", "/api/v1/auth/password/reset"),
+	("POST", "/api/v1/auth/parent-pin/reset/validate"),
+	("POST", "/api/v1/auth/parent-pin/reset"),
 	("POST", "/api/v1/auth/account/delete-request"),
 	("POST", "/api/v1/auth/account/delete-confirm"),
 	# One-time codes: a session is issued only for a correct, consumed code (tests/test_otp_authentication.py).
@@ -136,19 +139,23 @@ def test_parent_mode_entry_requires_a_child_session():
 	assert deps.require_parent not in calls
 
 
-def test_parent_mode_entry_takes_email_and_password_only():
+def test_parent_mode_entry_takes_pin_or_password_only():
 	route = next(r for r in _api_routes() if r.path == "/api/v1/auth/parent-mode/enter")
 	body = _body_schema(route)
-	assert set(body["properties"]) == {"email", "password"}
-	assert set(body["required"]) == {"email", "password"}
+	assert set(body["properties"]).issubset({"pin", "password"})
+	assert "email" not in body["properties"]
+	assert set(body.get("required", set())) == set()
 
 
-def test_no_route_accepts_email_and_pin_to_issue_a_session():
+def test_only_explicit_parent_pin_login_accepts_email_and_pin():
+	matches = []
 	for route in _api_routes():
 		if not route.body_field:
 			continue
 		props = set(_body_schema(route).get("properties", {}))
-		assert not ({"email", "pin"} <= props), f"{route.path} accepts email+pin"
+		if {"email", "pin"} <= props:
+			matches.append(route.path)
+	assert matches == ["/api/v1/auth/login/pin"]
 
 
 def test_retired_verify_route_is_a_tombstone_that_reads_no_body():

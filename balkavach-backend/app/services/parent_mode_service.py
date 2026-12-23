@@ -94,12 +94,12 @@ def enter_parent_mode(
 	child,
 	child_user,
 	session_id: UUID | None,
-	email: str,
-	password: str,
+	pin: str | None = None,
+	password: str | None = None,
 	lockout: AttemptLockout | None = None,
 ) -> TokenResponse:
 	lockout = lockout or parent_mode_lockout
-	subjects = lockout_subjects(email, child.family_id, session_id or child_user.id)
+	subjects = [f"family:{child.family_id}", f"device:{session_id or child_user.id}"]
 
 	locked = max(lockout.locked_for(subject) for subject in subjects)
 	if locked:
@@ -107,29 +107,45 @@ def enter_parent_mode(
 
 	User = get_model("User")
 	FamilyMember = get_model("FamilyMember")
-	normalized = email.strip().lower()
-	parent = (
+	parents = (
 		session.query(User)
-		.filter(User.email == normalized, User.role == "parent", User.is_active.is_(True))
-		.one_or_none()
-	)
-	is_member = False
-	if parent is not None:
-		is_member = (
-			session.query(FamilyMember.id)
-			.filter(
-				FamilyMember.family_id == child.family_id,
-				FamilyMember.user_id == parent.id,
-				FamilyMember.is_active.is_(True),
-			)
-			.first()
-			is not None
+		.join(FamilyMember, FamilyMember.user_id == User.id)
+		.filter(
+			FamilyMember.family_id == child.family_id,
+			FamilyMember.relationship == "parent",
+			FamilyMember.is_active.is_(True),
+			User.role == "parent",
+			User.is_active.is_(True),
+			User.email_verified_at.is_not(None),
 		)
-	# Exactly one hash verification on every path, so timing reveals nothing.
-	stored_hash = parent.password_hash if parent is not None and parent.password_hash else _dummy_password_hash()
-	password_ok = verify_password(password, stored_hash)
+		.all()
+	)
+	for parent in parents:
+		subjects.append(f"account:{parent.id}")
 
-	if not (parent is not None and is_member and parent.email_verified_at is not None and password_ok):
+	credential_ok = False
+	parent = None
+	if pin is not None:
+		if not parents:
+			verify_password(pin, _dummy_password_hash())
+		for candidate in parents:
+			stored_hash = candidate.parent_pin_hash or _dummy_password_hash()
+			verified = verify_password(pin, stored_hash)
+			if candidate.parent_pin_hash and verified:
+				credential_ok = True
+				parent = candidate
+				break
+	else:
+		if not parents:
+			verify_password(password or "", _dummy_password_hash())
+		for candidate in parents:
+			stored_hash = candidate.password_hash or _dummy_password_hash()
+			verified = verify_password(password or "", stored_hash)
+			if candidate.password_hash and verified:
+				credential_ok = True
+				parent = candidate
+				break
+	if not credential_ok:
 		results = [lockout.record_failure(subject) for subject in subjects]
 		record_audit(session, child_user.id, "parent_mode.failed", "child_profile", child.id, {})
 		if any(result.newly_locked for result in results):

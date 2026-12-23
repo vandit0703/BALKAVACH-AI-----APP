@@ -18,7 +18,10 @@ import '../../../shared/widgets/gamification.dart';
 import '../../../shared/widgets/illustration.dart';
 import '../../../shared/widgets/nav_tile.dart';
 import '../../../shared/widgets/state_views.dart';
+import '../../../shared/widgets/parent_pin_setup.dart';
+import '../../../shared/widgets/parent_pin_setup.dart';
 import '../../approvals/presentation/approval_providers.dart';
+import '../../authentication/data/auth_repository.dart';
 import '../../authentication/presentation/session_controller.dart';
 import '../../child_profile/domain/family_models.dart';
 import '../../child_profile/presentation/child_mode_launcher.dart';
@@ -55,6 +58,30 @@ class _ParentHomeScreenState extends ConsumerState<ParentHomeScreen>
     super.dispose();
   }
 
+  bool _pinChecked = false;
+
+  Future<void> _ensureParentPin() async {
+    if (_pinChecked || !mounted) return;
+    _pinChecked = true;
+    final session = ref.read(sessionControllerProvider).value;
+    if (session == null || !session.isParent) return;
+    try {
+      final isSet = await ref.read(authRepositoryProvider).parentPinIsSet();
+      if (!isSet && mounted) {
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => ParentPinSetupDialog(
+            onSubmit: (pin) =>
+                ref.read(authRepositoryProvider).setParentPin(pin),
+          ),
+        );
+      }
+    } on ApiException {
+      // Keep the parent dashboard usable if status cannot be fetched temporarily.
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
@@ -69,6 +96,7 @@ class _ParentHomeScreenState extends ConsumerState<ParentHomeScreen>
     final l10n = AppLocalizations.of(context);
     final session = ref.watch(sessionControllerProvider).value;
     final family = ref.watch(currentFamilyProvider);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _ensureParentPin());
 
     return GuideHost(
       mode: GuideMode.parent,
@@ -185,6 +213,15 @@ class _CreateFamilyCardState extends ConsumerState<_CreateFamilyCard> {
     setState(() => _busy = true);
     try {
       await ref.read(currentFamilyProvider.notifier).create(_name.text);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => ParentPinSetupDialog(
+          onSubmit: (pin) =>
+              ref.read(authRepositoryProvider).setParentPin(pin),
+        ),
+      );
     } on ApiException catch (error) {
       if (mounted) showErrorSnackBar(context, error);
     } finally {

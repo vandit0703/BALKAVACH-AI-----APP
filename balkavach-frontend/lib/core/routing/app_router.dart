@@ -9,6 +9,7 @@ import '../../features/authentication/presentation/forgot_password_screen.dart';
 import '../../features/authentication/presentation/login_code_screen.dart';
 import '../../features/authentication/presentation/parent_auth_screen.dart';
 import '../../features/authentication/presentation/parent_mode_screen.dart';
+import '../../features/authentication/presentation/parent_pin_reset_screen.dart';
 import '../../features/authentication/presentation/reset_password_screen.dart';
 import '../../features/authentication/presentation/session_controller.dart';
 import '../../features/child_profile/presentation/child_home_profile_screen.dart';
@@ -130,6 +131,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.forgotPassword,
         builder: (_, state) => ForgotPasswordScreen(
           initialEmail: state.uri.queryParameters['email'] ?? '',
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.resetParentPin,
+        builder: (_, state) => ParentPinResetScreen(
+          token: state.uri.queryParameters['token'],
         ),
       ),
       GoRoute(

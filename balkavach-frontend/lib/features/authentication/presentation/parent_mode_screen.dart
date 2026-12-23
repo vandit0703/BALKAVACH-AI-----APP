@@ -13,7 +13,8 @@ import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/buttons.dart';
 import '../../../shared/widgets/state_views.dart';
-import 'forgot_password_dialog.dart';
+import '../../../shared/widgets/shuffled_pin_pad.dart';
+import '../data/auth_repository.dart';
 import 'session_controller.dart';
 
 /// Parent sign-in used to leave child mode.
@@ -30,16 +31,18 @@ class ParentModeScreen extends ConsumerStatefulWidget {
   ConsumerState<ParentModeScreen> createState() => _ParentModeScreenState();
 }
 
+enum _ParentModeMethod { pin, password }
+
 class _ParentModeScreenState extends ConsumerState<ParentModeScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _email = TextEditingController();
   final _password = TextEditingController();
+  _ParentModeMethod _method = _ParentModeMethod.pin;
+  String _pin = '';
   bool _busy = false;
   String? _error;
 
   @override
   void dispose() {
-    _email.dispose();
     _password.dispose();
     super.dispose();
   }
@@ -52,15 +55,43 @@ class _ParentModeScreenState extends ConsumerState<ParentModeScreen> {
     }
   }
 
+  Future<void> _forgotPin() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(authRepositoryProvider).forgotParentPin();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('If a recovery account is available, PIN recovery instructions were sent.')),
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _error = describeError(AppLocalizations.of(context), error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _submit() async {
     final l10n = AppLocalizations.of(context);
     setState(() => _error = null);
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (_method == _ParentModeMethod.pin && _pin.length != 6) {
+      setState(() => _error = 'Enter a six-digit PIN');
+      return;
+    }
     setState(() => _busy = true);
     try {
       await ref
           .read(sessionControllerProvider.notifier)
-          .enterParentMode(email: _email.text, password: _password.text);
+          .enterParentMode(
+            pin: _method == _ParentModeMethod.pin ? _pin : null,
+            password: _method == _ParentModeMethod.password
+                ? _password.text
+                : null,
+          );
       // The router leaves this screen when the parent session is adopted.
     } on ApiException catch (error) {
       if (!mounted) return;
@@ -124,45 +155,50 @@ class _ParentModeScreenState extends ConsumerState<ParentModeScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: AppSpacing.md,
                     children: [
-                      AppTextField(
-                        fieldKey: const Key('parentGate.email'),
-                        label: l10n.authEmail,
-                        controller: _email,
-                        validator: validators.email,
-                        keyboardType: TextInputType.emailAddress,
-                        textInputAction: TextInputAction.next,
-                        autofillHints: const [AutofillHints.email],
-                        enabled: !_busy,
+                      SegmentedButton<_ParentModeMethod>(
+                        segments: const [
+                          ButtonSegment(value: _ParentModeMethod.pin, label: Text('PIN')),
+                          ButtonSegment(value: _ParentModeMethod.password, label: Text('Password')),
+                        ],
+                        selected: {_method},
+                        showSelectedIcon: false,
+                        onSelectionChanged: _busy
+                            ? null
+                            : (selection) => setState(() {
+                                _method = selection.first;
+                                _pin = '';
+                                _error = null;
+                              }),
                       ),
-                      AppTextField(
-                        fieldKey: const Key('parentGate.password'),
-                        label: l10n.authPassword,
-                        controller: _password,
-                        validator: validators.loginPassword,
-                        obscure: true,
-                        showObscureToggle: true,
-                        showPasswordLabel: l10n.authShowPassword,
-                        hidePasswordLabel: l10n.authHidePassword,
-                        textInputAction: TextInputAction.done,
-                        autofillHints: const [AutofillHints.password],
-                        maxLength: 128,
-                        enabled: !_busy,
-                        onFieldSubmitted: (_) => _busy ? null : _submit(),
-                      ),
-                      Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: TextButton(
-                          key: const Key('parentGate.forgotPassword'),
-                          onPressed: _busy
-                              ? null
-                              : () => showForgotPasswordDialog(
-                                  context,
-                                  ref,
-                                  initialEmail: _email.text,
-                                ),
-                          child: Text(l10n.authForgotPassword),
+                      if (_method == _ParentModeMethod.pin)
+                        ShuffledPinPad(
+                          key: const Key('parentGate.pinPad'),
+                          enabled: !_busy,
+                          onCompleted: (pin) => setState(() => _pin = pin),
+                          onReset: () => setState(() => _pin = ''),
                         ),
-                      ),
+                      if (_method == _ParentModeMethod.pin)
+                        TextButton(
+                          key: const Key('parentGate.forgotPin'),
+                          onPressed: _busy ? null : _forgotPin,
+                          child: const Text('Forgot PIN?'),
+                        ),
+                      if (_method == _ParentModeMethod.password)
+                        AppTextField(
+                          fieldKey: const Key('parentGate.password'),
+                          label: l10n.authPassword,
+                          controller: _password,
+                          validator: validators.loginPassword,
+                          obscure: true,
+                          showObscureToggle: true,
+                          showPasswordLabel: l10n.authShowPassword,
+                          hidePasswordLabel: l10n.authHidePassword,
+                          textInputAction: TextInputAction.done,
+                          autofillHints: const [AutofillHints.password],
+                          maxLength: 128,
+                          enabled: !_busy,
+                          onFieldSubmitted: (_) => _busy ? null : _submit(),
+                        ),
                       if (_error != null)
                         Semantics(
                           liveRegion: true,

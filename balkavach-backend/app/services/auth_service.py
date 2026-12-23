@@ -1,3 +1,4 @@
+import hashlib
 from datetime import datetime, timezone
 
 from sqlalchemy.exc import IntegrityError
@@ -8,6 +9,7 @@ from app.core.security import hash_password, verify_password
 from app.db.base import get_model
 from app.schemas.auth import LoginRequest, RegistrationRequest, TokenResponse
 from app.services.email_verification_service import create_verification
+from app.services.attempt_lockout import parent_mode_lockout
 from app.services.session_service import start_session
 
 
@@ -71,14 +73,34 @@ def authenticate_user(session: Session, request: LoginRequest) -> TokenResponse:
 	else:
 		email = str(request.email).strip().lower()
 		user = session.query(User).filter(User.email == email, User.is_active.is_(True)).one_or_none()
+	if request.email is not None and user is not None and user.role == "parent":
+		subject = _login_subject(email, user)
+		locked = parent_mode_lockout.locked_for(subject)
+		if locked:
+			raise _locked_login_error(locked)
+	elif request.email is not None:
+		subject = _login_subject(email)
+		locked = parent_mode_lockout.locked_for(subject)
+		if locked:
+			raise _locked_login_error(locked)
 	if user is None or not user.password_hash:
 		# Same hashing work as a real attempt, so response time does not reveal whether the account exists.
 		verify_password(request.password, _dummy_password_hash())
+		if request.email is not None:
+			result = parent_mode_lockout.record_failure(subject)
+			if result.locked_for:
+				raise _locked_login_error(result.locked_for)
 		raise APIError(401, "invalid_credentials", "Username or password is incorrect")
 	if not verify_password(request.password, user.password_hash):
+		if request.email is not None and user.role == "parent":
+			result = parent_mode_lockout.record_failure(subject)
+			if result.locked_for:
+				raise _locked_login_error(result.locked_for)
 		raise APIError(401, "invalid_credentials", "Username or password is incorrect")
 	if request.email is not None and user.role == "parent" and user.email_verified_at is None:
 		raise APIError(403, "email_not_verified", "Verify your email address before signing in")
+	if request.email is not None and user.role == "parent":
+		parent_mode_lockout.record_success(subject)
 	if request.username is not None:
 		child_profile = session.query(ChildProfile).filter(
 			ChildProfile.user_id == user.id,
@@ -95,6 +117,66 @@ def authenticate_user(session: Session, request: LoginRequest) -> TokenResponse:
 	response = start_session(session, user)
 	if child_profile is not None:
 		response.child_id = child_profile.id
+	session.commit()
+	return response
+
+
+def _login_subject(email: str, user=None) -> str:
+	if user is not None:
+		return f"account:{user.id}"
+	digest = hashlib.sha256(email.strip().lower().encode("utf-8")).hexdigest()[:32]
+	return f"account-email:{digest}"
+
+
+def _locked_login_error(seconds: int) -> APIError:
+	return APIError(
+		423,
+		"parent_login_locked",
+		"Too many incorrect attempts. Please try again later.",
+		headers={"Retry-After": str(max(1, seconds))},
+		details={"retry_after_seconds": max(1, seconds)},
+	)
+
+
+def authenticate_parent_with_pin(session: Session, request) -> TokenResponse:
+	User = get_model("User")
+	email = str(request.email).strip().lower()
+	user = (
+		session.query(User)
+		.filter(User.email == email, User.role == "parent", User.is_active.is_(True))
+		.one_or_none()
+	)
+	subject = _login_subject(email, user)
+	locked = parent_mode_lockout.locked_for(subject)
+	if locked:
+		raise _locked_login_error(locked)
+
+	stored_hash = getattr(user, "parent_pin_hash", None) if user is not None else None
+	if not stored_hash:
+		stored_hash = _dummy_password_hash()
+	pin_ok = verify_password(request.pin, stored_hash)
+
+	if not (
+		user is not None
+		and stored_hash is not None
+		and getattr(user, "parent_pin_hash", None)
+		and user.email_verified_at is not None
+		and pin_ok
+	):
+		result = parent_mode_lockout.record_failure(subject)
+		session.commit()
+		if result.locked_for:
+			raise _locked_login_error(result.locked_for)
+		raise APIError(
+			401,
+			"invalid_credentials",
+			"Email or PIN is incorrect",
+			details={"attempts_remaining": result.attempts_remaining},
+		)
+
+	parent_mode_lockout.record_success(subject)
+	user.last_login_at = datetime.now(timezone.utc).replace(tzinfo=None)
+	response = start_session(session, user)
 	session.commit()
 	return response
 

@@ -44,6 +44,33 @@ class AuthRepository {
     return Session.fromTokenResponse(response.data!);
   });
 
+  /// `POST /api/v1/auth/login/pin`: email plus an existing 6-digit Parent PIN.
+  Future<Session> signInWithPin({
+    required String email,
+    required String pin,
+  }) => guardApi(() async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/api/v1/auth/login/pin',
+      data: {'email': email.trim(), 'pin': pin},
+      options: Options(extra: _unauthenticated),
+    );
+    return Session.fromTokenResponse(response.data!);
+  });
+
+  /// `GET /api/v1/auth/parent-pin`: whether the authenticated parent has a PIN.
+  Future<bool> parentPinIsSet() => guardApi(() async {
+    final response = await _dio.get<Map<String, dynamic>>('/api/v1/auth/parent-pin');
+    return response.data!['is_set'] == true;
+  });
+
+  /// `POST /api/v1/auth/parent-pin`: configure a first-time 6-digit Parent PIN.
+  Future<void> setParentPin(String pin) => guardApi(() async {
+    await _dio.post<void>(
+      '/api/v1/auth/parent-pin',
+      data: {'pin': pin},
+    );
+  });
+
   /// `POST /api/v1/auth/register` (parents only). 202 means the OTP was sent.
   Future<String> register({
     required String fullName,
@@ -239,14 +266,40 @@ class AuthRepository {
   /// 403 `parent_authentication_failed` is one generic answer for every kind of
   /// failure; 423 `parent_mode_locked` carries the retry delay.
   Future<Session> enterParentMode({
-    required String email,
-    required String password,
+    String? pin,
+    String? password,
   }) => guardApi(() async {
     final response = await _dio.post<Map<String, dynamic>>(
       '/api/v1/auth/parent-mode/enter',
-      data: {'email': email.trim(), 'password': password},
+      data: {
+        if (pin != null) 'pin': pin,
+        if (password != null) 'password': password,
+      },
     );
     return Session.fromTokenResponse(response.data!);
+  });
+
+  Future<void> forgotParentPin() => guardApi(() async {
+    await _dio.post<void>('/api/v1/auth/parent-pin/forgot');
+  });
+
+  Future<void> validateParentPinResetToken(String token) => guardApi(() async {
+    await _dio.post<void>(
+      '/api/v1/auth/parent-pin/reset/validate',
+      data: {'token': token},
+      options: Options(extra: _unauthenticated),
+    );
+  });
+
+  Future<void> resetParentPin({
+    required String token,
+    required String pin,
+  }) => guardApi(() async {
+    await _dio.post<void>(
+      '/api/v1/auth/parent-pin/reset',
+      data: {'token': token, 'pin': pin},
+      options: Options(extra: _unauthenticated),
+    );
   });
 }
 

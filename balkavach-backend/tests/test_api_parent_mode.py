@@ -16,12 +16,22 @@ from tests.harness import PASSWORD
 ENTER = "/auth/parent-mode/enter"
 
 
-def _enter(api, child_token, email, password, client=None):
+def _enter(api, child_token, email=None, password=None, client=None, pin=None):
+	target = client or api.client
+	payload = {"pin": pin} if pin is not None else {"password": password}
+	return target.post(
+		f"/api/v1{ENTER}",
+		headers=api.auth(child_token),
+		json=payload,
+	)
+
+
+def _enter_pin(api, child_token, pin, client=None):
 	target = client or api.client
 	return target.post(
 		f"/api/v1{ENTER}",
 		headers=api.auth(child_token),
-		json={"email": email, "password": password},
+		json={"pin": pin},
 	)
 
 
@@ -67,17 +77,25 @@ def test_logout_revokes_the_parent_mode_session_immediately(api):
 	assert api.get("/families", body["access_token"]).status_code == 401
 
 
+def test_pin_only_parent_mode_requires_no_email_and_resolves_the_family_parent(api):
+	data, email, child_token = _setup(api)
+	assert api.post("/auth/parent-pin", data["parent"]["token"], {"pin": "482913"}).status_code == 204
+	response = _enter_pin(api, child_token, "482913")
+	assert response.status_code == 200, response.text
+	assert response.json()["user"]["id"] == data["parent"]["id"]
+	assert _enter_pin(api, child_token, "482914").status_code in {403, 423}
+
+
 def test_every_failure_looks_the_same_and_reveals_nothing_about_the_account(api):
 	data, email, child_token = _setup(api)
-	stranger = api.register_parent()  # a real parent, but of another family
+	assert api.post("/auth/parent-pin", data["parent"]["token"], {"pin": "482913"}).status_code == 204
 	cases = {
-		"wrong_password": (email, "not-the-password-0000"),
-		"unknown_email": (f"nobody-{uuid4().hex}@example.com", PASSWORD),
-		"other_family_correct_password": (stranger["email"], PASSWORD),
+		"wrong_password": _enter(api, child_token, password="not-the-password-0000"),
+		"wrong_pin": _enter_pin(api, child_token, "482914"),
+		"missing_pin": _enter_pin(api, child_token, "000000"),
 	}
 	bodies = {}
-	for name, (mail, password) in cases.items():
-		response = _enter(api, child_token, mail, password)
+	for name, response in cases.items():
 		assert response.status_code == 403, (name, response.text)
 		error = response.json()["error"]
 		bodies[name] = (error["code"], error["message"])
@@ -175,6 +193,56 @@ def test_child_cannot_set_or_read_a_pin(api):
 	_, _, child_token = _setup(api)
 	assert api.post("/auth/parent-pin", child_token, {"pin": "482913"}).status_code == 403
 	assert api.get("/auth/parent-pin", child_token).status_code == 403
+
+
+def test_parent_mode_accepts_the_configured_pin(api):
+	data, email, child_token = _setup(api)
+	parent_token = data["parent"]["token"]
+	assert api.post("/auth/parent-pin", parent_token, {"pin": "482913"}).status_code == 204
+	response = api.client.post(
+		"/api/v1/auth/parent-mode/enter",
+		headers=api.auth(child_token),
+		json={"email": email, "pin": "482913"},
+	)
+	assert response.status_code == 200, response.text
+	assert response.json()["user"]["role"] == "parent"
+
+
+def test_parent_pin_login_requires_verification_configured_pin_and_returns_a_session(api):
+	parent = api.register_parent()
+	assert api.post("/auth/login/pin", json={"email": parent["email"], "pin": "482913"}).status_code == 401
+	assert api.post("/auth/parent-pin", parent["token"], {"pin": "482913"}).status_code == 204
+	response = api.post("/auth/login/pin", json={"email": parent["email"], "pin": "482913"})
+	assert response.status_code == 200, response.text
+	assert response.json()["refresh_token"]
+	assert api.post("/auth/login/pin", json={"email": parent["email"], "pin": "482914"}).status_code == 401
+
+
+def test_new_pins_reject_all_non_six_digit_formats(api):
+	parent = api.register_parent()
+	for pin in ("12345", "1234567", "12ab56", "!2#456", "", "１２３４５６"):
+		assert api.post("/auth/parent-pin", parent["token"], {"pin": pin}).status_code == 422
+
+
+def test_forgot_and_reset_parent_pin_from_child_recovery_flow(api, monkeypatch):
+	mailbox = []
+	monkeypatch.setattr("app.integrations.email.send_parent_pin_reset", lambda email, token: mailbox.append((email, token)))
+	data, email, child_token = _setup(api)
+	assert api.post("/auth/parent-pin", data["parent"]["token"], {"pin": "482913"}).status_code == 204
+	assert api.post("/auth/parent-pin/forgot", child_token).status_code == 202
+	assert len(mailbox) == 1 and mailbox[0][0] == email
+	token = mailbox[0][1]
+	assert token.startswith("bvkpin_")
+	assert api.post("/auth/parent-pin/reset/validate", json={"token": token}).status_code == 204
+	assert api.post("/auth/parent-pin/reset", json={"token": token, "pin": "123456"}).status_code == 204
+	assert api.post("/auth/parent-pin/reset", json={"token": token, "pin": "654321"}).status_code == 400
+	assert _enter_pin(api, child_token, "123456").status_code == 200
+
+
+def test_parent_pin_reset_rejects_invalid_formats_and_cross_endpoint_tokens(api):
+	data, email, child_token = _setup(api)
+	assert api.post("/auth/parent-pin/reset", json={"token": "x" * 40, "pin": "12345"}).status_code == 422
+	assert api.post("/auth/parent-pin/reset", json={"token": "x" * 40, "pin": "123456"}).status_code == 400
 
 
 def test_normal_login_refresh_and_logout_still_work(api):

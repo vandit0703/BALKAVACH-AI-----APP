@@ -34,6 +34,8 @@ def create_reset_token(session: Session, user) -> str:
 
 
 def consume_reset_token(session: Session, token: str, password: str) -> None:
+	if token.startswith("bvkpin_"):
+		raise APIError(400, "invalid_reset_token", "This password reset link is invalid or expired")
 	ResetToken = get_model("PasswordResetToken")
 	now = datetime.now(timezone.utc)
 	row = (

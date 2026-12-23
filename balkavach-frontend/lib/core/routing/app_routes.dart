@@ -15,6 +15,7 @@ abstract final class AppRoutes {
 
   /// Password-reset landing (deep link `balkavach://app/reset-password?token=…`).
   static const resetPassword = '/reset-password';
+  static const resetParentPin = '/parent-pin/reset';
 
   static const parentHome = '/parent';
   static const parentNewChild = '/parent/children/new';
@@ -80,5 +81,6 @@ abstract final class AppRoutes {
         verifyEmail,
         forgotPassword,
         loginCode,
+        resetParentPin,
     };
 }

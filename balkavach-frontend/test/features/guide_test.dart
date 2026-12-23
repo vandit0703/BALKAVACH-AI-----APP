@@ -816,7 +816,8 @@ void main() {
       await _startTour(tester);
       unawaited(c.read(appRouterProvider).push(AppRoutes.childParentGate));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('parentGate.email')), findsOneWidget);
+      expect(find.byKey(const Key('parentGate.email')), findsNothing);
+      expect(find.byKey(const Key('parentGate.pinPad')), findsOneWidget);
       expect(c.read(guideControllerProvider), isNull);
       expect(h.prefs.guideProgress(_childId.storageKey), 'skipped');
       c.read(appRouterProvider).pop();

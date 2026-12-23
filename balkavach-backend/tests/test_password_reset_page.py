@@ -60,6 +60,26 @@ def test_page_is_not_part_of_the_published_api_schema():
 	assert "/.well-known/assetlinks.json" not in app.openapi()["paths"]
 
 
+def test_parent_pin_page_is_served_with_strict_headers_and_no_token_echo():
+	for path in ("/parent-pin/reset", "/parent-pin/reset/"):
+		response = client.get(path, params={"token": SECRET})
+		assert response.status_code == 200
+		assert response.headers["cache-control"] == "no-store"
+		assert response.headers["referrer-policy"] == "no-referrer"
+		assert response.headers["x-frame-options"] == "DENY"
+		assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+		assert SECRET not in response.text
+		assert SECRET not in str(response.headers)
+
+
+def test_parent_pin_page_posts_to_pin_reset_api_and_removes_token():
+	text = client.get("/parent-pin/reset").text
+	assert "/api/v1/auth/parent-pin/reset" in text
+	assert "history.replaceState" in text
+	assert "[0-9]{6}" in text
+	assert "PINs do not match" in text
+
+
 def test_assetlinks_returns_404_when_unconfigured(monkeypatch):
 	from app.core.config import settings
 
