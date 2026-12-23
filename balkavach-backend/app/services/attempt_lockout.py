@@ -9,7 +9,8 @@ session), never per client IP, so rotating addresses gains an attacker nothing.
   ``parent_mode_lock_max_seconds``;
 * attempts made while locked are refused *without being evaluated* and neither
   extend nor escalate the lock;
-* a correct answer clears the failure counter (it never lifts an active lock).
+* a correct answer clears the failure counter (it never lifts an active lock); only account recovery through
+  an emailed link does (``lift_after_recovery``).
 
 State lives in Redis (atomic Lua) because Redis is already mandatory for the
 authentication limiters. If Redis is unavailable the step-up is refused (503):
@@ -134,6 +135,17 @@ class AttemptLockout:
 	def lift_lock_keep_history(self, subject: str) -> None:
 		"""Operational/test helper: end the current lock but keep strike history."""
 		self._redis().delete(self._key("lock", subject), self._key("fail", subject))
+
+	def lift_after_recovery(self, subjects: list[str]) -> None:
+		"""The account's owner proved themselves with an emailed single-use link and replaced the credential
+		being guessed, so the new one must work at once. Strike history stays: more failures lock for longer.
+
+		Best effort: the credential is already changed, and a lock that cannot be lifted simply runs out."""
+		try:
+			for subject in subjects:
+				self.lift_lock_keep_history(subject)
+		except Exception as error:
+			logger.error("Could not lift a lockout after account recovery", exc_info=error)
 
 
 parent_mode_lockout = AttemptLockout()

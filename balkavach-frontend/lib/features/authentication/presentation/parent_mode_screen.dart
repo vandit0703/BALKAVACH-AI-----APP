@@ -12,15 +12,15 @@ import '../../../shared/validation/validators.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/buttons.dart';
-import '../../../shared/widgets/state_views.dart';
+import '../../../shared/widgets/parent_pin_errors.dart';
 import '../../../shared/widgets/shuffled_pin_pad.dart';
 import '../data/auth_repository.dart';
 import 'session_controller.dart';
 
 /// Parent sign-in used to leave child mode.
 ///
-/// It asks for the same email and password as the normal parent sign-in; the
-/// server additionally checks that the request comes from this child's session
+/// It asks for a parent's PIN or password, without an email address; the
+/// server checks that the request comes from this child's session
 /// and that the parent belongs to the child's family. Nothing here decides
 /// access: on success the session controller swaps in the parent session and
 /// the router follows; on any failure the child session stays as it was.
@@ -37,6 +37,7 @@ class _ParentModeScreenState extends ConsumerState<ParentModeScreen> {
   final _formKey = GlobalKey<FormState>();
   final _password = TextEditingController();
   _ParentModeMethod _method = _ParentModeMethod.pin;
+  final _pinPad = GlobalKey<ShuffledPinPadState>();
   String _pin = '';
   bool _busy = false;
   String? _error;
@@ -64,11 +65,13 @@ class _ParentModeScreenState extends ConsumerState<ParentModeScreen> {
       await ref.read(authRepositoryProvider).forgotParentPin();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('If a recovery account is available, PIN recovery instructions were sent.')),
+        SnackBar(
+          content: Text(AppLocalizations.of(context).parentPinRecoverySent),
+        ),
       );
     } on ApiException catch (error) {
       if (!mounted) return;
-      setState(() => _error = describeError(AppLocalizations.of(context), error));
+      setState(() => _error = describePinError(AppLocalizations.of(context), error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -79,9 +82,12 @@ class _ParentModeScreenState extends ConsumerState<ParentModeScreen> {
     setState(() => _error = null);
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (_method == _ParentModeMethod.pin && _pin.length != 6) {
-      setState(() => _error = 'Enter a six-digit PIN');
+      setState(() => _error = l10n.parentPinEnterSixDigits);
       return;
     }
+    final incorrect = _method == _ParentModeMethod.pin
+        ? l10n.parentPinIncorrect
+        : l10n.authInvalidCredentials;
     setState(() => _busy = true);
     try {
       await ref
@@ -97,18 +103,16 @@ class _ParentModeScreenState extends ConsumerState<ParentModeScreen> {
       if (!mounted) return;
       setState(() {
         _error = switch (error) {
-          LockedException(:final retryAfter) => l10n.parentGateLocked(
-            (retryAfter.inSeconds / 60).ceil().clamp(1, 1440),
-          ),
           ForbiddenException(code: 'parent_authentication_failed') =>
             switch (error.attemptsRemaining) {
               final int left when left > 0 =>
-                '${l10n.authInvalidCredentials} ${l10n.parentGateAttemptsLeft(left)}',
-              _ => l10n.authInvalidCredentials,
+                '$incorrect ${l10n.parentGateAttemptsLeft(left)}',
+              _ => incorrect,
             },
-          _ => describeError(l10n, error),
+          _ => describePinError(l10n, error),
         };
       });
+      _pinPad.currentState?.reset();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -156,9 +160,15 @@ class _ParentModeScreenState extends ConsumerState<ParentModeScreen> {
                     spacing: AppSpacing.md,
                     children: [
                       SegmentedButton<_ParentModeMethod>(
-                        segments: const [
-                          ButtonSegment(value: _ParentModeMethod.pin, label: Text('PIN')),
-                          ButtonSegment(value: _ParentModeMethod.password, label: Text('Password')),
+                        segments: [
+                          ButtonSegment(
+                            value: _ParentModeMethod.pin,
+                            label: Text(l10n.parentPinLabel),
+                          ),
+                          ButtonSegment(
+                            value: _ParentModeMethod.password,
+                            label: Text(l10n.authPassword),
+                          ),
                         ],
                         selected: {_method},
                         showSelectedIcon: false,
@@ -171,17 +181,20 @@ class _ParentModeScreenState extends ConsumerState<ParentModeScreen> {
                               }),
                       ),
                       if (_method == _ParentModeMethod.pin)
-                        ShuffledPinPad(
+                        KeyedSubtree(
                           key: const Key('parentGate.pinPad'),
-                          enabled: !_busy,
-                          onCompleted: (pin) => setState(() => _pin = pin),
-                          onReset: () => setState(() => _pin = ''),
+                          child: ShuffledPinPad(
+                            key: _pinPad,
+                            enabled: !_busy,
+                            onCompleted: (pin) => setState(() => _pin = pin),
+                            onReset: () => setState(() => _pin = ''),
+                          ),
                         ),
                       if (_method == _ParentModeMethod.pin)
                         TextButton(
                           key: const Key('parentGate.forgotPin'),
                           onPressed: _busy ? null : _forgotPin,
-                          child: const Text('Forgot PIN?'),
+                          child: Text(l10n.parentPinForgot),
                         ),
                       if (_method == _ParentModeMethod.password)
                         AppTextField(

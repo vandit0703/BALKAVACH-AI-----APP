@@ -2602,7 +2602,7 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get parentGateScreenBody =>
-      'બાળકનો મોડ છોડવા માટે, આ પરિવારના કોઈ પેરેન્ટના ઇમેઇલ અને પાસવર્ડથી સાઇન ઇન કરો.';
+      'બાળકનો મોડ છોડવા માટે, આ પરિવારના કોઈ પેરેન્ટનો પિન અથવા પાસવર્ડ દાખલ કરો.';
 
   @override
   String get parentGateContinue => 'ચાલુ રાખો';
@@ -4528,4 +4528,82 @@ class AppLocalizationsGu extends AppLocalizations {
   @override
   String get guideParentTourVideoControlsBody =>
       'એક વાર વિડિયો અને શોર્ટ્સની મંજૂરી આપવા બાળકની પ્રોફાઇલ ખોલો, અને ગમે ત્યારે ચાલુ કે બંધ કરો.';
+
+  @override
+  String get parentPinLabel => 'પિન';
+
+  @override
+  String get parentPinForgot => 'પિન ભૂલી ગયા છો?';
+
+  @override
+  String get parentPinRecoverySent =>
+      'રિકવરી ખાતું ઉપલબ્ધ હોય, તો પિન રિકવરીની સૂચનાઓ મોકલવામાં આવી છે.';
+
+  @override
+  String get parentPinEnterSixDigits => 'છ અંકનો પિન દાખલ કરો';
+
+  @override
+  String get parentPinCreateTitle => 'પેરેન્ટ પિન બનાવો';
+
+  @override
+  String get parentPinCreateBody => 'છ અંકનો પિન દાખલ કરો.';
+
+  @override
+  String get parentPinConfirmTitle => 'પેરેન્ટ પિનની પુષ્ટિ કરો';
+
+  @override
+  String get parentPinConfirmBody => 'એ જ પિન ફરી દાખલ કરો.';
+
+  @override
+  String get parentPinMismatch => 'પિન સરખા નથી. ફરી પ્રયાસ કરો.';
+
+  @override
+  String get parentPinSaveFailed => 'પિન સાચવી શકાયો નહીં. ફરી પ્રયાસ કરો.';
+
+  @override
+  String get parentPinResetTitle => 'પેરેન્ટ પિન રીસેટ કરો';
+
+  @override
+  String get parentPinResetCreate => 'નવો પેરેન્ટ પિન બનાવો';
+
+  @override
+  String get parentPinResetConfirm => 'નવા પેરેન્ટ પિનની પુષ્ટિ કરો';
+
+  @override
+  String get parentPinResetDone => 'પેરેન્ટ પિન સફળતાપૂર્વક રીસેટ થયો.';
+
+  @override
+  String get parentPinResetInvalid =>
+      'આ પિન રીસેટ લિંક અમાન્ય છે અથવા સમાપ્ત થઈ ગઈ છે.';
+
+  @override
+  String get parentPinResetToSignIn => 'સાઇન ઇન પર આગળ વધો';
+
+  @override
+  String get parentPinKeypad => 'છ અંકના પિનનું કીપેડ';
+
+  @override
+  String parentPinDigitsEntered(int count) {
+    return 'પિનના દાખલ કરેલા અંક: 6 માંથી $count';
+  }
+
+  @override
+  String get parentPinBackspace => 'છેલ્લો અંક દૂર કરો';
+
+  @override
+  String get parentPinClear => 'પિન સાફ કરો';
+
+  @override
+  String get parentPinIncorrect => 'પિન ખોટો છે.';
+
+  @override
+  String get parentPinSignInIncorrect => 'ઇમેઇલ અથવા પિન ખોટો છે.';
+
+  @override
+  String get parentPinTooEasy =>
+      'આ પિનનો અંદાજ લગાવવો ખૂબ સહેલો છે. બીજો પિન પસંદ કરો.';
+
+  @override
+  String get parentPinTooManyAttempts =>
+      'ઘણા બધા પ્રયાસો થયા છે. થોડી મિનિટ રાહ જોઈને ફરી પ્રયાસ કરો.';
 }

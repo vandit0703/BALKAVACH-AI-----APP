@@ -25,6 +25,10 @@ PUBLIC = {
     "POST /api/v1/auth/account/delete-request",
     "POST /api/v1/auth/account/delete-confirm",
     "POST /api/v1/auth/child-link/redeem",
+    # Parent PIN: email + PIN sign-in, and the two steps that prove possession of the emailed reset token.
+    "POST /api/v1/auth/login/pin",
+    "POST /api/v1/auth/parent-pin/reset/validate",
+    "POST /api/v1/auth/parent-pin/reset",
     "GET /api/v1/app-config",
     "GET /health",
     "GET /ready",
@@ -72,7 +76,7 @@ def test_every_non_public_operation_requires_authentication(api):
 
 
 def test_only_the_documented_routes_are_public():
-    assert len(PUBLIC) == 16
+    assert len(PUBLIC) == 19
 
 
 # -- tenant isolation: another family can never read or change this family's data ----------

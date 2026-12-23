@@ -1,4 +1,5 @@
 import logging.config
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException
@@ -23,6 +24,22 @@ logging.config.dictConfig(
 		"root": {"level": settings.log_level.upper(), "handlers": ["console"]},
 	}
 )
+
+
+class RedactTokenFilter(logging.Filter):
+	"""Emailed reset links carry their single-use token in the URL, which uvicorn's access log would keep."""
+
+	_TOKEN = re.compile(r"([?&]token=)[^&\s]*")
+
+	def filter(self, record: logging.LogRecord) -> bool:
+		if isinstance(record.args, tuple):
+			record.args = tuple(
+				self._TOKEN.sub(r"\1<redacted>", arg) if isinstance(arg, str) else arg for arg in record.args
+			)
+		return True
+
+
+logging.getLogger("uvicorn.access").addFilter(RedactTokenFilter())
 
 
 @asynccontextmanager

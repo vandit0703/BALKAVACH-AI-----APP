@@ -174,6 +174,12 @@ def login_with_pin(request: ParentPinLoginRequest, http_request: Request, sessio
 	)
 	enforce(
 		parent_pin_limiter,
+		f"login-ip:{_client_ip(http_request)}",
+		limit=settings.parent_pin_ip_rate_limit,
+		window_seconds=settings.parent_pin_window_seconds,
+	)
+	enforce(
+		parent_pin_limiter,
 		identifier,
 		limit=settings.parent_pin_rate_limit,
 		window_seconds=settings.parent_pin_window_seconds,
@@ -323,6 +329,16 @@ def parent_mode_enter(
 	)
 
 
+def _deliver_parent_pin_reset(email: str, token: str) -> None:
+	"""Never raises: background tasks run in order, so one refused mailbox would stop the next parent's email."""
+	try:
+		from app.integrations import email as mailer
+
+		mailer.send_parent_pin_reset(email, token)
+	except Exception:
+		logger.exception("Parent PIN reset delivery failed")
+
+
 @router.post("/parent-pin/forgot", status_code=status.HTTP_202_ACCEPTED)
 def forgot_parent_pin(
 	http_request: Request,
@@ -359,7 +375,7 @@ def forgot_parent_pin(
 	if issued:
 		session.commit()
 		for parent, token in issued:
-			background.add_task(mailer.send_parent_pin_reset, str(parent.email), token)
+			background.add_task(_deliver_parent_pin_reset, str(parent.email), token)
 	return Response(status_code=status.HTTP_202_ACCEPTED)
 
 
@@ -408,7 +424,7 @@ def update_parent_pin(
 	parent=Depends(require_parent),
 	session: Session = Depends(get_db),
 ) -> Response:
-	"""Set a parental-control PIN. It is **not** used to enter parent mode. Changing an existing
+	"""Set the Parent PIN (used by ``/login/pin`` and ``/parent-mode/enter``). Changing an existing
 	PIN needs the current PIN or the account password, with account-level lockout."""
 	existing = getattr(parent, "parent_pin_hash", None)
 	if existing:

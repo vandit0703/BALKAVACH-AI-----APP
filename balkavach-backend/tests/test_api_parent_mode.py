@@ -9,6 +9,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 
 from app.core.config import settings
+from app.core.security import decode_access_token, hash_password
 from app.db.base import get_model
 from app.main import app
 from tests.harness import PASSWORD
@@ -35,6 +36,12 @@ def _enter_pin(api, child_token, pin, client=None):
 	)
 
 
+def _set_password(api, user_id, password):
+	user = api.session.get(get_model("User"), user_id)
+	user.password_hash = hash_password(password)
+	api.session.commit()
+
+
 def _setup(api):
 	data = api.family_with_child()
 	return data, data["parent"]["email"], data["child"]["token"]
@@ -57,9 +64,8 @@ def test_parent_mode_session_is_labelled_short_lived_and_linked_to_the_child(api
 	data, email, child_token = _setup(api)
 	body = _enter(api, child_token, email, PASSWORD).json()
 	AuthSession = get_model("AuthSession")
-	row = api.session.query(AuthSession).filter(AuthSession.user_id == data["parent"]["id"]).order_by(
-		AuthSession.created_at.desc()
-	).first()
+	# By id: every row in the test's one transaction shares the same created_at, so "latest" would be random.
+	row = api.session.get(AuthSession, decode_access_token(body["access_token"])["sid"])
 	assert row.device_label == "parent_mode"
 	assert str(row.issued_by) == data["child"]["user_id"]
 	hours = (row.expires_at.replace(tzinfo=None) - row.created_at.replace(tzinfo=None)).total_seconds() / 3600
@@ -104,10 +110,14 @@ def test_every_failure_looks_the_same_and_reveals_nothing_about_the_account(api)
 
 
 def test_parent_of_another_family_never_gets_a_session_here(api):
-	_, _, child_token = _setup(api)
+	data, _, child_token = _setup(api)
+	assert api.post("/auth/parent-pin", data["parent"]["token"], {"pin": "482913"}).status_code == 204
 	stranger = api.register_parent()
-	for _ in range(2):
-		assert _enter(api, child_token, stranger["email"], PASSWORD).status_code in {403, 423}
+	# The harness gives every account the same password, so the stranger needs their own to prove anything.
+	_set_password(api, stranger["id"], "strangers-own-password")
+	assert api.post("/auth/parent-pin", stranger["token"], {"pin": "918273"}).status_code == 204
+	assert _enter(api, child_token, password="strangers-own-password").status_code == 403
+	assert _enter_pin(api, child_token, "918273").status_code == 403
 
 
 def test_a_child_session_is_required_and_parent_or_anonymous_calls_are_refused(api):
@@ -119,9 +129,11 @@ def test_a_child_session_is_required_and_parent_or_anonymous_calls_are_refused(a
 def test_a_child_username_or_password_cannot_authenticate_as_a_parent(api):
 	data, _, child_token = _setup(api)
 	child = data["child"]
-	# usernames are not e-mail addresses: rejected at validation, no session
-	assert _enter(api, child_token, child["username"], child["password"]).status_code == 422
-	assert _enter(api, child_token, f"{child['username']}@example.com", child["password"]).status_code == 403
+	_set_password(api, child["user_id"], "childs-own-password")
+	assert _enter(api, child_token, password="childs-own-password").status_code == 403
+	# Identifiers are no longer part of the request: only one parent credential is.
+	for payload in ({"username": child["username"]}, {"email": data["parent"]["email"]}, {}):
+		assert api.post(ENTER, child_token, payload).status_code == 422
 
 
 def test_repeated_failures_lock_the_account_even_from_other_ip_addresses(api, monkeypatch):
@@ -226,6 +238,7 @@ def test_new_pins_reject_all_non_six_digit_formats(api):
 
 def test_forgot_and_reset_parent_pin_from_child_recovery_flow(api, monkeypatch):
 	mailbox = []
+	monkeypatch.setattr(settings, "password_reset_url", "https://api.test.invalid/reset-password")
 	monkeypatch.setattr("app.integrations.email.send_parent_pin_reset", lambda email, token: mailbox.append((email, token)))
 	data, email, child_token = _setup(api)
 	assert api.post("/auth/parent-pin", data["parent"]["token"], {"pin": "482913"}).status_code == 204
@@ -234,9 +247,9 @@ def test_forgot_and_reset_parent_pin_from_child_recovery_flow(api, monkeypatch):
 	token = mailbox[0][1]
 	assert token.startswith("bvkpin_")
 	assert api.post("/auth/parent-pin/reset/validate", json={"token": token}).status_code == 204
-	assert api.post("/auth/parent-pin/reset", json={"token": token, "pin": "123456"}).status_code == 204
-	assert api.post("/auth/parent-pin/reset", json={"token": token, "pin": "654321"}).status_code == 400
-	assert _enter_pin(api, child_token, "123456").status_code == 200
+	assert api.post("/auth/parent-pin/reset", json={"token": token, "pin": "306719"}).status_code == 204
+	assert api.post("/auth/parent-pin/reset", json={"token": token, "pin": "551133"}).status_code == 400
+	assert _enter_pin(api, child_token, "306719").status_code == 200
 
 
 def test_parent_pin_reset_rejects_invalid_formats_and_cross_endpoint_tokens(api):

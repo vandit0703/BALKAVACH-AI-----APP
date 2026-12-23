@@ -17,9 +17,8 @@ import '../../../shared/widgets/buttons.dart';
 import '../../../shared/widgets/gamification.dart';
 import '../../../shared/widgets/illustration.dart';
 import '../../../shared/widgets/nav_tile.dart';
+import '../../../shared/widgets/parent_pin_setup.dart';
 import '../../../shared/widgets/state_views.dart';
-import '../../../shared/widgets/parent_pin_setup.dart';
-import '../../../shared/widgets/parent_pin_setup.dart';
 import '../../approvals/presentation/approval_providers.dart';
 import '../../authentication/data/auth_repository.dart';
 import '../../authentication/presentation/session_controller.dart';
@@ -65,21 +64,7 @@ class _ParentHomeScreenState extends ConsumerState<ParentHomeScreen>
     _pinChecked = true;
     final session = ref.read(sessionControllerProvider).value;
     if (session == null || !session.isParent) return;
-    try {
-      final isSet = await ref.read(authRepositoryProvider).parentPinIsSet();
-      if (!isSet && mounted) {
-        await showDialog<void>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => ParentPinSetupDialog(
-            onSubmit: (pin) =>
-                ref.read(authRepositoryProvider).setParentPin(pin),
-          ),
-        );
-      }
-    } on ApiException {
-      // Keep the parent dashboard usable if status cannot be fetched temporarily.
-    }
+    await _askForPinIfNone(context, ref);
   }
 
   @override
@@ -190,6 +175,23 @@ class _ParentHomeScreenState extends ConsumerState<ParentHomeScreen>
   );
 }
 
+/// Asks for a first Parent PIN, but only when the server says there is none:
+/// the dialog cannot be dismissed and the server refuses a second "first" PIN.
+Future<void> _askForPinIfNone(BuildContext context, WidgetRef ref) async {
+  final auth = ref.read(authRepositoryProvider);
+  try {
+    if (await auth.parentPinIsSet() || !context.mounted) return;
+  } on ApiException {
+    // Keep the parent dashboard usable if status cannot be fetched temporarily.
+    return;
+  }
+  await showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => ParentPinSetupDialog(onSubmit: auth.setParentPin),
+  );
+}
+
 class _CreateFamilyCard extends ConsumerStatefulWidget {
   const _CreateFamilyCard();
 
@@ -214,14 +216,7 @@ class _CreateFamilyCardState extends ConsumerState<_CreateFamilyCard> {
     try {
       await ref.read(currentFamilyProvider.notifier).create(_name.text);
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (_) => ParentPinSetupDialog(
-          onSubmit: (pin) =>
-              ref.read(authRepositoryProvider).setParentPin(pin),
-        ),
-      );
+      await _askForPinIfNone(context, ref);
     } on ApiException catch (error) {
       if (mounted) showErrorSnackBar(context, error);
     } finally {

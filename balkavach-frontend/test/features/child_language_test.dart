@@ -75,7 +75,7 @@ void main() {
     expect(_language(c), 'hi');
     expect(h.prefs.languageCode, 'en', reason: "the parent's choice is kept");
 
-    await session.enterParentMode(email: 'priya@example.com', password: 'pw');
+    await session.enterParentMode(password: 'pw');
     expect(_language(c), 'en');
   });
 
@@ -95,7 +95,7 @@ void main() {
 
     await session.startChildMode(Fx.childId);
     expect(_language(c), 'hi');
-    await session.enterParentMode(email: 'priya@example.com', password: 'pw');
+    await session.enterParentMode(password: 'pw');
     await session.startChildMode('sibling');
     expect(_language(c), 'gu');
   });

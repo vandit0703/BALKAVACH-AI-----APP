@@ -252,7 +252,7 @@ void main() {
       await _fill(tester);
       await _tap(tester, find.byKey(const Key('parentGate.submit')));
       expect(
-        h.backend.requests.where((r) => r.uri.path.contains('parent-pin')),
+        h.backend.requests.where((r) => r.uri.path.endsWith('/parent-pin/verify')),
         isEmpty,
       );
     });

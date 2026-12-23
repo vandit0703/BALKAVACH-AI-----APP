@@ -36,6 +36,8 @@ class Settings(BaseSettings):
 	password_reset_window_seconds: int = Field(default=900, ge=60, le=86400)
 	parent_pin_rate_limit: int = Field(default=5, ge=1, le=30)
 	parent_pin_window_seconds: int = Field(default=300, ge=30, le=3600)
+	# PIN sign-ins from one client address, whatever the account: stops one PIN being tried on many accounts.
+	parent_pin_ip_rate_limit: int = Field(default=30, ge=1, le=500)
 	# Parent-mode entry (leaving child mode): email + password step-up. Failures are tracked per
 	# target account, per family and per child device session, never per client IP.
 	parent_mode_rate_limit: int = Field(default=10, ge=1, le=100)

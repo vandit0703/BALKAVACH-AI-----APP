@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../l10n/app_localizations.dart';
 
 typedef PinCompletedCallback = void Function(String pin);
 
@@ -16,14 +17,17 @@ class ShuffledPinPad extends StatefulWidget {
   });
 
   final PinCompletedCallback onCompleted;
+
+  /// The PIN reported by [onCompleted] no longer stands: the pad was cleared
+  /// or one of its six digits was removed.
   final VoidCallback? onReset;
   final bool enabled;
 
   @override
-  State<ShuffledPinPad> createState() => _ShuffledPinPadState();
+  State<ShuffledPinPad> createState() => ShuffledPinPadState();
 }
 
-class _ShuffledPinPadState extends State<ShuffledPinPad> {
+class ShuffledPinPadState extends State<ShuffledPinPad> {
   String _pin = '';
   late List<int> _digits;
 
@@ -57,18 +61,21 @@ class _ShuffledPinPadState extends State<ShuffledPinPad> {
 
   void _backspace() {
     if (!widget.enabled || _pin.isEmpty) return;
+    final wasComplete = _pin.length == 6;
     setState(() => _pin = _pin.substring(0, _pin.length - 1));
+    if (wasComplete) widget.onReset?.call();
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final l10n = AppLocalizations.of(context);
     return Semantics(
-      label: 'Six-digit PIN keypad',
+      label: l10n.parentPinKeypad,
       child: Column(
         children: [
           Semantics(
-            label: 'PIN digits entered: ${_pin.length} of 6',
+            label: l10n.parentPinDigitsEntered(_pin.length),
             liveRegion: true,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -115,14 +122,14 @@ class _ShuffledPinPadState extends State<ShuffledPinPad> {
                     key: const Key('pin.backspace'),
                     size: buttonSize,
                     icon: Icons.backspace_outlined,
-                    tooltip: 'Backspace',
+                    tooltip: l10n.parentPinBackspace,
                     onPressed: widget.enabled ? _backspace : null,
                   ),
                   _ActionButton(
                     key: const Key('pin.clear'),
                     size: buttonSize,
                     icon: Icons.close_rounded,
-                    tooltip: 'Clear PIN',
+                    tooltip: l10n.parentPinClear,
                     onPressed: widget.enabled ? reset : null,
                   ),
                 ],
@@ -156,10 +163,11 @@ class _ActionButton extends StatelessWidget {
       height: size,
       child: Tooltip(
         message: tooltip,
+        excludeFromSemantics: true,
         child: OutlinedButton(
           onPressed: onPressed,
           style: OutlinedButton.styleFrom(shape: const CircleBorder()),
-          child: Icon(icon),
+          child: Icon(icon, semanticLabel: tooltip),
         ),
       ),
     );

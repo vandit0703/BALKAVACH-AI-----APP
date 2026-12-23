@@ -2613,7 +2613,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get parentGateScreenBody =>
-      'To leave child mode, sign in with the email and password of a parent in this family.';
+      'To leave child mode, enter the PIN or password of a parent in this family.';
 
   @override
   String get parentGateContinue => 'Continue';
@@ -4544,4 +4544,82 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get guideParentTourVideoControlsBody =>
       'Open a child profile to approve video and Shorts access once, and switch either ON or OFF anytime.';
+
+  @override
+  String get parentPinLabel => 'PIN';
+
+  @override
+  String get parentPinForgot => 'Forgot PIN?';
+
+  @override
+  String get parentPinRecoverySent =>
+      'If a recovery account is available, PIN recovery instructions were sent.';
+
+  @override
+  String get parentPinEnterSixDigits => 'Enter a six-digit PIN';
+
+  @override
+  String get parentPinCreateTitle => 'Create Parent PIN';
+
+  @override
+  String get parentPinCreateBody => 'Enter a six-digit PIN.';
+
+  @override
+  String get parentPinConfirmTitle => 'Confirm Parent PIN';
+
+  @override
+  String get parentPinConfirmBody => 'Enter the same PIN again.';
+
+  @override
+  String get parentPinMismatch => 'PINs do not match. Try again.';
+
+  @override
+  String get parentPinSaveFailed => 'Could not save the PIN. Try again.';
+
+  @override
+  String get parentPinResetTitle => 'Reset Parent PIN';
+
+  @override
+  String get parentPinResetCreate => 'Create new Parent PIN';
+
+  @override
+  String get parentPinResetConfirm => 'Confirm new Parent PIN';
+
+  @override
+  String get parentPinResetDone => 'Parent PIN reset successfully.';
+
+  @override
+  String get parentPinResetInvalid =>
+      'This PIN reset link is invalid or expired.';
+
+  @override
+  String get parentPinResetToSignIn => 'Continue to sign in';
+
+  @override
+  String get parentPinKeypad => 'Six-digit PIN keypad';
+
+  @override
+  String parentPinDigitsEntered(int count) {
+    return 'PIN digits entered: $count of 6';
+  }
+
+  @override
+  String get parentPinBackspace => 'Backspace';
+
+  @override
+  String get parentPinClear => 'Clear PIN';
+
+  @override
+  String get parentPinIncorrect => 'PIN is incorrect.';
+
+  @override
+  String get parentPinSignInIncorrect => 'Email or PIN is incorrect.';
+
+  @override
+  String get parentPinTooEasy =>
+      'This PIN is too easy to guess. Choose a different one.';
+
+  @override
+  String get parentPinTooManyAttempts =>
+      'Too many attempts. Please wait a few minutes and try again.';
 }

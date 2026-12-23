@@ -92,8 +92,8 @@ class PasswordChangeRequest(BaseModel):
 class ParentPinSetRequest(BaseModel):
 	"""A new PIN. When a PIN already exists, the current PIN *or* the account password must be proven."""
 
-	pin: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
-	current_pin: str | None = Field(default=None, min_length=6, max_length=6, pattern=r"^\d{6}$")
+	pin: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
+	current_pin: str | None = Field(default=None, min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
 	current_password: str | None = Field(default=None, min_length=1, max_length=128)
 
 	@model_validator(mode="after")
@@ -109,7 +109,7 @@ class ParentPinStatus(BaseModel):
 
 class ParentPinLoginRequest(BaseModel):
 	email: EmailStr
-	pin: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+	pin: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
 
 
 class ParentPinResetValidateRequest(BaseModel):
@@ -118,13 +118,13 @@ class ParentPinResetValidateRequest(BaseModel):
 
 class ParentPinResetRequest(BaseModel):
 	token: str = Field(min_length=20, max_length=200)
-	pin: str = Field(min_length=6, max_length=6, pattern=r"^\d{6}$")
+	pin: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
 
 
 class ParentModeEnterRequest(BaseModel):
 	"""Parent credential sent from an authenticated child session. Parent is resolved from the family."""
 
-	pin: str | None = Field(default=None, min_length=6, max_length=6, pattern=r"^\d{6}$")
+	pin: str | None = Field(default=None, min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
 	password: str | None = Field(default=None, min_length=1, max_length=128)
 
 	@model_validator(mode="after")

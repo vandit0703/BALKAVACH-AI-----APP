@@ -181,6 +181,18 @@ def authenticate_parent_with_pin(session: Session, request) -> TokenResponse:
 	return response
 
 
+def ensure_pin_is_not_trivial(pin: str) -> None:
+	"""Refuse the PINs a guesser tries first: 111111, 121212, 123123 and straight runs (123456, 654321).
+
+	A PIN alone signs a parent in from any phone, so five tries must not be worth making. Checked only when
+	a PIN is chosen; a PIN saved earlier keeps working."""
+	repeated = any(pin == pin[:size] * (len(pin) // size) for size in (1, 2, 3))
+	steps = {(int(after) - int(before)) % 10 for before, after in zip(pin, pin[1:])}
+	if repeated or steps in ({1}, {9}):
+		raise APIError(422, "weak_pin", "This PIN is too easy to guess. Choose a different one.")
+
+
 def set_parent_pin(session: Session, parent, pin: str) -> None:
+	ensure_pin_is_not_trivial(pin)
 	parent.parent_pin_hash = hash_password(pin)
 	session.commit()

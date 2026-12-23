@@ -107,3 +107,18 @@ def test_assetlinks_returns_valid_manifest_when_configured(monkeypatch):
 			},
 		}
 	]
+
+
+def test_emailed_tokens_are_redacted_from_the_server_access_log(caplog):
+	"""Uvicorn logs the full request path; the emailed links carry their single-use token in it."""
+	import logging
+
+	access = logging.getLogger("uvicorn.access")
+	for path in (f"/parent-pin/reset?token={SECRET}", f"/reset-password/?lang=hi&token={SECRET}&x=1"):
+		record = access.makeRecord(
+			access.name, logging.INFO, __file__, 1, '%s - "%s %s HTTP/%s" %d', ("127.0.0.1:1", "GET", path, "1.1", 200), None
+		)
+		assert access.filter(record)
+		line = record.getMessage()
+		assert SECRET not in line and "token=<redacted>" in line and path.split("?")[0] in line
+		assert line.endswith("200")

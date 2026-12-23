@@ -2612,7 +2612,7 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get parentGateScreenBody =>
-      'बच्चे का मोड छोड़ने के लिए, इस परिवार के किसी पैरेंट के ईमेल और पासवर्ड से साइन इन करें।';
+      'बच्चे का मोड छोड़ने के लिए, इस परिवार के किसी पैरेंट का पिन या पासवर्ड डालें।';
 
   @override
   String get parentGateContinue => 'जारी रखें';
@@ -4543,4 +4543,82 @@ class AppLocalizationsHi extends AppLocalizations {
   @override
   String get guideParentTourVideoControlsBody =>
       'एक बार वीडियो और शॉर्ट्स की अनुमति देने के लिए बच्चे की प्रोफ़ाइल खोलें, और कभी भी चालू या बंद करें।';
+
+  @override
+  String get parentPinLabel => 'पिन';
+
+  @override
+  String get parentPinForgot => 'पिन भूल गए?';
+
+  @override
+  String get parentPinRecoverySent =>
+      'यदि रिकवरी खाता उपलब्ध है, तो पिन रिकवरी के निर्देश भेज दिए गए हैं।';
+
+  @override
+  String get parentPinEnterSixDigits => 'छह अंकों का पिन डालें';
+
+  @override
+  String get parentPinCreateTitle => 'पैरेंट पिन बनाएं';
+
+  @override
+  String get parentPinCreateBody => 'छह अंकों का पिन डालें।';
+
+  @override
+  String get parentPinConfirmTitle => 'पैरेंट पिन की पुष्टि करें';
+
+  @override
+  String get parentPinConfirmBody => 'वही पिन दोबारा डालें।';
+
+  @override
+  String get parentPinMismatch => 'पिन एक जैसे नहीं हैं। फिर से कोशिश करें।';
+
+  @override
+  String get parentPinSaveFailed => 'पिन सहेजा नहीं जा सका। फिर से कोशिश करें।';
+
+  @override
+  String get parentPinResetTitle => 'पैरेंट पिन रीसेट करें';
+
+  @override
+  String get parentPinResetCreate => 'नया पैरेंट पिन बनाएं';
+
+  @override
+  String get parentPinResetConfirm => 'नए पैरेंट पिन की पुष्टि करें';
+
+  @override
+  String get parentPinResetDone => 'पैरेंट पिन सफलतापूर्वक रीसेट हो गया।';
+
+  @override
+  String get parentPinResetInvalid =>
+      'यह पिन रीसेट लिंक अमान्य है या समाप्त हो चुका है।';
+
+  @override
+  String get parentPinResetToSignIn => 'साइन इन पर जारी रखें';
+
+  @override
+  String get parentPinKeypad => 'छह अंकों के पिन का कीपैड';
+
+  @override
+  String parentPinDigitsEntered(int count) {
+    return 'पिन के दर्ज अंक: 6 में से $count';
+  }
+
+  @override
+  String get parentPinBackspace => 'पिछला अंक हटाएं';
+
+  @override
+  String get parentPinClear => 'पिन साफ़ करें';
+
+  @override
+  String get parentPinIncorrect => 'पिन गलत है।';
+
+  @override
+  String get parentPinSignInIncorrect => 'ईमेल या पिन गलत है।';
+
+  @override
+  String get parentPinTooEasy =>
+      'इस पिन का अंदाज़ा लगाना बहुत आसान है। कोई दूसरा पिन चुनें।';
+
+  @override
+  String get parentPinTooManyAttempts =>
+      'बहुत अधिक प्रयास हुए हैं। कुछ मिनट रुककर फिर से कोशिश करें।';
 }

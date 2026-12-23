@@ -13,7 +13,7 @@ import '../../../shared/validation/validators.dart';
 import '../../../shared/widgets/app_card.dart';
 import '../../../shared/widgets/app_text_field.dart';
 import '../../../shared/widgets/buttons.dart';
-import '../../../shared/widgets/state_views.dart';
+import '../../../shared/widgets/parent_pin_errors.dart';
 import '../../../shared/widgets/shuffled_pin_pad.dart';
 import 'session_controller.dart';
 
@@ -37,6 +37,7 @@ class _ParentAuthScreenState extends ConsumerState<ParentAuthScreen> {
   final _password = TextEditingController();
   _AuthMode _mode = _AuthMode.signIn;
   _SignInMethod _signInMethod = _SignInMethod.password;
+  final _pinPad = GlobalKey<ShuffledPinPadState>();
   String _pin = '';
   bool _busy = false;
   String? _formError;
@@ -62,9 +63,11 @@ class _ParentAuthScreenState extends ConsumerState<ParentAuthScreen> {
     if (_mode == _AuthMode.signIn &&
         _signInMethod == _SignInMethod.pin &&
         _pin.length != 6) {
-      setState(() => _formError = 'Enter a six-digit PIN');
+      setState(() => _formError = l10n.parentPinEnterSixDigits);
       return;
     }
+    final usedPin =
+        _mode == _AuthMode.signIn && _signInMethod == _SignInMethod.pin;
     setState(() => _busy = true);
     final controller = ref.read(sessionControllerProvider.notifier);
     try {
@@ -95,13 +98,15 @@ class _ParentAuthScreenState extends ConsumerState<ParentAuthScreen> {
       setState(() {
         _formError = switch (error) {
           UnauthorizedException(code: 'invalid_credentials') =>
-            l10n.authInvalidCredentials,
+            usedPin
+                ? l10n.parentPinSignInIncorrect
+                : l10n.authInvalidCredentials,
           ForbiddenException(code: 'email_not_verified') =>
             l10n.authEmailNotVerified,
           ConflictException() => l10n.authEmailInUse,
           ApiException(code: 'email_unavailable') => l10n.emailUnavailable,
           ValidationException() => null,
-          _ => describeError(l10n, error),
+          _ => describePinError(l10n, error),
         };
         if (error is ValidationException) {
           _fieldErrors = {
@@ -112,6 +117,7 @@ class _ParentAuthScreenState extends ConsumerState<ParentAuthScreen> {
         }
         _verificationRequired = error.code == 'email_not_verified';
       });
+      _pinPad.currentState?.reset();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -212,9 +218,15 @@ class _ParentAuthScreenState extends ConsumerState<ParentAuthScreen> {
                     ),
                     if (!registering)
                       SegmentedButton<_SignInMethod>(
-                        segments: const [
-                          ButtonSegment(value: _SignInMethod.password, label: Text('Password')),
-                          ButtonSegment(value: _SignInMethod.pin, label: Text('PIN')),
+                        segments: [
+                          ButtonSegment(
+                            value: _SignInMethod.password,
+                            label: Text(l10n.authPassword),
+                          ),
+                          ButtonSegment(
+                            value: _SignInMethod.pin,
+                            label: Text(l10n.parentPinLabel),
+                          ),
                         ],
                         selected: {_signInMethod},
                         showSelectedIcon: false,
@@ -251,13 +263,16 @@ class _ParentAuthScreenState extends ConsumerState<ParentAuthScreen> {
                         errorText: _fieldErrors['password'],
                       ),
                     if (!registering && _signInMethod == _SignInMethod.pin)
-                      ShuffledPinPad(
+                      KeyedSubtree(
                         key: const Key('auth.pinPad'),
-                        enabled: !_busy,
-                        onCompleted: (pin) => setState(() {
-                          _pin = pin;
-                        }),
-                        onReset: () => setState(() => _pin = ''),
+                        child: ShuffledPinPad(
+                          key: _pinPad,
+                          enabled: !_busy,
+                          onCompleted: (pin) => setState(() {
+                            _pin = pin;
+                          }),
+                          onReset: () => setState(() => _pin = ''),
+                        ),
                       ),
                     if (!registering)
                       Align(

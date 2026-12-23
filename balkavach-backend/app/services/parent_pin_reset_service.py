@@ -8,6 +8,7 @@ from app.core.config import settings
 from app.core.exceptions import APIError
 from app.core.security import hash_password
 from app.db.base import get_model
+from app.services.auth_service import ensure_pin_is_not_trivial
 
 
 _TOKEN_PREFIX = "bvkpin_"
@@ -45,6 +46,7 @@ def validate_parent_pin_reset_token(session: Session, token: str) -> None:
 
 def consume_parent_pin_reset_token(session: Session, token: str, pin: str) -> None:
 	row = _reset_row(session, token)
+	ensure_pin_is_not_trivial(pin)
 	User = get_model("User")
 	parent = session.query(User).filter(
 		User.id == row.user_id,
@@ -67,8 +69,34 @@ def consume_parent_pin_reset_token(session: Session, token: str, pin: str) -> No
 	from app.services.attempt_lockout import parent_mode_lockout
 
 	revoke_user_sessions(session, parent.id)
-	parent_mode_lockout.record_success(f"account:{parent.id}")
+	parent_mode_lockout.lift_after_recovery(_lockout_subjects(session, parent))
 	session.flush()
+
+
+def _lockout_subjects(session: Session, parent) -> list[str]:
+	"""Everything wrong answers for this parent may have locked: the account, their families and the
+	children's devices in them (see ``parent_mode_service.enter_parent_mode``)."""
+	FamilyMember = get_model("FamilyMember")
+	ChildProfile = get_model("ChildProfile")
+	AuthSession = get_model("AuthSession")
+	families = [
+		family_id
+		for (family_id,) in session.query(FamilyMember.family_id).filter(
+			FamilyMember.user_id == parent.id,
+			FamilyMember.relationship == "parent",
+			FamilyMember.is_active.is_(True),
+		)
+	]
+	devices = (
+		session.query(AuthSession.id)
+		.join(ChildProfile, ChildProfile.user_id == AuthSession.user_id)
+		.filter(ChildProfile.family_id.in_(families), AuthSession.revoked_at.is_(None))
+	)
+	return [
+		f"account:{parent.id}",
+		*(f"family:{family_id}" for family_id in families),
+		*(f"device:{session_id}" for (session_id,) in devices),
+	]
 
 
 def _reset_row(session: Session, token: str):

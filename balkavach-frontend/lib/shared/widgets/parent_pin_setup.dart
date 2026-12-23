@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/errors/api_exception.dart';
 import '../../core/theme/app_spacing.dart';
+import '../../l10n/app_localizations.dart';
+import 'parent_pin_errors.dart';
 import 'shuffled_pin_pad.dart';
 
 typedef ParentPinSubmit = Future<void> Function(String pin);
@@ -26,13 +28,19 @@ class _ParentPinSetupDialogState extends State<ParentPinSetupDialog> {
   bool _busy = false;
   String? _error;
 
+  /// Back to choosing a PIN, with an empty keypad and [error] shown.
+  void _startOver(String error) {
+    setState(() {
+      _error = error;
+      _createdPin = null;
+    });
+    _stepKey.currentState?.resetPad();
+  }
+
   Future<void> _submitConfirmed(String confirmation) async {
+    final l10n = AppLocalizations.of(context);
     if (_createdPin != confirmation) {
-      setState(() {
-        _error = 'PINs do not match. Try again.';
-        _createdPin = null;
-      });
-      _stepKey.currentState?.resetToCreate();
+      _startOver(l10n.parentPinMismatch);
       return;
     }
     setState(() {
@@ -46,12 +54,17 @@ class _ParentPinSetupDialogState extends State<ParentPinSetupDialog> {
       widget.onComplete?.call();
     } on ApiException catch (error) {
       if (!mounted) return;
-      setState(() => _error = error.message);
-      _stepKey.currentState?.resetToCreate();
+      if (error.code == 'current_credential_required') {
+        // A PIN is already set (an earlier save whose answer was lost, or
+        // another phone). Asking again could never succeed.
+        Navigator.of(context).pop();
+        widget.onComplete?.call();
+        return;
+      }
+      _startOver(describePinError(l10n, error));
     } catch (_) {
       if (!mounted) return;
-      setState(() => _error = 'Could not save the PIN. Try again.');
-      _stepKey.currentState?.resetToCreate();
+      _startOver(l10n.parentPinSaveFailed);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -59,6 +72,7 @@ class _ParentPinSetupDialogState extends State<ParentPinSetupDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return PopScope(
       canPop: false,
       child: Dialog(
@@ -73,14 +87,16 @@ class _ParentPinSetupDialogState extends State<ParentPinSetupDialog> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    _createdPin == null ? 'Create Parent PIN' : 'Confirm Parent PIN',
+                    _createdPin == null
+                        ? l10n.parentPinCreateTitle
+                        : l10n.parentPinConfirmTitle,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
                   const SizedBox(height: AppSpacing.sm),
                   Text(
                     _createdPin == null
-                        ? 'Enter a six-digit PIN.'
-                        : 'Enter the same PIN again.',
+                        ? l10n.parentPinCreateBody
+                        : l10n.parentPinConfirmBody,
                   ),
                   const SizedBox(height: AppSpacing.lg),
                   if (_error != null)
@@ -99,10 +115,14 @@ class _ParentPinSetupDialogState extends State<ParentPinSetupDialog> {
                     key: _stepKey,
                     busy: _busy,
                     confirming: _createdPin != null,
-                    onCreate: (pin) => setState(() {
-                      _createdPin = pin;
-                      _error = null;
-                    }),
+                    onCreate: (pin) {
+                      setState(() {
+                        _createdPin = pin;
+                        _error = null;
+                      });
+                      // The confirm step needs an empty keypad to type into.
+                      _stepKey.currentState?.resetPad();
+                    },
                     onConfirm: _submitConfirmed,
                   ),
                 ],
@@ -137,7 +157,7 @@ class _PinStepState extends State<_PinStep> {
   final GlobalKey<ShuffledPinPadState> _padKey =
       GlobalKey<ShuffledPinPadState>();
 
-  void resetToCreate() {
+  void resetPad() {
     _padKey.currentState?.reset();
   }
 

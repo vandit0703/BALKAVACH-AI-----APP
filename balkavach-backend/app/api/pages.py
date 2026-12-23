@@ -219,12 +219,12 @@ var params=new URLSearchParams(location.search);var token=params.get('token')||'
 if(token&&history.replaceState){history.replaceState(null,'',location.pathname)}
 var pin=document.getElementById('pin'),confirm=document.getElementById('confirm'),submit=document.getElementById('submit'),message=document.getElementById('message');
 function say(text,kind){message.textContent=text;message.className=kind||''}
-if(!token){say('This PIN reset link is invalid or expired.','err');submit.disabled=true}
+if(token.length<20)token='';if(!token){say('This PIN reset link is invalid or expired.','err');submit.disabled=true}
 function valid(value){return /^[0-9]{6}$/.test(value)}
 document.getElementById('form').addEventListener('submit',function(e){e.preventDefault();
 if(!token)return;if(!valid(pin.value)||!valid(confirm.value)){say('Enter exactly six digits in both fields.','err');return}if(pin.value!==confirm.value){say('PINs do not match. Try again.','err');return}
 submit.disabled=true;say('');fetch('/api/v1/auth/parent-pin/reset',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',cache:'no-store',body:JSON.stringify({token:token,pin:pin.value})}).then(function(r){
-if(r.status===204){token='';document.getElementById('form').hidden=true;say('Parent PIN reset successfully.','ok');return}submit.disabled=false;if(r.status===400||r.status===422){say('This PIN reset link is invalid or expired.','err');token=''}else{say('Too many attempts or service busy. Please try again later.','err')}
+if(r.status===204){token='';document.getElementById('form').hidden=true;say('Parent PIN reset successfully.','ok');return}submit.disabled=false;if(r.status===422){say('This PIN is too easy to guess. Choose a different one.','err')}else if(r.status===400){say('This PIN reset link is invalid or expired.','err');token=''}else{say('Too many attempts or service busy. Please try again later.','err')}
 }).catch(function(){submit.disabled=false;say('Network error. Please try again.','err')});
 });
 })();

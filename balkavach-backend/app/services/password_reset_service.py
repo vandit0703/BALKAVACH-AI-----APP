@@ -52,7 +52,9 @@ def consume_reset_token(session: Session, token: str, password: str) -> None:
 		raise APIError(400, "invalid_reset_token", "This password reset link is invalid or expired")
 	user.password_hash = hash_password(password)
 	row.used_at = now
+	from app.services.attempt_lockout import parent_mode_lockout
 	from app.services.session_service import revoke_user_sessions
 
 	session.flush()
 	revoke_user_sessions(session, user.id)
+	parent_mode_lockout.lift_after_recovery([f"account:{user.id}"])

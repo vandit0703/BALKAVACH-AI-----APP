@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/errors/api_exception.dart';
 import '../../../core/routing/app_routes.dart';
+import '../../../l10n/app_localizations.dart';
+import '../../../shared/widgets/parent_pin_errors.dart';
 import '../../../shared/widgets/shuffled_pin_pad.dart';
 import '../data/auth_repository.dart';
 
@@ -35,10 +37,9 @@ class _ParentPinResetScreenState
   Future<void> _validate() async {
     final token = widget.token?.trim() ?? '';
     if (token.isEmpty) {
-      setState(() {
-        _validating = false;
-        _error = 'This PIN reset link is invalid or expired.';
-      });
+      // No message here: localizations are not readable during initState, so
+      // build falls back to the "invalid link" text.
+      setState(() => _validating = false);
       return;
     }
     try {
@@ -53,16 +54,19 @@ class _ParentPinResetScreenState
       if (!mounted) return;
       setState(() {
         _validating = false;
-        _error = error.message;
+        _error = _describe(error);
       });
     }
   }
+
+  String _describe(ApiException error) =>
+      describePinError(AppLocalizations.of(context), error);
 
   Future<void> _confirm(String confirmation) async {
     if (_createdPin != confirmation) {
       setState(() {
         _createdPin = null;
-        _error = 'PINs do not match. Try again.';
+        _error = AppLocalizations.of(context).parentPinMismatch;
       });
       return;
     }
@@ -85,15 +89,17 @@ class _ParentPinResetScreenState
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = error.message;
+        _createdPin = null; // start over: the confirm keypad is still full
+        _error = _describe(error);
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Reset Parent PIN')),
+      appBar: AppBar(title: Text(l10n.parentPinResetTitle)),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
@@ -105,11 +111,11 @@ class _ParentPinResetScreenState
                     children: [
                       const Icon(Icons.check_circle_outline_rounded, size: 56),
                       const SizedBox(height: 16),
-                      const Text('Parent PIN reset successfully.'),
+                      Text(l10n.parentPinResetDone),
                       const SizedBox(height: 24),
                       FilledButton(
                         onPressed: () => context.go(AppRoutes.parentAuth),
-                        child: const Text('Continue to sign in'),
+                        child: Text(l10n.parentPinResetToSignIn),
                       ),
                     ],
                   )
@@ -119,11 +125,14 @@ class _ParentPinResetScreenState
                         ? Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Text(_error!, key: const Key('parentPinReset.error')),
+                              Text(
+                                _error ?? l10n.parentPinResetInvalid,
+                                key: const Key('parentPinReset.error'),
+                              ),
                               const SizedBox(height: 16),
                               TextButton(
                                 onPressed: () => context.go(AppRoutes.childHome),
-                                child: const Text('Back'),
+                                child: Text(l10n.videoBack),
                               ),
                             ],
                           )
@@ -133,8 +142,8 @@ class _ParentPinResetScreenState
                             children: [
                               Text(
                                 _createdPin == null
-                                    ? 'Create new Parent PIN'
-                                    : 'Confirm new Parent PIN',
+                                    ? l10n.parentPinResetCreate
+                                    : l10n.parentPinResetConfirm,
                                 style: Theme.of(context).textTheme.headlineSmall,
                               ),
                               const SizedBox(height: 16),

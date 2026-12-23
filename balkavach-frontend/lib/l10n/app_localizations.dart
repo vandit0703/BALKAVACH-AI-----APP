@@ -4399,7 +4399,7 @@ abstract class AppLocalizations {
   /// No description provided for @parentGateScreenBody.
   ///
   /// In en, this message translates to:
-  /// **'To leave child mode, sign in with the email and password of a parent in this family.'**
+  /// **'To leave child mode, enter the PIN or password of a parent in this family.'**
   String get parentGateScreenBody;
 
   /// No description provided for @parentGateContinue.
@@ -7616,6 +7616,150 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open a child profile to approve video and Shorts access once, and switch either ON or OFF anytime.'**
   String get guideParentTourVideoControlsBody;
+
+  /// No description provided for @parentPinLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'PIN'**
+  String get parentPinLabel;
+
+  /// No description provided for @parentPinForgot.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot PIN?'**
+  String get parentPinForgot;
+
+  /// No description provided for @parentPinRecoverySent.
+  ///
+  /// In en, this message translates to:
+  /// **'If a recovery account is available, PIN recovery instructions were sent.'**
+  String get parentPinRecoverySent;
+
+  /// No description provided for @parentPinEnterSixDigits.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a six-digit PIN'**
+  String get parentPinEnterSixDigits;
+
+  /// No description provided for @parentPinCreateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create Parent PIN'**
+  String get parentPinCreateTitle;
+
+  /// No description provided for @parentPinCreateBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a six-digit PIN.'**
+  String get parentPinCreateBody;
+
+  /// No description provided for @parentPinConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm Parent PIN'**
+  String get parentPinConfirmTitle;
+
+  /// No description provided for @parentPinConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the same PIN again.'**
+  String get parentPinConfirmBody;
+
+  /// No description provided for @parentPinMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'PINs do not match. Try again.'**
+  String get parentPinMismatch;
+
+  /// No description provided for @parentPinSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the PIN. Try again.'**
+  String get parentPinSaveFailed;
+
+  /// No description provided for @parentPinResetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset Parent PIN'**
+  String get parentPinResetTitle;
+
+  /// No description provided for @parentPinResetCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create new Parent PIN'**
+  String get parentPinResetCreate;
+
+  /// No description provided for @parentPinResetConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm new Parent PIN'**
+  String get parentPinResetConfirm;
+
+  /// No description provided for @parentPinResetDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Parent PIN reset successfully.'**
+  String get parentPinResetDone;
+
+  /// No description provided for @parentPinResetInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'This PIN reset link is invalid or expired.'**
+  String get parentPinResetInvalid;
+
+  /// No description provided for @parentPinResetToSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue to sign in'**
+  String get parentPinResetToSignIn;
+
+  /// No description provided for @parentPinKeypad.
+  ///
+  /// In en, this message translates to:
+  /// **'Six-digit PIN keypad'**
+  String get parentPinKeypad;
+
+  /// No description provided for @parentPinDigitsEntered.
+  ///
+  /// In en, this message translates to:
+  /// **'PIN digits entered: {count} of 6'**
+  String parentPinDigitsEntered(int count);
+
+  /// No description provided for @parentPinBackspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Backspace'**
+  String get parentPinBackspace;
+
+  /// No description provided for @parentPinClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear PIN'**
+  String get parentPinClear;
+
+  /// No description provided for @parentPinIncorrect.
+  ///
+  /// In en, this message translates to:
+  /// **'PIN is incorrect.'**
+  String get parentPinIncorrect;
+
+  /// No description provided for @parentPinSignInIncorrect.
+  ///
+  /// In en, this message translates to:
+  /// **'Email or PIN is incorrect.'**
+  String get parentPinSignInIncorrect;
+
+  /// No description provided for @parentPinTooEasy.
+  ///
+  /// In en, this message translates to:
+  /// **'This PIN is too easy to guess. Choose a different one.'**
+  String get parentPinTooEasy;
+
+  /// No description provided for @parentPinTooManyAttempts.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Please wait a few minutes and try again.'**
+  String get parentPinTooManyAttempts;
 }
 
 class _AppLocalizationsDelegate
