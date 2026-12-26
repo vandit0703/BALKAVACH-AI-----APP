@@ -22,7 +22,13 @@ from app.schemas.companion import (
 from app.services import panda_chat_access_service as panda_chat_access
 from app.services import panda_voice_consent_service as panda_voice
 from app.services import panda_access_service as panda_access
-from app.services.companion_chat_service import ChildContext, compose_reply, detect_locale, safe_first_name
+from app.services.companion_chat_service import (
+	ChildContext,
+	compose_reply,
+	normalize_locale,
+	detect_locale,
+	safe_first_name,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -38,12 +44,12 @@ class _TurnCache:
 	"""Replies to recent turn ids, so a duplicate request is answered once."""
 
 	def __init__(self, ttl_seconds: float = 120, capacity: int = 5000) -> None:
-		self._items: OrderedDict[tuple[str, str, str], tuple[float, CompanionChatReply]] = OrderedDict()
+		self._items: OrderedDict[tuple[str, str, str, str], tuple[float, CompanionChatReply]] = OrderedDict()
 		self._ttl = ttl_seconds
 		self._capacity = capacity
 		self._lock = Lock()
 
-	def get(self, key: tuple[str, str, str]) -> CompanionChatReply | None:
+	def get(self, key: tuple[str, str, str, str]) -> CompanionChatReply | None:
 		with self._lock:
 			hit = self._items.get(key)
 			if hit is None or monotonic() - hit[0] > self._ttl:
@@ -51,7 +57,7 @@ class _TurnCache:
 				return None
 			return hit[1]
 
-	def put(self, key: tuple[str, str, str], reply: CompanionChatReply) -> None:
+	def put(self, key: tuple[str, str, str, str], reply: CompanionChatReply) -> None:
 		with self._lock:
 			self._items[key] = (monotonic(), reply)
 			self._items.move_to_end(key)
@@ -209,38 +215,44 @@ def companion_chat(
 			"A parent has not agreed to Talk to Panda using the microphone.",
 		)
 	ctx, preferred = load_child_context(session, child)
-	selected_locale = request.locale if request.locale in {"en", "hi", "gu"} else ""
-	if not selected_locale:
-		selected_locale = preferred if preferred in {"en", "hi", "gu"} else "en"
+	conversation_id = request.conversation_id or "default"
+	selected_locale = normalize_locale(request.locale or preferred)
 	locale = detect_locale(request.text, selected_locale)
-	key = (str(child.id), str(request.turn_id), locale)
+	key = (str(child.id), str(request.turn_id), conversation_id, locale)
 	cached = turn_cache.get(key)
 	if cached is not None:
 		return cached
 
 	enforce(chat_limiter, f"companion:{child.id}", limit=CHAT_RATE_LIMIT, window_seconds=CHAT_RATE_WINDOW_SECONDS)
 
-	conversation_id = request.conversation_id or "default"
 	entertainment_category = {"joke": "jokes", "fact": "facts"}.get(
 		detect_intent(request.text, request.context_intent)
 	)
 	server_recent = content_history.get(str(child.id), conversation_id, entertainment_category) if entertainment_category else ()
 	combined_recent = tuple(dict.fromkeys((*request.recent_content_ids, *server_recent)))
-	if combined_recent:
-		reply = compose_reply(
-			request.text,
-			locale,
-			ctx,
-			context_intent=request.context_intent,
-			recent_content_ids=combined_recent,
-		)
-	else:
-		reply = compose_reply(
-			request.text,
-			locale,
-			ctx,
-			context_intent=request.context_intent,
-		)
+	try:
+		if combined_recent:
+			reply = compose_reply(
+				request.text,
+				locale,
+				ctx,
+				context_intent=request.context_intent,
+				recent_content_ids=combined_recent,
+			)
+		else:
+			reply = compose_reply(
+				request.text,
+				locale,
+				ctx,
+				context_intent=request.context_intent,
+			)
+	except Exception as error:
+		logger.exception("Companion reply generation failed")
+		raise APIError(
+			503,
+			"panda_service_unavailable",
+			"Panda is taking a break. Please try again.",
+		) from error
 	# Intent and safety category only: the child's words are never logged.
 	logger.info("Companion turn intent=%s safety=%s", reply.intent, reply.safety)
 	category = {"joke": "jokes", "fact": "facts"}.get(reply.intent)

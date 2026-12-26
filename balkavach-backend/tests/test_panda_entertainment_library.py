@@ -64,6 +64,22 @@ def test_selection_does_not_repeat_recent_items(category):
 	assert second.id != first.id
 
 
+def test_three_consecutive_requests_exclude_all_recent_ids():
+	ctx = ChildContext(age_years=8)
+	for category, text in (("jokes", "tell me a joke"), ("facts", "tell me a fun fact")):
+		recent = []
+		seen_text = set()
+		seen_ids = set()
+		for turn in range(3):
+			result = compose_reply(text, "en", ctx, recent_content_ids=tuple(recent), rng=Random(100 + turn))
+			assert result.content_id not in seen_ids
+			assert result.text not in seen_text
+			seen_ids.add(result.content_id)
+			seen_text.add(result.text)
+			if result.content_id:
+				recent.append(result.content_id)
+
+
 def test_selection_rotates_when_all_items_are_recent():
 	items = tuple(select_entertainment("jokes", 8, (), Random(i)) for i in range(10))
 	recent = tuple(item.id for item in items)

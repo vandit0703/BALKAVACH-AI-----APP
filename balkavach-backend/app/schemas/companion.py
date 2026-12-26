@@ -41,6 +41,14 @@ class CompanionChatRequest(BaseModel):
 	def _strip(cls, value: str) -> str:
 		return value.strip()
 
+	@field_validator("locale")
+	@classmethod
+	def _normalize_locale(cls, value: str | None) -> str | None:
+		if value is None:
+			return None
+		primary = value.strip().lower().replace("_", "-").split("-", 1)[0]
+		return primary or None
+
 
 class CompanionChatReply(BaseModel):
 	reply: str

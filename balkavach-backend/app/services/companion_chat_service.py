@@ -30,6 +30,15 @@ Locale = Literal["en", "hi", "gu"]
 Mood = Literal["talking", "happy", "curious", "sleepy", "concerned"]
 
 SUPPORTED_LOCALES: tuple[Locale, ...] = ("en", "hi", "gu")
+
+
+def normalize_locale(value: str | None, fallback: str = "en") -> Locale:
+	"""Normalize client locale tags and fall back to a supported application locale."""
+	primary = (value or "").strip().lower().replace("_", "-").split("-", 1)[0]
+	if primary in SUPPORTED_LOCALES:
+		return primary  # type: ignore[return-value]
+	fallback_primary = (fallback or "en").strip().lower().replace("_", "-").split("-", 1)[0]
+	return fallback_primary if fallback_primary in SUPPORTED_LOCALES else "en"
 MAX_REPLY_CHARS = 240
 SUGGESTION_KEYS = ("mission", "video", "joke", "fact", "draw", "stars", "riddle", "story", "game", "quiz")
 
@@ -912,7 +921,7 @@ def detect_locale(text: str, fallback: str = "en") -> Locale:
 	reply language must follow the selected application locale, never the
 	script or romanised words used in a single turn.
 	"""
-	return fallback if fallback in SUPPORTED_LOCALES else "en"
+	return normalize_locale(fallback)
 
 
 def _matches(text: str, keyword: str) -> bool:

@@ -16,6 +16,7 @@ from app.services.companion_chat_service import (
 	compose_reply,
 	detect_intent,
 	detect_locale,
+	normalize_locale,
 	validate_reply,
 )
 
@@ -489,6 +490,51 @@ def test_selected_app_locale_is_authoritative_over_message_script(text, selected
 	else:
 		assert not DEVANAGARI.search(result.text)
 		assert not GUJARATI.search(result.text)
+
+
+@pytest.mark.parametrize(
+	("value","fallback","expected"),
+	[
+		("hi-IN", "gu", "hi"),
+		("gu_IN", "en", "gu"),
+		("EN-us", "hi", "en"),
+		("fr-FR", "hi", "hi"),
+		("", "en", "en"),
+	],
+)
+def test_locale_tags_and_invalid_values_normalize(value, fallback, expected):
+	assert normalize_locale(value, fallback) == expected
+
+
+def test_romanised_input_never_overrides_selected_locale():
+	for text, locale, script in (
+		("kem cho panda", "hi", DEVANAGARI),
+		("kaise ho panda", "gu", GUJARATI),
+		("mujhe joke batao", "en", None),
+	):
+		result = reply(text, locale=locale)
+		if script:
+			assert script.search(result.text)
+		else:
+			assert not DEVANAGARI.search(result.text)
+			assert not GUJARATI.search(result.text)
+
+
+def test_turn_cache_isolated_by_turn_conversation_and_locale():
+	from app.api.v1.companion import _TurnCache
+	from app.schemas.companion import CompanionChatReply
+
+	cache = _TurnCache()
+	response = CompanionChatReply(
+		reply="नमस्ते", locale="hi", mood="talking", intent="greeting",
+		safety="ok", suggestions=[],
+	)
+	key = ("child-a", "turn-a", "chat-a", "hi")
+	cache.put(key, response)
+	assert cache.get(key) is response
+	assert cache.get(("child-a", "turn-a", "chat-a", "gu")) is None
+	assert cache.get(("child-a", "turn-a", "chat-b", "hi")) is None
+	assert cache.get(("child-b", "turn-a", "chat-a", "hi")) is None
 
 
 def test_unsupported_locale_falls_back_to_english():
