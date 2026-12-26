@@ -906,25 +906,12 @@ def normalize(text: str) -> str:
 
 
 def detect_locale(text: str, fallback: str = "en") -> Locale:
-	"""Prefer the script used in this turn; otherwise retain the selected locale."""
-	gujarati = len(re.findall(r"[઀-૿]", text or ""))
-	devanagari = len(re.findall(r"[ऀ-ॿ]", text or ""))
-	if gujarati or devanagari:
-		if gujarati > devanagari:
-			return "gu"
-		if devanagari > gujarati:
-			return "hi"
-	words = set(normalize(text).split())
-	if words & {
-		"kem", "cho", "chhe", "mane", "maru", "mara", "mari", "tame", "tamara", "shu", "majama",
-		"vagar", "puchya", "ketla", "pase", "nathi", "aapo", "kaho",
-	}:
-		return "gu"
-	if words & {
-		"kaise", "mujhe", "mera", "meri", "mere", "kya", "kyun", "hai", "hain", "namaste",
-		"bina", "puche", "kitne", "mata", "pita", "hatao", "bado",
-	}:
-		return "hi"
+	"""Resolve a supported locale; the selected app locale is authoritative.
+
+	The user's words are used only for intent and keyword matching.  The
+	reply language must follow the selected application locale, never the
+	script or romanised words used in a single turn.
+	"""
 	return fallback if fallback in SUPPORTED_LOCALES else "en"
 
 
@@ -1032,6 +1019,18 @@ def _suggestions(key: str) -> list[str]:
 	return [s for s in SUGGESTION_KEYS if s != topic][:3]
 
 
+def _is_native_script(text: str, locale: Locale) -> bool:
+	"""Reject localized rows that contain a substantial untranslated sentence."""
+	if locale == "hi":
+		own_script = len(re.findall(r"[ऀ-ॿ]", text))
+	elif locale == "gu":
+		own_script = len(re.findall(r"[઀-૿]", text))
+	else:
+		return True
+	latin = len(re.findall(r"[A-Za-z]", text))
+	return own_script > 0 and latin / max(1, len(text)) < 0.20
+
+
 def _live_data_fact(intent: str, ctx: ChildContext, locale: Locale) -> str:
 	if intent == "stars_balance":
 		key = "stars_available" if ctx.star_balance is not None else "stars_unknown"
@@ -1099,7 +1098,7 @@ def compose_reply(
 	recent_content_ids: tuple[str, ...] = (),
 	rng: random.Random | None = None,
 ) -> Reply:
-	loc = detect_locale(raw_text, locale)
+	loc = detect_locale("", locale)
 	rng = rng or random.Random()
 	intent = detect_intent(raw_text, context_intent)
 	if intent not in SAFETY_INTENTS:
@@ -1123,11 +1122,18 @@ def compose_reply(
 			)
 			text = getattr(item, loc)
 			allowed_library_numbers = set(re.findall(r"\d+", text))
-			if not validate_reply(text, allowed_library_numbers):
-				fallback_key = "safe_fallback"
+			if not _is_native_script(text, loc) or not validate_reply(text, allowed_library_numbers):
+				fallback_key = {
+					"jokes": "joke",
+					"facts": "fact",
+					"riddles": "riddle",
+					"stories": "story",
+					"games": "game",
+					"quizzes": "quiz",
+				}[entertainment_category]
 				text = CATALOGUE[fallback_key][loc][0]
 				item_id = None
-				intent = "safe_fallback"
+				intent = fallback_key
 			else:
 				item_id = item.id
 			follow_up = FOLLOW_UPS.get(intent)

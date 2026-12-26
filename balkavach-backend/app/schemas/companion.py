@@ -13,7 +13,7 @@ class CompanionChatRequest(BaseModel):
 	The text is used once to pick a reply and is never stored or logged."""
 
 	text: str = Field(min_length=1, max_length=300)
-	locale: Literal["en", "hi", "gu"] | None = None
+	locale: str | None = Field(default=None, min_length=2, max_length=10)
 	# Client-generated id for this turn: a repeated id returns the same reply
 	# instead of answering twice (double taps, retries).
 	turn_id: UUID

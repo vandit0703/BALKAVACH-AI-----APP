@@ -471,21 +471,24 @@ def test_story_context_continues_without_repeating_the_childs_words_and_yields_t
 
 
 @pytest.mark.parametrize(
-	"text,fallback,expected",
+	"text,selected",
 	[
-		("મને વાર્તા કહે", "en", "gu"),
-		("कहानी सुनाओ", "en", "hi"),
-		("kem cho panda", "en", "gu"),
-		("hello panda", "gu", "gu"),
-	],
+		("tell me a story", "hi"),
+		("કહાની કહો", "en"),
+		("hello panda", "gu"),
+		("मुझे मज़ेदार बात बताओ", "en"),
+	]
 )
-def test_reply_locale_follows_script_and_preserves_selected_locale_for_english(text, fallback, expected):
-	assert detect_locale(text, fallback) == expected
-	result = compose_reply(text, fallback, ChildContext())
-	if expected == "gu":
-		assert GUJARATI.search(result.text)
-	elif expected == "hi":
+def test_selected_app_locale_is_authoritative_over_message_script(text, selected):
+	assert detect_locale(text, selected) == selected
+	result = compose_reply(text, selected, ChildContext())
+	if selected == "hi":
 		assert DEVANAGARI.search(result.text)
+	elif selected == "gu":
+		assert GUJARATI.search(result.text)
+	else:
+		assert not DEVANAGARI.search(result.text)
+		assert not GUJARATI.search(result.text)
 
 
 def test_unsupported_locale_falls_back_to_english():
@@ -536,15 +539,60 @@ def test_endpoint_replies_in_the_childs_language_with_real_state(client):
 	assert GUJARATI.search(body["reply"])
 
 
-def test_endpoint_detects_the_script_used_in_this_turn(client):
+def test_endpoint_uses_selected_locale_not_message_script(client):
 	http, _ = client
 	response = http.post(
 		"/api/v1/companion/chat",
 		json={"text": "मुझे एक मज़ेदार बात बताओ", "locale": "en", "turn_id": str(uuid4())},
 	)
 	assert response.status_code == 200
-	assert response.json()["locale"] == "hi"
-	assert DEVANAGARI.search(response.json()["reply"])
+	assert response.json()["locale"] == "en"
+	assert not DEVANAGARI.search(response.json()["reply"])
+	assert not GUJARATI.search(response.json()["reply"])
+
+
+def test_selected_language_switch_is_not_reused_by_turn_cache(client):
+	http, _ = client
+	first = http.post("/api/v1/companion/chat", json={"text": "hello", "locale": "hi", "turn_id": str(uuid4())})
+	second = http.post("/api/v1/companion/chat", json={"text": "hello", "locale": "gu", "turn_id": str(uuid4())})
+	assert first.status_code == second.status_code == 200
+	assert first.json()["locale"] == "hi" and DEVANAGARI.search(first.json()["reply"])
+	assert second.json()["locale"] == "gu" and GUJARATI.search(second.json()["reply"])
+
+
+def test_english_selected_with_hindi_text_stays_english(client):
+	http, _ = client
+	response = http.post("/api/v1/companion/chat", json={"text": "कहानी सुनाओ", "locale": "en", "turn_id": str(uuid4())})
+	assert response.status_code == 200
+	assert response.json()["locale"] == "en"
+	assert not DEVANAGARI.search(response.json()["reply"])
+
+
+def test_hindi_english_fact_source_never_returns_english_sentence(monkeypatch):
+	mixed = SimpleNamespace(
+		id="fact-map-scale",
+		en="A map scale shows the relationship between map distance and real distance.",
+		hi="तथ्य 40: रोचक तथ्य: A map scale के बारे में - shows the relationship between map distance and real distance.",
+		gu="તથ્ય 40: A map scale વિશે - shows the relationship.",
+	)
+	monkeypatch.setattr(svc, "select_entertainment", lambda *args, **kwargs: mixed)
+	for locale, script in (("hi", DEVANAGARI), ("gu", GUJARATI)):
+		result = reply("tell me a fact", locale=locale)
+		assert script.search(result.text)
+		assert not re.search(r"[A-Za-z]{3,}", result.text), (locale, result.text)
+
+
+def test_follow_up_question_uses_selected_locale():
+	for locale, script in (("hi", DEVANAGARI), ("gu", GUJARATI), ("en", None)):
+		first = reply("tell me a joke", locale=locale)
+		follow_up = reply("yes", locale=locale, context_intent=first.follow_up)
+		assert follow_up.intent == "joke"
+		if script:
+			assert script.search(follow_up.text)
+
+
+def test_unsupported_locale_falls_back_to_configured_english_default():
+	assert compose_reply("hello", "fr", ChildContext(), rng=random.Random(0)).text.startswith(("Hi", "Hello"))
 
 
 def test_endpoint_combines_authoritative_star_and_mission_context_without_contract_changes(client, monkeypatch):

@@ -38,12 +38,12 @@ class _TurnCache:
 	"""Replies to recent turn ids, so a duplicate request is answered once."""
 
 	def __init__(self, ttl_seconds: float = 120, capacity: int = 5000) -> None:
-		self._items: OrderedDict[tuple[str, str], tuple[float, CompanionChatReply]] = OrderedDict()
+		self._items: OrderedDict[tuple[str, str, str], tuple[float, CompanionChatReply]] = OrderedDict()
 		self._ttl = ttl_seconds
 		self._capacity = capacity
 		self._lock = Lock()
 
-	def get(self, key: tuple[str, str]) -> CompanionChatReply | None:
+	def get(self, key: tuple[str, str, str]) -> CompanionChatReply | None:
 		with self._lock:
 			hit = self._items.get(key)
 			if hit is None or monotonic() - hit[0] > self._ttl:
@@ -51,7 +51,7 @@ class _TurnCache:
 				return None
 			return hit[1]
 
-	def put(self, key: tuple[str, str], reply: CompanionChatReply) -> None:
+	def put(self, key: tuple[str, str, str], reply: CompanionChatReply) -> None:
 		with self._lock:
 			self._items[key] = (monotonic(), reply)
 			self._items.move_to_end(key)
@@ -180,15 +180,18 @@ def companion_chat(
 			"panda_voice_consent_required",
 			"A parent has not agreed to Talk to Panda using the microphone.",
 		)
-	key = (str(child.id), str(request.turn_id))
+	ctx, preferred = load_child_context(session, child)
+	selected_locale = request.locale if request.locale in {"en", "hi", "gu"} else ""
+	if not selected_locale:
+		selected_locale = preferred if preferred in {"en", "hi", "gu"} else "en"
+	locale = detect_locale(request.text, selected_locale)
+	key = (str(child.id), str(request.turn_id), locale)
 	cached = turn_cache.get(key)
 	if cached is not None:
 		return cached
 
 	enforce(chat_limiter, f"companion:{child.id}", limit=CHAT_RATE_LIMIT, window_seconds=CHAT_RATE_WINDOW_SECONDS)
 
-	ctx, preferred = load_child_context(session, child)
-	locale = detect_locale(request.text, request.locale or (preferred if preferred in {"en", "hi", "gu"} else "en"))
 	if request.recent_content_ids:
 		reply = compose_reply(
 			request.text,
