@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 
+from app.schemas.companion import CompanionChatRequest
 from app.services import companion_chat_service as svc
 from app.services.companion_chat_service import (
 	AGE_STORY_LINES,
@@ -572,6 +573,30 @@ def client(monkeypatch):
 	finally:
 		app.dependency_overrides.pop(require_child, None)
 		app.dependency_overrides.pop(get_db, None)
+
+
+def test_companion_chat_endpoint_executes_intent_detection(monkeypatch):
+	from app.api.v1 import companion
+
+	child = SimpleNamespace(id=uuid4(), user_id=uuid4(), family_id=uuid4(), display_name="Aarav")
+	monkeypatch.setattr(companion.panda_access, "enabled", lambda *_: True)
+	monkeypatch.setattr(companion.panda_chat_access, "chat_allowed", lambda *_: True)
+	monkeypatch.setattr(companion, "load_child_context", lambda *_: (ChildContext(age_years=8), "en"))
+	monkeypatch.setattr(companion, "turn_cache", companion._TurnCache())
+	monkeypatch.setattr(companion, "content_history", companion._ConversationContentHistory())
+	monkeypatch.setattr(companion, "chat_limiter", companion.FixedWindowLimiter())
+
+	request = CompanionChatRequest(
+		text="Tell me a joke",
+		locale="hi",
+		turn_id=uuid4(),
+		recent_content_ids=[],
+	)
+	response = companion.companion_chat(request, child=child, session=MagicMock())
+	assert response.intent == "joke"
+	assert DEVANAGARI.search(response.reply)
+	assert response.locale == "hi"
+	assert response.content_id
 
 
 def test_endpoint_replies_in_the_childs_language_with_real_state(client):

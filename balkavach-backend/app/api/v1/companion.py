@@ -25,6 +25,7 @@ from app.services import panda_access_service as panda_access
 from app.services.companion_chat_service import (
 	ChildContext,
 	compose_reply,
+	detect_intent,
 	normalize_locale,
 	detect_locale,
 	safe_first_name,
