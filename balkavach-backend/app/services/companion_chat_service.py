@@ -19,6 +19,7 @@ Design rules (see docs/panda-talking-companion.md):
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import logging
 import random
 import re
 import unicodedata
@@ -41,6 +42,7 @@ def normalize_locale(value: str | None, fallback: str = "en") -> Locale:
 	return fallback_primary if fallback_primary in SUPPORTED_LOCALES else "en"
 MAX_REPLY_CHARS = 240
 SUGGESTION_KEYS = ("mission", "video", "joke", "fact", "draw", "stars", "riddle", "story", "game", "quiz")
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -1043,15 +1045,17 @@ def _catalogue_fallback(key: str, locale: Locale, recent_ids: tuple[str, ...], r
 
 
 def _is_native_script(text: str, locale: Locale) -> bool:
-	"""Reject localized rows that contain a substantial untranslated sentence."""
+	"""Reject localized rows that contain an untranslated English sentence."""
 	if locale == "hi":
 		own_script = len(re.findall(r"[ऀ-ॿ]", text))
 	elif locale == "gu":
 		own_script = len(re.findall(r"[઀-૿]", text))
 	else:
 		return True
-	latin = len(re.findall(r"[A-Za-z]", text))
-	return own_script > 0 and latin / max(1, len(text)) < 0.20
+	latin_words = re.findall(r"[A-Za-z][A-Za-z0-9+.-]{2,}", text)
+	allowed_names = {"panda", "balkavach", "ai", "saturn", "mars", "earth", "nasa", "wi-fi"}
+	unexpected_latin = [word for word in latin_words if word.casefold() not in allowed_names]
+	return own_script > 0 and not unexpected_latin
 
 
 def _live_data_fact(intent: str, ctx: ChildContext, locale: Locale) -> str:
@@ -1119,6 +1123,7 @@ def compose_reply(
 	*,
 	context_intent: str | None = None,
 	recent_content_ids: tuple[str, ...] = (),
+	extra_items: tuple = (),
 	rng: random.Random | None = None,
 ) -> Reply:
 	loc = detect_locale("", locale)
@@ -1142,13 +1147,16 @@ def compose_reply(
 				ctx.age_years,
 				recent_ids=recent_content_ids,
 				rng=rng,
+				extra_items=extra_items,
 			)
 			text = getattr(item, loc)
 			allowed_library_numbers = set(re.findall(r"\d+", text))
 			if not validate_reply(text, allowed_library_numbers):
 				text, item_id = _catalogue_fallback("safe_fallback", loc, recent_content_ids, rng)
 				intent = "safe_fallback"
+				logger.warning("Panda library fallback selection=%s reason=validation category=%s content_id=%s", intent, entertainment_category, item.id)
 			elif not _is_native_script(text, loc):
+				logger.warning("Panda library fallback reason=native_script category=%s rejected_content_id=%s locale=%s", entertainment_category, item.id, loc)
 				fallback_key = {
 					"jokes": "joke",
 					"facts": "fact",

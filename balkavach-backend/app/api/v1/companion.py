@@ -6,6 +6,7 @@ from threading import Lock
 from time import monotonic
 
 from fastapi import APIRouter, Depends
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import require_child
@@ -69,6 +70,21 @@ class _TurnCache:
 turn_cache = _TurnCache()
 
 
+def _lock_entertainment_rotation(session: Session, child_id: str, conversation_id: str, category: str) -> None:
+	"""Serialize one child/conversation/category across API processes in PostgreSQL."""
+	try:
+		bind = getattr(session, "bind", None)
+		if bind is not None and getattr(bind, "dialect", None) is not None:
+			if bind.dialect.name != "postgresql":
+				return
+		else:
+			return
+		key = f"panda:{child_id}:{conversation_id}:{category}"
+		session.execute(text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": key})
+	except Exception:
+		logger.warning("Panda cross-process entertainment lock unavailable")
+
+
 class _ConversationContentHistory:
 	"""Recent entertainment IDs, isolated by child and conversation."""
 
@@ -92,6 +108,28 @@ class _ConversationContentHistory:
 			items.append(content_id)
 			if len(items) > self._capacity:
 				del items[:len(items) - self._capacity]
+
+	def compose_with_history(
+		self,
+		child_id: str,
+		conversation_id: str,
+		category: str,
+		compose,
+	):
+		"""Atomically read a category history, compose, and record its result."""
+		key = (child_id, conversation_id, category)
+		with self._lock:
+			recent = tuple(self._items.get(key, ()))
+			reply = compose(recent)
+			content_id = getattr(reply, "content_id", None)
+			if content_id:
+				items = self._items.setdefault(key, [])
+				if content_id in items:
+					items.remove(content_id)
+				items.append(content_id)
+				if len(items) > self._capacity:
+					del items[:len(items) - self._capacity]
+			return reply
 
 
 content_history = _ConversationContentHistory()
@@ -226,27 +264,83 @@ def companion_chat(
 
 	enforce(chat_limiter, f"companion:{child.id}", limit=CHAT_RATE_LIMIT, window_seconds=CHAT_RATE_WINDOW_SECONDS)
 
-	entertainment_category = {"joke": "jokes", "fact": "facts"}.get(
-		detect_intent(request.text, request.context_intent)
-	)
+	intent = detect_intent(request.text, request.context_intent)
+	entertainment_category = {
+		"joke": "jokes",
+		"fact": "facts",
+		"riddle": "riddles",
+		"story": "stories",
+		"game": "games",
+		"quiz": "quizzes",
+	}.get(intent)
+	if entertainment_category:
+		_lock_entertainment_rotation(session, str(child.id), conversation_id, entertainment_category)
 	server_recent = content_history.get(str(child.id), conversation_id, entertainment_category) if entertainment_category else ()
-	combined_recent = tuple(dict.fromkeys((*request.recent_content_ids, *server_recent)))
+	persistent_recent: tuple[str, ...] = ()
+	if entertainment_category:
+		try:
+			from app.db.base import has_model, get_model
+			if has_model("PandaEntertainmentHistory"):
+				History = get_model("PandaEntertainmentHistory")
+				rows = (
+					session.query(History.content_id)
+						.filter(
+							History.child_id == child.id,
+							History.conversation_id == conversation_id,
+							History.category == entertainment_category,
+						)
+						.order_by(History.delivered_at.desc())
+						.limit(50)
+						.all()
+				)
+				persistent_recent = tuple(dict.fromkeys(str(row[0]) for row in rows))
+		except Exception:
+			logger.warning("Panda entertainment history persistence unavailable")
+	combined_recent = tuple(dict.fromkeys((*request.recent_content_ids, *server_recent, *persistent_recent)))
+	approved_extra = ()
+	if entertainment_category:
+		try:
+			from app.content.panda_entertainment import items_by_category
+			from app.services.panda_entertainment_expansion_service import (
+				expand_catalogue,
+				load_approved,
+				needs_expansion,
+			)
+			approved_extra = load_approved(session, entertainment_category)
+			eligible_items = tuple(
+				item for item in items_by_category(entertainment_category) + approved_extra
+				if ctx.age_years is None or item.age_min <= ctx.age_years <= item.age_max
+			)
+			eligible_count = len(eligible_items)
+			eligible_ids = tuple(item.id for item in eligible_items)
+			if needs_expansion(entertainment_category, ctx.age_years, combined_recent, eligible_count, eligible_ids):
+				expanded = expand_catalogue(
+					tuple(items_by_category(entertainment_category)) + approved_extra,
+					entertainment_category,
+					count=2,
+					session=session,
+				)
+				approved_extra = tuple(dict((item.id, item) for item in (*approved_extra, *expanded)).values())
+		except Exception:
+			logger.warning("Panda content expansion unavailable category=%s", entertainment_category)
 	try:
-		if combined_recent:
-			reply = compose_reply(
+		def compose(recent: tuple[str, ...]):
+			ids = tuple(dict.fromkeys((*request.recent_content_ids, *recent)))
+			return compose_reply(
 				request.text,
 				locale,
 				ctx,
 				context_intent=request.context_intent,
-				recent_content_ids=combined_recent,
+				recent_content_ids=ids,
+				extra_items=approved_extra,
+			)
+
+		if entertainment_category:
+			reply = content_history.compose_with_history(
+				str(child.id), conversation_id, entertainment_category, compose,
 			)
 		else:
-			reply = compose_reply(
-				request.text,
-				locale,
-				ctx,
-				context_intent=request.context_intent,
-			)
+			reply = compose(combined_recent)
 	except Exception as error:
 		logger.exception("Companion reply generation failed")
 		raise APIError(
@@ -256,9 +350,39 @@ def companion_chat(
 		) from error
 	# Intent and safety category only: the child's words are never logged.
 	logger.info("Companion turn intent=%s safety=%s", reply.intent, reply.safety)
-	category = {"joke": "jokes", "fact": "facts"}.get(reply.intent)
+	category = {
+		"joke": "jokes",
+		"fact": "facts",
+		"riddle": "riddles",
+		"story": "stories",
+		"game": "games",
+		"quiz": "quizzes",
+	}.get(reply.intent)
 	if category:
 		content_history.add(str(child.id), conversation_id, category, reply.content_id)
+		if reply.content_id:
+			try:
+				from app.db.base import has_model, get_model
+				if has_model("PandaEntertainmentHistory"):
+					History = get_model("PandaEntertainmentHistory")
+					existing = session.query(History).filter(
+						History.child_id == child.id,
+						History.conversation_id == conversation_id,
+						History.category == category,
+						History.content_id == reply.content_id,
+					).first()
+					if existing is None:
+						row = History(
+							child_id=child.id,
+							conversation_id=conversation_id,
+							category=category,
+							content_id=reply.content_id,
+						)
+						session.add(row)
+						session.commit()
+			except Exception:
+				session.rollback()
+				logger.warning("Panda entertainment history persistence unavailable")
 
 	public = CompanionChatReply(
 		reply=reply.text,

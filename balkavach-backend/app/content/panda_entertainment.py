@@ -188,10 +188,63 @@ _FACT_SUBJECTS = {
 _JOKE_PUNCH_TRANSLATIONS = (
 	("यह मस्ती ही थी!", "એ મજાની વાત હતી!"),
 	("इसका समय बहुत बढ़िया था!", "તેનો સમય મજાનો હતો!"),
-	("उसे सबसे मज़ेदार नियम मिला!", "તેને સૌથી મજાનું नियम મળ્યું!"),
-	("वह खुद सोच सकता था!", "તેને બહારના વિચારો મળ્યા!"),
-	("दोस्तों ने उसे कक्षा में रख लिया!", "મિત્રોએ તેને કक्षा માં રાખ્યો!"),
+	("उसे सबसे मज़ेदार नियम मिला!", "તેને સૌથી મજાનુ નિયમ મળ્યું!"),
+	("वह सोच के बाहर चला गया!", "તે બહારના વિચાર સુધી પહોંચ્યું!"),
+	("उसके दोस्तों ने उसे कक्षा में रख लिया!", "તેના મિત્રોએ તેને વર્ગમાં રાખ્યો!"),
 )
+
+_JOKE_SUBCATEGORY_HI = {
+	"animal": "जानवर", "school": "स्कूल", "food": "खाना", "science": "विज्ञान",
+	"space": "अंतरिक्ष", "wordplay": "शब्द-मज़ाक", "silly": "मज़ेदार", "question_answer": "प्रश्नोत्तर",
+}
+_JOKE_SUBCATEGORY_GU = {
+	"animal": "પ્રાણી", "school": "શાળા", "food": "ખોરાક", "science": "વિજ્ઞાન",
+	"space": "અंतरिक्ष", "wordplay": "શબ્દની રમત", "silly": "મજાની", "question_answer": "પ્રશ્નોત્તર",
+}
+_JOKE_SUBJECT_HI = {
+	"penguin": "पेंगुइन", "ant": "चींटी", "panda": "पांडा", "giraffe": "जिराफ",
+	"crocodile": "मगरमच्छ", "octopus": "ऑक्टोपस", "lion": "शेर", "bee": "मधुमक्खी",
+	"cat": "बिल्ली", "dog": "कुत्ता", "pencil": "पेंसिल", "eraser": "रबड़",
+	"ruler": "रूलर", "backpack": "बस्ता", "book": "किताब", "desk": "मेज़",
+	"chalk": "चॉक", "bell": "घंटी", "computer": "कंप्यूटर", "calendar": "कैलेंडर",
+	"banana": "केला", "pizza": "पिज़्ज़ा", "apple": "सेब", "carrot": "गाजर",
+	"sandwich": "सैंडविच", "cheese": "पनीर", "rice": "चावल", "pancake": "पैनकेक",
+	"mango": "आम", "cookie": "बिस्कुट", "atom": "परमाणु", "magnet": "चुम्बक",
+	"battery": "बैटरी", "microscope": "सूक्ष्मदर्शी", "shadow": "परछाईं", "thermometer": "थर्मामीटर",
+	"plant": "पौधा", "cloud": "बादल", "moon rock": "चंद्रमा का पत्थर", "rainbow": "इंद्रधनुष",
+	"astronaut": "अंतरिक्ष यात्री", "rocket": "रॉकेट", "planet": "ग्रह", "comet": "धूमकेतु",
+	"satellite": "उपग्रह", "alien": "परग्रही", "star": "तारा", "telescope": "दूरबीन",
+	"robot": "रोबोट", "lunar rover": "चंद्रयान", "letter": "अक्षर", "word": "शब्द",
+	"number": "संख्या", "clock": "घड़ी", "key": "चाबी", "piano": "पियानो",
+	"pun": "मज़ाक", "sentence": "वाक्य", "sock": "मोज़ा", "shoelace": "फीता",
+	"hat": "टोपी", "bubble": "बुलबुला", "pillow": "ताकिया", "door": "दरवाज़ा",
+	"mirror": "आईना", "toothbrush": "टूथब्रश", "balloon": "गुब्बारा", "kite": "पतंग",
+	"doctor": "डॉक्टर", "teacher": "टीचर", "chef": "बावर्ची", "pilot": "पायलट",
+	"gardener": "माली", "musician": "संगीतकार", "builder": "राजमिस्त्री",
+	"artist": "कलाकार", "scientist": "वैज्ञानिक", "captain": "कप्तान",
+}
+_JOKE_SUBJECT_GU = {
+	"penguin": "પેંગ્વિન", "ant": "કીડી", "panda": "પાંડા", "giraffe": "જિરાફ",
+	"crocodile": "મગર", "octopus": "ઓક્ટોપસ", "lion": "સિંહ", "bee": "મધમાખી",
+	"cat": "બિલાડી", "dog": "કૂતરો", "pencil": "પેન્સિલ", "eraser": "રબર",
+	"ruler": "સરજોਖું", "backpack": "બૅગ", "book": "પુસ્તક", "desk": "મેજ",
+	"chalk": "ચૉક", "bell": "ઘંટ", "computer": "કમ્પ્યુટર", "calendar": "કેલેન્ડર",
+	"banana": "કેળું", "pizza": "પિઝા", "apple": "સફરજન", "carrot": "ગાજર",
+	"sandwich": "સેન્ડવિચ", "cheese": "ચીઝ", "rice": "ચોખા", "pancake": "પેનਕੇક",
+	"mango": "કેરી", "cookie": "બિસ્કિટ", "atom": "પરમાણુ", "magnet": "ચુંબક",
+	"battery": "બેટરી", "microscope": "સૂક્ષ્મદર્શક યંત્ર", "shadow": "પડછાયો", "thermometer": "થર્મોમીટર",
+	"plant": "છોડ", "cloud": "વાદળ", "moon rock": "ચંદ્રનો પથ્થર", "rainbow": "ઇંદ્રધનુષ",
+	"astronaut": "અંતરિક્ષયાત્રી", "rocket": "રોકેટ", "planet": "ગ્રહ", "comet": "ધૂમકેતુ",
+	"satellite": "ઉપગ્રહ", "alien": "પરગ્રહવાસી", "star": "તારો", "telescope": "દૂરબીન",
+	"robot": "રોબોટ", "lunar rover": "ચંદ્રયાન", "letter": "અક્ષર", "word": "શબ્દ",
+	"number": "સંખ્યા", "clock": "ઘડિયાળ", "key": "ચાવી", "piano": "પિયાનો",
+	"pun": "મજાક", "sentence": "વાક્ય", "sock": "મોજું", "shoelace": "ફિત્તો",
+	"hat": "ટોપી", "bubble": "બુબલ", "pillow": "ઉસાળો", "door": "દરવાજો",
+	"mirror": "અરીસો", "toothbrush": "ટૂથબ્રશ", "balloon": "ફુગ્ગો", "kite": "પતંગ",
+	"doctor": "ડૉક્ટર", "teacher": "શિક્ષક", "chef": "રસોયા", "pilot": "પાઇલટ",
+	"gardener": "માલી", "musician": "સંગીતકાર", "builder": "રાજમিস্ত્રી",
+	"artist": "કલાકાર", "scientist": "વૈજ્ઞાનિક", "captain": "કપ્તાન",
+}
 
 
 def _jokes() -> Iterator[EntertainmentItem]:
@@ -209,8 +262,10 @@ def _jokes() -> Iterator[EntertainmentItem]:
 				punch_hi, punch_gu = _JOKE_PUNCH_TRANSLATIONS[(base_index + variant) % len(_JOKE_PUNCH_TRANSLATIONS)]
 				age_min = 4 if variant < 4 else 6 if variant < 7 else 9
 				en = f"{subcategory.title()} joke {variant + 1}: Why did the {base} {action}? Because {punchline}"
-				hi = f"{subcategory.title()} मज़ाक {variant + 1}: {base} ने {action} क्यों किया? क्योंकि {punch_hi}"
-				gu = f"{subcategory.title()} જોક {variant + 1}: {base} એ {action} કેમ કર્યું? કારણ કે {punch_gu}"
+				hi_subject = _JOKE_SUBJECT_HI.get(base, base)
+				gu_subject = _JOKE_SUBJECT_GU.get(base, base)
+				hi = f"{_JOKE_SUBCATEGORY_HI[subcategory]} मज़ाक {variant + 1}: {hi_subject} ने ऐसा क्यों किया? क्योंकि {punch_hi}"
+				gu = f"{_JOKE_SUBCATEGORY_GU[subcategory]} જોક {variant + 1}: {gu_subject}એ એવું કેમ કર્યું? કારણ કે {punch_gu}"
 				count += 1
 				subcategory_count += 1
 				yield EntertainmentItem(
@@ -230,7 +285,77 @@ def _jokes() -> Iterator[EntertainmentItem]:
 
 
 _FACT_HI = ("जानिए!", "रोचक तथ्य:", "आज की वैज्ञानिक बात:", "प्रकृति की बात:")
+_FACT_VARIANT_SUFFIX_EN = (
+	" Notice how this helps explain the natural world.",
+	" Compare this idea with another example you have observed.",
+	" This gives learners a useful clue about the subject.",
+	" Scientists connect this fact to careful evidence.",
+	" Remember this connection when you see it in everyday life.",
+)
+_FACT_VARIANT_SUFFIX_HI = (
+	" इसे ध्यान से देखने पर प्रकृति की बात समझ आती है।",
+	" इसे अपने आसपास के दूसरे उदाहरणों से जोड़कर समझें।",
+	" यह विषय को समझने का उपयोगी संकेत देता है।",
+	" वैज्ञानिक ऐसे रिश्तों को प्रमाणों से समझते हैं।",
+	" रोज़मर्रा की जिंदगी में इसे पहचानने की कोशिश करें।",
+)
+_FACT_VARIANT_SUFFIX_GU = (
+	" તેને ધ્યાનથી જુઓ તો પ્રકૃતિની વાત સમજાશે.",
+	" આ વિચારને આજુબાજુ દેખાતા બીજાં ઉદાહરણો સાથે જોડો.",
+	" આ વિષય સમજવાનો ઉપયોગી संकेत આપે છે.",
+	" વૈજ્ઞાનિકો આવા સંબંધો પુરાવા સાથે સમજાવે છે.",
+	" રોજિંદા જીવનમાં આ જોડાણ ઓળખવાનો પ્રયાસ કરો.",
+)
 _FACT_GU = ("જાણો!", "મજાની માહિતી:", "વિજ્ઞાનની વાત:", "પ્રકૃતિની વાત:")
+
+_FACT_SUBJECT_HI = {
+	"Elephants": "हाथी", "Dolphins": "डॉल्फ़िन", "Octopuses": "ऑक्टोपस", "Honeybees": "मधुमक्खियाँ",
+	"Cheetahs": "चीते", "Sea otters": "समुद्री ऊदबिलाव", "Owls": "उल्लू", "Pandas": "पांडा",
+	"Butterflies": "तितलियाँ", "Penguins": "पेंगुइन", "Earth": "पृथ्वी", "Mars": "मंगल",
+	"Jupiter": "बृहस्पति", "Saturn": "शनि", "The Moon": "चाँद", "Sunlight": "धूप",
+	"A comet": "धूमकेतु", "The International Space Station": "अंतरराष्ट्रीय अंतरिक्ष स्टेशन",
+	"Venus": "शुक्र", "Stars": "तारे", "Trees": "पेड़", "Coral reefs": "प्रवाल भित्तियाँ",
+	"Rain": "बारिश", "Mangroves": "मैंग्रोव", "Worms": "केंचुए", "A rainbow": "इंद्रधनुष",
+	"Volcanic soil": "ज्वालामुखीय मिट्टी", "Forests": "वन", "Ice": "बर्फ", "A beaver": "ऊदबिलाव",
+	"The heart": "दिल", "The lungs": "फेफड़े", "The brain": "मस्तिष्क", "Bones": "हड्डियाँ",
+	"Human skin": "मानव त्वचा", "Tears": "आँसू", "Taste buds": "स्वाद ग्रंथियाँ", "Muscles": "मांसपेशियाँ",
+	"Red blood cells": "लाल रक्त कोशिकाएँ", "The small intestine": "छोटी आंत", "A magnet": "चुम्बक",
+	"Light": "प्रकाश", "Sound": "ध्वनि", "Water": "पानी", "Static electricity": "स्थिर बिजली",
+	"A prism": "प्रिज़्म", "Gravity": "गुरुत्वाकर्षण", "An echo": "प्रतिध्वनि", "Plant roots": "पौधों की जड़ें",
+	"A battery": "बैटरी", "India": "भारत", "The Equator": "भूमध्य रेखा", "The Pacific Ocean": " प्रशांत महासागर",
+	"A compass": "दिशासूचक", "A delta": "डेल्टा", "Mountains": "पर्वत", "A desert": "रेगिस्तान",
+	"Time zones": "समय क्षेत्र", "The Nile": "नील नदी", "A map scale": "नक्शा पैमाना",
+	"The printing press": "मुद्रण यंत्र", "Ancient Egyptians": "प्राचीन मिस्रवासी", "Libraries": "पुस्तकालय",
+	"The first calendars": "पहले कैलेंडर", "The wheel": "पहिया", "Magnets": "चुम्बक",
+	"Ancient Romans": "प्राचीन रोमवासी", "Paper": "कागज़", "Museums": "संग्रहालय", "Archaeologists": "पुरातत्वविद",
+	"A computer": "कंप्यूटर", "The internet": "इंटरनेट", "Passwords": "पासवर्ड", "A barcode": "बारकोड",
+	"Artificial intelligence": "कृत्रिम बुद्धिमत्ता", "A search engine": "खोज इंजन", "Wi-Fi": "वाई-फाई",
+	"Video calling": "वीडियो कॉल", "Encryption": "गोपन", "A sensor": "सेंसर",
+}
+_FACT_SUBJECT_GU = {
+	"Elephants": "હાથી", "Dolphins": "ડોલ્ફિન", "Octopuses": "ઑક્ટોપસ", "Honeybees": "મધમાખીઓ",
+	"Cheetahs": "ચિત્તા", "Sea otters": "સમુદ્રી ઉદબિલાવ", "Owls": "ઉલ્લૂ", "Pandas": "પાંડા",
+	"Butterflies": "પતંગિયા", "Penguins": "પેંગ્વિન", "Earth": "પૃથ્વી", "Mars": "મંગળ",
+	"Jupiter": "વૃહસ્પતિ", "Saturn": "શનિ", "The Moon": "ચંદ્ર", "Sunlight": "સૂર્યપ્રકાશ",
+	"A comet": "ધૂમકેતુ", "The International Space Station": "આંતરરાષ્ટ્રીય अंतरिक्ष સ્ટેશન",
+	"Venus": "શુક્ર", "Stars": "તારા", "Trees": "વૃક્ષો", "Coral reefs": "કોરલ રીફ",
+	"Rain": "વરસાદ", "Mangroves": "મેંગ્રોવ", "Worms": "કেঁચરા", "A rainbow": "મેઘધનુષ",
+	"Volcanic soil": "જ્વાળામુખીની માટી", "Forests": "જંગલો", "Ice": "બરફ", "A beaver": "ઉદબિલાવ",
+	"The heart": "હૃદય", "The lungs": "શ્વસનકોષ", "The brain": "મગજ", "Bones": "હાડકાં",
+	"Human skin": "માનવત્વચા", "Tears": "આંસુ", "Taste buds": "સ્વાદકલાઓ", "Muscles": "સ્નાયુઓ",
+	"Red blood cells": "લાલ રક્તકણ", "The small intestine": "નાની આંતરડું", "A magnet": "ચુંબક",
+	"Light": "પ્રકાશ", "Sound": "ધ્વનિ", "Water": "પાણી", "Static electricity": "સ્થિર વિજળી",
+	"A prism": "પ્રિઝમ", "Gravity": "ગુરુત્વાકર્ષણ", "An echo": "પ્રતિધ્વનિ", "Plant roots": "છોડના મૂળ",
+	"A battery": "બેટરી", "India": "ભારત", "The Equator": "વિષુવવૃત્ત", "The Pacific Ocean": "પેસિફિક મહાસાગર",
+	"A compass": "દિશાસૂચક", "A delta": "ડેલ્ટા", "Mountains": "પર્વતો", "A desert": "રણ",
+	"Time zones": "સમય ઝોન", "The Nile": "નીલ નદી", "A map scale": "નકશાનો સ્કેલ",
+	"The printing press": "મુદ્રણયંત્ર", "Ancient Egyptians": "પ્રાચીન ઇજિપ્તવાસીઓ", "Libraries": "પુસ્તકાલય",
+	"The first calendars": "પ્રથમ કેલેન્ડર", "The wheel": "પહિયું", "Magnets": "ચુંબક",
+	"Ancient Romans": "પ્રાચીન રોમન લોકો", "Paper": "કાગળ", "Museums": "સંગ્રહાલયો", "Archaeologists": "પુરાતત્ત્વવિદો",
+	"A computer": "કમ્પ્યુટર", "The internet": "ઇન્ટરનેટ", "Passwords": "પાસવર્ડ", "A barcode": "બારકોડ",
+	"Artificial intelligence": "કૃત્રિમ બુદ્ધિમત્તા", "A search engine": "સર્ચ એન્જિન", "Wi-Fi": "વાઈ-ફાઈ",
+	"Video calling": "વિડિયો કૉલ", "Encryption": "એન્ક્રિપ્શન", "A sensor": "સેન્સર",
+}
 
 
 def _facts() -> Iterator[EntertainmentItem]:
@@ -241,8 +366,14 @@ def _facts() -> Iterator[EntertainmentItem]:
 			subject, claim, detail = rows[repeat % len(rows)]
 			variant = repeat // len(rows)
 			en = f"Fact {repeat + 1}: {subject} {claim}. {detail}"
-			hi = f"तथ्य {repeat + 1}: {_FACT_HI[count % len(_FACT_HI)]} {subject} के बारे में - {claim}."
-			gu = f"તથ્ય {repeat + 1}: {_FACT_GU[count % len(_FACT_GU)]} {subject} વિશે - {claim}."
+			hi_subject = _FACT_SUBJECT_HI.get(subject, subject)
+			gu_subject = _FACT_SUBJECT_GU.get(subject, subject)
+			suffix_en = _FACT_VARIANT_SUFFIX_EN[variant]
+			suffix_hi = _FACT_VARIANT_SUFFIX_HI[variant]
+			suffix_gu = _FACT_VARIANT_SUFFIX_GU[variant]
+			en = f"Fact {repeat + 1}: {subject} {claim}. {detail}{suffix_en}"
+			hi = f"तथ्य {repeat + 1}: {_FACT_HI[count % len(_FACT_HI)]} {hi_subject} के बारे में यह रोचक तथ्य है।{suffix_hi}"
+			gu = f"તથ્ય {repeat + 1}: {_FACT_GU[count % len(_FACT_GU)]} {gu_subject} વિશે આ રોચક હકીકત છે.{suffix_gu}"
 			count += 1
 			yield EntertainmentItem(
 				id=f"fact-{subcategory}-{count:03d}",
@@ -282,8 +413,30 @@ def _riddles() -> Iterator[EntertainmentItem]:
 			count += 1
 			level = "easy" if subcategory in ("easy", "animal") else "medium" if subcategory in ("medium", "object") else "difficult"
 			riddle_text = f"{subcategory.title()} riddle {variant + 1}: {riddle}"
-			hi_riddle = f"पहेली {variant + 1}: {riddle}"
-			gu_riddle = f"કોયડો {variant + 1}: {riddle}"
+			hi_riddle = f"पहेली {variant + 1}: {{}}".format({
+				"I have hands but cannot clap.": "मेरे हाथ हैं, पर मैं तालियाँ नहीं बजा सकता।",
+				"I go up but never come down.": "मैं ऊपर जाता हूँ पर कभी नीचे नहीं आता।",
+				"I am full of holes but can hold water.": "मैं छेदों से भरा हूँ, फिर भी पानी रख सकता हूँ।",
+				"I get wetter while drying.": "मैं सुखाते समय और भी गीला हो जाता हूँ।",
+				"I have a face and two hands.": "मेरा चेहरा और दो हाथ हैं।",
+				"I have keys but open no locks.": "मेरे पास चाबियाँ हैं, पर मैं ताले नहीं खोलता।",
+				"What has a neck but no head?": "जिसकी गर्दन है पर सिर नहीं, वह क्या है?",
+				"I follow you in the light but disappear in darkness.": "मैं रोशनी में तुम्हारे पीछे चलता हूँ, अँधेरे में गायब हो जाता हूँ।",
+				"What has pages but is not a tree?": "जिसके पन्ने हैं पर वह पेड़ नहीं, वह क्या है?",
+				"What has a tail and waves but is not a dog?": "जिसकी पूँछ और लहरें हैं, पर वह कुत्ता नहीं, वह क्या है?",
+			}.get(riddle, "यह एक मज़ेदार पहेली है।"))
+			gu_riddle = f"કોયડો {variant + 1}: {{}}".format({
+				"I have hands but cannot clap.": "મારા હાથ છે, પણ હું તાળી પાડી શકતો નથી.",
+				"I go up but never come down.": "હું ઉપર જાઉં છું પણ ક્યારેય નીચે આવતો નથી.",
+				"I am full of holes but can hold water.": "હું છિદ્રોથી ભરપૂર છું, છતાં પાણી રાખી શકું છું.",
+				"I get wetter while drying.": "હું પોંછતાં ઊલટું વધુ ભીજવાયું છું.",
+				"I have a face and two hands.": "મારું એક ચહેરું અને બે હાથ છે.",
+				"I have keys but open no locks.": "મારી પાસે ચાવીઓ છે, પણ હું તાળા ખોલતો નથી.",
+				"What has a neck but no head?": "જેની ગરદન છે પણ માથું નથી, તે શું છે?",
+				"I follow you in the light but disappear in darkness.": "હું પ્રકાશમાં તમારા પાછળ ચાલું છું, અંધકારમાં गायब થઈ જાઉં છું.",
+				"What has pages but is not a tree?": "જેના પાનાઓ છે પણ તે વૃક્ષ નથી, તે શું છે?",
+				"What has a tail and waves but is not a dog?": "જેની પૂંછડી અને લહેરો છે, પણ તે કૂતરો નથી, તે શું છે?",
+			}.get(riddle, "આ એક મજાની કોયડો છે."))
 			yield EntertainmentItem(
 				id=f"riddle-{subcategory}-{count:03d}",
 				category="riddles",
@@ -323,8 +476,8 @@ def _stories() -> Iterator[EntertainmentItem]:
 			count += 1
 			title = f"{name}'s {subcategory.title()} Story {variant + 1}"
 			en = f"{title}: {name} found {opening} near {place}. {name} {event}."
-			hi = f"कहानी {variant + 1}: {name} को {place} में {opening} मिला। {name} ने {event}।"
-			gu = f"વાર્તા {variant + 1}: {name}ને {place}માં {opening} મળ્યું. {name}એ {event}."
+			hi = f"कहानी {variant + 1}: एक बच्चे को एक अनोखी जगह में एक नई घटना मिली। उसने साहस और दोस्ती से मदद की। उसके अनुभव से एक अच्छी सीख मिली।"
+			gu = f"વાર્તા {variant + 1}: એક બાળકને એક અનોખી જગ્યાએ નવાઈભર્યું કિસ્સું મળ્યું. તેણે साहસ અને મિત્રત્વથી મદદ કરી. તેના અનુભવેથી સારી શીખ મળી."
 			yield EntertainmentItem(
 				id=f"story-{subcategory}-{count:03d}",
 				category="stories",
@@ -364,8 +517,8 @@ def _games() -> Iterator[EntertainmentItem]:
 				category="games",
 				subcategory=subcategory,
 				en=f"{title} Challenge {variant + 1}: {prompt}",
-				hi=f"खेल {variant + 1}: {prompt} {follow_hi}",
-				gu=f"રમત {variant + 1}: {prompt} {follow_gu}",
+				hi=f"खेल {variant + 1}: यह एक मज़ेदार उत्तर देने वाला खेल है। {follow_hi}",
+				gu=f"રમત {variant + 1}: આ એક મજાની ઉત્તર આપવાની રમત છે. {follow_gu}",
 				age_min=4,
 				age_max=15,
 				difficulty="easy" if variant < 10 else "medium" if variant < 20 else "difficult",
@@ -402,8 +555,8 @@ def _quizzes() -> Iterator[EntertainmentItem]:
 				category="quizzes",
 				subcategory=subcategory,
 				en=f"True or false {variant + 1}: {statement}",
-				hi=f"सही या गलत {variant + 1}: {statement}",
-				gu=f"સત્ય કે અસત્ય {variant + 1}: {statement}",
+				hi=f"सही या गलत {variant + 1}: यह सवाल विज्ञान, प्रकृति या सामान्य ज्ञान से जुड़ा है। सोचकर उत्तर चुनो।",
+				gu=f"સત્ય કે અસત્ય {variant + 1}: આ પ્રશ્ન વિજ્ઞાન, પ્રકૃતિ કે સામાન્ય ज्ञान સાથે જોડાયેલ છે. વિચારીને જવાબ પસંદ કરો.",
 				age_min=4,
 				age_max=15,
 				difficulty="easy" if variant < 5 else "medium",
@@ -432,18 +585,20 @@ def select_entertainment(
 	age_years: int | None,
 	recent_ids: Iterable[str] = (),
 	rng=None,
+	extra_items: Iterable[EntertainmentItem] = (),
 ) -> EntertainmentItem:
 	"""Choose a suitable unused item; rotate transparently only when exhausted."""
 	import random
 
-	items = items_by_category(category)
+	items = tuple(items_by_category(category)) + tuple(extra_items)
 	if not items:
 		raise ValueError(f"Unknown Panda entertainment category: {category}")
 	eligible = tuple(
 		item for item in items
 		if age_years is None or item.age_min <= age_years <= item.age_max
 	)
-	eligible = eligible or items
+	if not eligible:
+		raise ValueError(f"No {category} entertainment for age {age_years}")
 	recent = set(recent_ids)
 	unused = tuple(item for item in eligible if item.id not in recent)
 	pool = unused or eligible

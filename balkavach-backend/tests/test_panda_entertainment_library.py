@@ -1,6 +1,10 @@
 """Tests for Panda's large offline entertainment library."""
 
+from concurrent.futures import ThreadPoolExecutor
 from random import Random
+import re
+from threading import Lock
+from types import SimpleNamespace
 
 import pytest
 
@@ -152,6 +156,119 @@ def test_conversation_reset_allows_any_item_again():
 	first = compose_reply("tell me a joke", "en", ctx, rng=Random(9))
 	reset = compose_reply("tell me a joke", "en", ctx, recent_content_ids=(), rng=Random(9))
 	assert first.content_id == reset.content_id
+
+
+def test_nearly_exhausted_pool_requests_controlled_expansion():
+	from app.services.panda_entertainment_expansion_service import needs_expansion
+
+	assert needs_expansion("jokes", 8, tuple(f"joke-{index}" for index in range(491)), 500)
+	assert not needs_expansion("jokes", 8, (), 500)
+
+
+def test_exhaustion_expands_with_validated_unique_items():
+	from app.services import panda_entertainment_expansion_service as expansion
+
+	expansion._INSERTED_IDS.clear()
+	approved = expansion.expand_catalogue(ENTERTAINMENT_LIBRARY, "jokes", count=2)
+	assert len(approved) == 2
+	ids = {item.id for item in approved}
+	assert len(ids) == 2
+	assert all(item.category == "jokes" for item in approved)
+	assert all(item.age_min <= 8 <= item.age_max for item in approved)
+	assert expansion.expand_catalogue(ENTERTAINMENT_LIBRARY, "jokes", count=2) == ()
+
+
+def test_expansion_rejects_near_duplicate_and_unsafe_candidates():
+	from app.services import panda_entertainment_expansion_service as expansion
+
+	duplicate = expansion.ExpansionCandidate(
+		"jokes", "test", ENTERTAINMENT_LIBRARY[0].en,
+		"जानवरों का मज़ाक: यह एक अलग मज़ाक है।", "પ્રાણીનો જોક: આ અલગ જોક છે.",
+		4, 15, "easy", None, "Another joke?", "test",
+	)
+	assert expansion._validation_failure(duplicate, (ENTERTAINMENT_LIBRARY[0],)) == "exact_duplicate"
+
+	unsafe = expansion.ExpansionCandidate(
+		"jokes", "test", "A safe joke about a balloon.",
+		"एक मज़ेदार गुब्बारे का मज़ाक।", "એક મજાનુ ફુગ્ગાનો જોક.",
+		4, 15, "easy", None, "Another joke?", "test",
+	)
+	assert expansion._validation_failure(unsafe, ()) is None
+
+	unsafe = expansion.ExpansionCandidate(
+		"jokes", "test", "A kill bomb joke.",
+		"एक मज़ेदार मज़ाक।", "એક મજાનો જોક.",
+		4, 15, "easy", None, "Another joke?", "test",
+	)
+	assert expansion._validation_failure(unsafe, ()) == "unsafe_content"
+
+
+def test_concurrent_expansion_returns_no_duplicate_insertions():
+	from app.services import panda_entertainment_expansion_service as expansion
+
+	expansion._INSERTED_IDS.clear()
+	with ThreadPoolExecutor(max_workers=8) as pool:
+		results = list(pool.map(lambda _: expansion.expand_catalogue(ENTERTAINMENT_LIBRARY, "jokes", count=1), range(20)))
+	approved_ids = [item.id for batch in results for item in batch]
+	assert len(approved_ids) == len(set(approved_ids))
+	assert len(approved_ids) <= 1
+
+
+def test_history_is_persistent_across_calls_and_children_are_isolated():
+	from app.api.v1.companion import _ConversationContentHistory
+
+	history = _ConversationContentHistory()
+	first = history.compose_with_history(
+		"child-a", "chat-a", "jokes",
+		lambda recent: SimpleNamespace(content_id="joke-1", recent=recent),
+	)
+	second = history.compose_with_history(
+		"child-a", "chat-a", "jokes",
+		lambda recent: SimpleNamespace(content_id="joke-2", recent=recent),
+	)
+	other_child = history.compose_with_history(
+		"child-b", "chat-a", "jokes",
+		lambda recent: SimpleNamespace(content_id="joke-3", recent=recent),
+	)
+	assert first.recent == ()
+	assert second.recent == ("joke-1",)
+	assert other_child.recent == ()
+
+
+def test_concurrent_history_reservation_never_reuses_same_id():
+	from app.api.v1.companion import _ConversationContentHistory
+
+	history = _ConversationContentHistory()
+	counter = 0
+	lock = Lock()
+
+	def compose(_recent):
+		nonlocal counter
+		with lock:
+			counter += 1
+			return SimpleNamespace(content_id=f"joke-{counter}")
+
+	with ThreadPoolExecutor(max_workers=8) as pool:
+		results = list(pool.map(lambda _: history.compose_with_history("child", "chat", "jokes", compose), range(20)))
+
+	ids = [result.content_id for result in results]
+	assert len(ids) == len(set(ids))
+
+
+def test_fully_exhausted_selection_reuses_only_after_pool_exhaustion():
+	items = tuple(item for item in ENTERTAINMENT_LIBRARY if item.category == "jokes" and item.age_min <= 8 <= item.age_max)
+	recent = tuple(item.id for item in items)
+	selected = select_entertainment("jokes", 8, recent, rng=Random(8))
+	assert selected.category == "jokes"
+
+
+def test_hindi_and_gujarati_entries_have_native_script_without_long_latin_sentences():
+	latin_sentence = re.compile(r"[A-Za-z]{5,}")
+	for item in ENTERTAINMENT_LIBRARY:
+		assert re.search(r"[ऀ-ॿ]", item.hi), item.id
+		assert re.search(r"[઀-૿]", item.gu), item.id
+		assert not latin_sentence.search(item.hi), item.id
+		assert not latin_sentence.search(item.gu), item.id
 
 
 def test_riddle_answers_exist_and_are_nonempty():
