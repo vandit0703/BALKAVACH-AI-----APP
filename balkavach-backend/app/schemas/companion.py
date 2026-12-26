@@ -22,6 +22,9 @@ class CompanionChatRequest(BaseModel):
 	# Last item IDs shown during this open chat panel, for offline no-repeat selection.
 	# Older app builds can omit this field; it is never stored by the backend.
 	recent_content_ids: list[str] = Field(default_factory=list, max_length=50)
+	# Optional future-client isolation key. Older clients remain in a per-child
+	# default conversation, and the backend never persists chat text.
+	conversation_id: str | None = Field(default=None, min_length=1, max_length=80)
 	# How the child entered this turn. "voice" turns (speech recognition) need
 	# parental consent; older apps send nothing and are treated as typed text.
 	# Client-declared: the real control is that the app never opens the mic.

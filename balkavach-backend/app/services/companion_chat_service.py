@@ -1019,6 +1019,20 @@ def _suggestions(key: str) -> list[str]:
 	return [s for s in SUGGESTION_KEYS if s != topic][:3]
 
 
+def _catalogue_fallback(key: str, locale: Locale, recent_ids: tuple[str, ...], rng: random.Random) -> tuple[str, str]:
+	"""Choose a genuinely different authored fallback, never line zero."""
+	lines = CATALOGUE[key][locale]
+	candidates = []
+	for index, line in enumerate(lines):
+		content_id = f"catalogue:{key}:{locale}:{index}"
+		if content_id not in recent_ids:
+			candidates.append((content_id, line))
+	if not candidates:
+		candidates = [(f"catalogue:{key}:{locale}:{index}", line) for index, line in enumerate(lines)]
+	content_id, line = rng.choice(candidates)
+	return line, content_id
+
+
 def _is_native_script(text: str, locale: Locale) -> bool:
 	"""Reject localized rows that contain a substantial untranslated sentence."""
 	if locale == "hi":
@@ -1122,7 +1136,10 @@ def compose_reply(
 			)
 			text = getattr(item, loc)
 			allowed_library_numbers = set(re.findall(r"\d+", text))
-			if not _is_native_script(text, loc) or not validate_reply(text, allowed_library_numbers):
+			if not validate_reply(text, allowed_library_numbers):
+				text, item_id = _catalogue_fallback("safe_fallback", loc, recent_content_ids, rng)
+				intent = "safe_fallback"
+			elif not _is_native_script(text, loc):
 				fallback_key = {
 					"jokes": "joke",
 					"facts": "fact",
@@ -1130,10 +1147,13 @@ def compose_reply(
 					"stories": "story",
 					"games": "game",
 					"quizzes": "quiz",
-				}[entertainment_category]
-				text = CATALOGUE[fallback_key][loc][0]
-				item_id = None
-				intent = fallback_key
+				}.get(entertainment_category)
+				if fallback_key and fallback_key in CATALOGUE:
+					text, item_id = _catalogue_fallback(fallback_key, loc, recent_content_ids, rng)
+					intent = fallback_key
+				else:
+					text, item_id = _catalogue_fallback("safe_fallback", loc, recent_content_ids, rng)
+					intent = fallback_key or "safe_fallback"
 			else:
 				item_id = item.id
 			follow_up = FOLLOW_UPS.get(intent)

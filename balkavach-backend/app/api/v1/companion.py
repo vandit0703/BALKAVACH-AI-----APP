@@ -62,6 +62,34 @@ class _TurnCache:
 turn_cache = _TurnCache()
 
 
+class _ConversationContentHistory:
+	"""Recent entertainment IDs, isolated by child and conversation."""
+
+	def __init__(self, capacity: int = 50) -> None:
+		self._items: dict[tuple[str, str, str], list[str]] = {}
+		self._capacity = capacity
+		self._lock = Lock()
+
+	def get(self, child_id: str, conversation_id: str, category: str) -> tuple[str, ...]:
+		with self._lock:
+			return tuple(self._items.get((child_id, conversation_id, category), ()))
+
+	def add(self, child_id: str, conversation_id: str, category: str, content_id: str | None) -> None:
+		if not content_id:
+			return
+		key = (child_id, conversation_id, category)
+		with self._lock:
+			items = self._items.setdefault(key, [])
+			if content_id in items:
+				items.remove(content_id)
+			items.append(content_id)
+			if len(items) > self._capacity:
+				del items[:len(items) - self._capacity]
+
+
+content_history = _ConversationContentHistory()
+
+
 def load_child_context(session: Session, child) -> tuple[ChildContext, str]:
 	"""Read-only snapshot of what Panda may mention. Each part is optional: a
 	failure leaves that part unknown rather than failing the conversation."""
@@ -192,13 +220,19 @@ def companion_chat(
 
 	enforce(chat_limiter, f"companion:{child.id}", limit=CHAT_RATE_LIMIT, window_seconds=CHAT_RATE_WINDOW_SECONDS)
 
-	if request.recent_content_ids:
+	conversation_id = request.conversation_id or "default"
+	entertainment_category = {"joke": "jokes", "fact": "facts"}.get(
+		detect_intent(request.text, request.context_intent)
+	)
+	server_recent = content_history.get(str(child.id), conversation_id, entertainment_category) if entertainment_category else ()
+	combined_recent = tuple(dict.fromkeys((*request.recent_content_ids, *server_recent)))
+	if combined_recent:
 		reply = compose_reply(
 			request.text,
 			locale,
 			ctx,
 			context_intent=request.context_intent,
-			recent_content_ids=tuple(request.recent_content_ids),
+			recent_content_ids=combined_recent,
 		)
 	else:
 		reply = compose_reply(
@@ -209,6 +243,9 @@ def companion_chat(
 		)
 	# Intent and safety category only: the child's words are never logged.
 	logger.info("Companion turn intent=%s safety=%s", reply.intent, reply.safety)
+	category = {"joke": "jokes", "fact": "facts"}.get(reply.intent)
+	if category:
+		content_history.add(str(child.id), conversation_id, category, reply.content_id)
 
 	public = CompanionChatReply(
 		reply=reply.text,

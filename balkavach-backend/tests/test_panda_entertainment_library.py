@@ -87,6 +87,23 @@ def test_fact_category_varies_across_consecutive_requests():
 	assert first.intent == second.intent == "fact"
 
 
+@pytest.mark.parametrize("locale", ["en", "hi", "gu"])
+def test_three_consecutive_jokes_and_facts_are_all_different(locale):
+	ctx = ChildContext(age_years=8)
+	for intent, text in (("joke", "tell me a joke"), ("fact", "tell me a fun fact")):
+		recent = []
+		texts = []
+		for turn in range(3):
+			result = compose_reply(text, locale, ctx, recent_content_ids=tuple(recent), rng=Random(100 + turn))
+			texts.append(result.text)
+			if result.content_id:
+				recent.append(result.content_id)
+		assert len(set(texts)) == 3
+		assert all(result.intent == intent for result in (
+			compose_reply(text, locale, ctx, recent_content_ids=tuple(recent), rng=Random(4)),
+		))
+
+
 @pytest.mark.parametrize(
 	("text","intent","locale"),
 	[

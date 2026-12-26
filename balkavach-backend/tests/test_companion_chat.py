@@ -582,6 +582,31 @@ def test_hindi_english_fact_source_never_returns_english_sentence(monkeypatch):
 		assert not re.search(r"[A-Za-z]{3,}", result.text), (locale, result.text)
 
 
+def test_conversation_history_isolated_by_child_and_conversation():
+	from app.api.v1.companion import _ConversationContentHistory
+
+	history = _ConversationContentHistory()
+	history.add("child-a", "chat-1", "jokes", "joke-a")
+	assert history.get("child-a", "chat-1", "jokes") == ("joke-a",)
+	assert history.get("child-b", "chat-1", "jokes") == ()
+	assert history.get("child-a", "chat-2", "jokes") == ()
+	history.add("child-a", "chat-1", "facts", "fact-a")
+	assert history.get("child-a", "chat-1", "jokes") == ("joke-a",)
+	assert history.get("child-a", "chat-1", "facts") == ("fact-a",)
+
+
+def test_catalogue_fallback_rotates_without_duplicating_lines():
+	ctx = ChildContext(age_years=8)
+	recent = []
+	for locale in ("en", "hi", "gu"):
+		texts = []
+		for turn in range(3):
+			result = svc._catalogue_fallback("fact", locale, tuple(recent), random.Random(turn))
+			texts.append(result[0])
+			recent.append(result[1])
+		assert len(set(texts)) == 3
+
+
 def test_follow_up_question_uses_selected_locale():
 	for locale, script in (("hi", DEVANAGARI), ("gu", GUJARATI), ("en", None)):
 		first = reply("tell me a joke", locale=locale)
