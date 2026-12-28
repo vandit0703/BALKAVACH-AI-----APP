@@ -6,9 +6,10 @@ structured, stable-ID data and can be used directly by the companion engine.
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
 from dataclasses import dataclass
 from typing import Iterable, Iterator
-
 
 @dataclass(frozen=True)
 class EntertainmentItem:
@@ -40,7 +41,92 @@ class EntertainmentItem:
 			"source_or_verification": self.source,
 		}
 
+def _load_entertainment_library() -> tuple[EntertainmentItem, ...]:
+		path = Path(__file__).resolve().with_name(
+			"panda_entertainment.json"
+		)
 
+		if not path.is_file():
+			raise RuntimeError(f"Entertainment JSON not found: {path}")
+
+		with path.open("r", encoding="utf-8") as file:
+			payload = json.load(file)
+
+		if not isinstance(payload, dict):
+			raise ValueError("JSON root must be an object")
+
+		raw_items = payload.get("items")
+
+		if not isinstance(raw_items, list):
+			raise ValueError("JSON items must be a list")
+
+		result = []
+		seen_ids = set()
+
+		for index, row in enumerate(raw_items):
+			try:
+				content = row["content"]
+				age = row["age_suitability"]
+
+				item = EntertainmentItem(
+					id=row["id"],
+					category=row["category"],
+					subcategory=row["subcategory"],
+					en=content["en"],
+					hi=content["hi"],
+					gu=content["gu"],
+					age_min=int(age["age_min"]),
+					age_max=int(age["age_max"]),
+					difficulty=row.get("difficulty"),
+					answer=row.get("answer"),
+					punchline=row.get("punchline"),
+					follow_up=row.get("follow_up"),
+					source=row.get("source_or_verification"),
+				)
+
+				if not all(
+					isinstance(value, str) and value.strip()
+					for value in (
+						item.id, item.category, item.subcategory,
+						item.en, item.hi, item.gu
+					)
+				):
+					raise ValueError("Missing required text")
+
+				if item.id in seen_ids:
+					raise ValueError(f"Duplicate ID: {item.id}")
+
+				if not 4 <= item.age_min <= item.age_max <= 15:
+					raise ValueError("Invalid age range")
+
+				seen_ids.add(item.id)
+				result.append(item)
+
+			except (KeyError, TypeError, ValueError) as exc:
+				raise ValueError(
+					f"Invalid JSON entry at index {index}: {exc}"
+				) from exc
+
+		from collections import Counter
+
+		expected = {
+			"jokes": 500,
+			"facts": 400,
+			"riddles": 250,
+			"stories": 150,
+			"games": 200,
+			"quizzes": 100,
+		}
+
+		counts = Counter(item.category for item in result)
+
+		if len(result) != 1600 or dict(counts) != expected:
+			raise ValueError(
+				f"Unexpected catalogue: total={len(result)}, "
+				f"categories={dict(counts)}"
+			)
+
+		return tuple(result)
 _JOKE_SUBCATEGORIES = ("animal", "school", "food", "science", "space", "wordplay", "silly", "question_answer")
 _FACT_SUBCATEGORIES = ("animals", "space", "nature", "human_body", "science", "geography", "history", "technology")
 _RIDDLE_SUBCATEGORIES = ("easy", "medium", "difficult", "animal", "object", "number", "logic")
@@ -567,12 +653,7 @@ def _quizzes() -> Iterator[EntertainmentItem]:
 
 
 ENTERTAINMENT_LIBRARY: tuple[EntertainmentItem, ...] = (
-	*_jokes(),
-	*_facts(),
-	*_riddles(),
-	*_stories(),
-	*_games(),
-	*_quizzes(),
+    _load_entertainment_library()
 )
 
 
